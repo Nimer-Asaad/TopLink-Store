@@ -1,0 +1,200 @@
+// المخزون والمبيعات والمصاريف
+import { one, all, run, tx } from "../db.js";
+import { localDate, round2, normPhone } from "../util.js";
+import { getShop } from "./shops.js";
+
+// ---------- المنتجات ----------
+
+export function getProduct(shopId, id) {
+  return one("SELECT * FROM products WHERE shop_id = ? AND id = ?", shopId, id);
+}
+
+/** بحث مرن: كل كلمة لازم تكون موجودة بالاسم أو التصنيف أو الملاحظات */
+export function searchProducts(shopId, query = "", { limit = 25, inStockOnly = false } = {}) {
+  const words = String(query).trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  let sql = "SELECT * FROM products WHERE shop_id = ? AND active = 1";
+  const params = [shopId];
+  for (const w of words) {
+    sql += " AND (name LIKE ? OR IFNULL(category,'') LIKE ? OR IFNULL(notes,'') LIKE ? OR IFNULL(barcode,'') = ?)";
+    params.push(`%${w}%`, `%${w}%`, `%${w}%`, w);
+  }
+  if (inStockOnly) sql += " AND quantity > 0";
+  sql += " ORDER BY name LIMIT ?";
+  params.push(limit);
+  return all(sql, ...params);
+}
+
+export function addProduct(shopId, p) {
+  if (!p.name) throw new Error("اسم المنتج مطلوب");
+  const dup = one("SELECT id FROM products WHERE shop_id = ? AND active = 1 AND name = ?", shopId, p.name.trim());
+  if (dup) throw new Error(`في منتج بنفس الاسم (رقم ${dup.id}). عدّله بدل ما تضيف واحد جديد.`);
+  const r = run(
+    `INSERT INTO products (shop_id, name, category, cost_price, sell_price, quantity, min_quantity, supplier_id, notes)
+     VALUES (?,?,?,?,?,?,?,?,?)`,
+    shopId, p.name.trim(), p.category || null, Number(p.cost_price || 0), Number(p.sell_price || 0),
+    Math.trunc(Number(p.quantity || 0)), Math.trunc(Number(p.min_quantity || 0)), p.supplier_id || null, p.notes || null,
+  );
+  const id = Number(r.lastInsertRowid);
+  if (p.barcode || p.track_imei || p.image_url) {
+    run("UPDATE products SET barcode = ?, track_imei = ?, image_url = ? WHERE id = ?",
+      p.barcode || null, p.track_imei ? 1 : 0, p.image_url || null, id);
+  }
+  if (Number(p.quantity) > 0) logMovement(shopId, id, Math.trunc(Number(p.quantity)), "adjust");
+  return getProduct(shopId, id);
+}
+
+/** بحث بالباركود (للكاشير) */
+export function getProductByBarcode(shopId, code) {
+  return one("SELECT * FROM products WHERE shop_id = ? AND active = 1 AND barcode = ?", shopId, String(code).trim());
+}
+
+/** سجل حركة المخزون */
+export function logMovement(shopId, productId, delta, reason, refId = null) {
+  if (!delta) return;
+  run("INSERT INTO stock_movements (shop_id, product_id, qty_delta, reason, ref_id) VALUES (?,?,?,?,?)",
+    shopId, productId, delta, reason, refId);
+}
+
+const PRODUCT_FIELDS = ["name", "category", "cost_price", "sell_price", "quantity", "min_quantity", "supplier_id", "notes", "active",
+  "barcode", "track_imei", "image_url"];
+
+export function updateProduct(shopId, id, patch) {
+  const p = getProduct(shopId, id);
+  if (!p) throw new Error(`ما في منتج رقم ${id}`);
+  for (const [k, v] of Object.entries(patch)) {
+    if (!PRODUCT_FIELDS.includes(k) || v === undefined) continue;
+    if (k === "quantity") logMovement(shopId, id, Math.trunc(Number(v)) - p.quantity, "adjust");
+    run(`UPDATE products SET ${k} = ?, updated_at = datetime('now') WHERE id = ?`, k === "track_imei" ? (v ? 1 : 0) : v, id);
+  }
+  return getProduct(shopId, id);
+}
+
+export function adjustStock(shopId, id, delta) {
+  const p = getProduct(shopId, id);
+  if (!p) throw new Error(`ما في منتج رقم ${id}`);
+  const q = p.quantity + Math.trunc(delta);
+  if (q < 0) throw new Error(`الكمية ما بتكفي: موجود ${p.quantity} من "${p.name}"`);
+  run("UPDATE products SET quantity = ?, updated_at = datetime('now') WHERE id = ?", q, id);
+  logMovement(shopId, id, Math.trunc(delta), "adjust");
+  return getProduct(shopId, id);
+}
+
+/** البضاعة الناقصة (الكمية ≤ الحد الأدنى) */
+export function lowStock(shopId, supplierId = null) {
+  let sql = "SELECT * FROM products WHERE shop_id = ? AND active = 1 AND min_quantity > 0 AND quantity <= min_quantity";
+  const params = [shopId];
+  if (supplierId) { sql += " AND supplier_id = ?"; params.push(supplierId); }
+  return all(sql + " ORDER BY quantity, name", ...params);
+}
+
+/** الكمية المقترحة للطلب: نرجّع المخزون لضعف الحد الأدنى */
+export const suggestedQty = (p) => Math.max(1, p.min_quantity * 2 - p.quantity);
+
+/** رأس المال بالبضاعة = مجموع (الكمية × سعر التكلفة) */
+export function inventoryValue(shopId) {
+  return one(
+    `SELECT IFNULL(SUM(quantity * cost_price),0) AS cost_value,
+            IFNULL(SUM(quantity * sell_price),0) AS sell_value,
+            IFNULL(SUM(quantity),0) AS units, COUNT(*) AS products
+     FROM products WHERE shop_id = ? AND active = 1`, shopId);
+}
+
+// ---------- المبيعات ----------
+
+/**
+ * تسجيل بيعة. كل item: {product_id} أو {name} (لقطعة مش بالمخزون)، مع quantity و unit_price (اختياري = سعر البيع).
+ * بتنقص المخزون وبتحسب التكلفة والربح.
+ */
+export function recordSale(shopId, s) {
+  const shop = getShop(shopId);
+  if (!Array.isArray(s.items) || s.items.length === 0) throw new Error("لازم يكون في قطعة وحدة عالأقل");
+  return tx(() => {
+    const lines = s.items.map((it) => {
+      const qty = Math.trunc(Number(it.quantity || 1));
+      if (qty <= 0) throw new Error("الكمية لازم تكون أكبر من صفر");
+      if (it.product_id) {
+        const p = getProduct(shopId, it.product_id);
+        if (!p) throw new Error(`ما في منتج رقم ${it.product_id}`);
+        if (p.quantity < qty) throw new Error(`"${p.name}" موجود منه ${p.quantity} بس`);
+        run("UPDATE products SET quantity = quantity - ?, updated_at = datetime('now') WHERE id = ?", qty, p.id);
+        const price = it.unit_price != null ? Number(it.unit_price) : p.sell_price;
+        return { product_id: p.id, name: p.name, quantity: qty, unit_price: price, unit_cost: p.cost_price };
+      }
+      if (!it.name) throw new Error("كل قطعة لازم يكون إلها product_id أو name");
+      if (it.unit_price == null) throw new Error(`لازم سعر لـ "${it.name}"`);
+      return {
+        product_id: null, name: it.name, quantity: qty,
+        unit_price: Number(it.unit_price), unit_cost: Number(it.unit_cost || 0),
+      };
+    });
+    const total = round2(lines.reduce((a, l) => a + l.quantity * l.unit_price, 0) - Number(s.discount || 0));
+    const totalCost = round2(lines.reduce((a, l) => a + l.quantity * l.unit_cost, 0));
+    const paid = s.paid != null ? Number(s.paid) : total;
+    const r = run(
+      `INSERT INTO sales (shop_id, customer_name, customer_phone, repair_id, total, total_cost, profit, paid,
+        payment_method, source, note, local_date, discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      shopId, s.customer_name || null, s.customer_phone || null, s.repair_id || null, total, totalCost,
+      round2(total - totalCost), paid, s.payment_method || "cash", s.source || "bot", s.note || null,
+      localDate(shop.timezone), Number(s.discount || 0),
+    );
+    const saleId = Number(r.lastInsertRowid);
+    // الباقي على الزبون بيصير دين (لازم نعرف مين)
+    if (paid < total - 0.001) {
+      if (!s.customer_name && !s.customer_phone) throw new Error("البيعة مش مدفوعة كامل: لازم اسم أو رقم الزبون مشان نسجّل الدين");
+      run(`INSERT INTO customer_debts (shop_id, customer_name, customer_phone, source_type, source_id, amount, note)
+           VALUES (?,?,?,?,?,?,?)`, shopId, s.customer_name || null, normPhone(s.customer_phone) || null,
+        s.repair_id ? "repair" : "sale", s.repair_id || saleId, round2(total - paid), s.note || `بيعة #${saleId}`);
+    }
+    for (const l of lines) {
+      run("INSERT INTO sale_items (sale_id, product_id, name, quantity, unit_price, unit_cost) VALUES (?,?,?,?,?,?)",
+        saleId, l.product_id, l.name, l.quantity, l.unit_price, l.unit_cost);
+      if (l.product_id) logMovement(shopId, l.product_id, -l.quantity, "sale", saleId);
+    }
+    const sale = getSale(shopId, saleId);
+    // بعد البيعة: شو صار تحت الحد الأدنى؟
+    sale.low_stock_after = lines.filter((l) => l.product_id)
+      .map((l) => getProduct(shopId, l.product_id))
+      .filter((p) => p.min_quantity > 0 && p.quantity <= p.min_quantity);
+    return sale;
+  });
+}
+
+export function getSale(shopId, id) {
+  const s = one("SELECT * FROM sales WHERE shop_id = ? AND id = ?", shopId, id);
+  if (s) s.items = all("SELECT * FROM sale_items WHERE sale_id = ?", id);
+  return s;
+}
+
+/** إلغاء بيعة: بترجع البضاعة للمخزون */
+export function cancelSale(shopId, id) {
+  const s = getSale(shopId, id);
+  if (!s) throw new Error(`ما في بيعة رقم ${id}`);
+  return tx(() => {
+    for (const it of s.items) {
+      if (it.product_id) {
+        run("UPDATE products SET quantity = quantity + ? WHERE id = ?", it.quantity, it.product_id);
+        logMovement(shopId, it.product_id, it.quantity, "sale_cancel", id);
+      }
+    }
+    run("DELETE FROM customer_debts WHERE shop_id = ? AND source_type = 'sale' AND source_id = ? AND paid = 0", shopId, id);
+    run("DELETE FROM sale_items WHERE sale_id = ?", id);
+    run("DELETE FROM sales WHERE id = ?", id);
+    return s;
+  });
+}
+
+export function salesOn(shopId, date) {
+  const rows = all("SELECT * FROM sales WHERE shop_id = ? AND local_date = ? ORDER BY id", shopId, date);
+  for (const s of rows) s.items = all("SELECT * FROM sale_items WHERE sale_id = ?", s.id);
+  return rows;
+}
+
+// ---------- المصاريف ----------
+
+export function addExpense(shopId, { amount, category, note }) {
+  const shop = getShop(shopId);
+  if (!(Number(amount) > 0)) throw new Error("المبلغ لازم يكون أكبر من صفر");
+  const r = run("INSERT INTO expenses (shop_id, amount, category, note, local_date) VALUES (?,?,?,?,?)",
+    shopId, Number(amount), category || null, note || null, localDate(shop.timezone));
+  return one("SELECT * FROM expenses WHERE id = ?", Number(r.lastInsertRowid));
+}

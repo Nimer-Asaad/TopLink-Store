@@ -1,0 +1,60 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useShop } from "./shop";
+
+export function useMoney() {
+  const { me } = useShop();
+  const cur = me?.shop.currency || "شيكل";
+  return (n: number | null | undefined) =>
+    `${(Math.round((n || 0) * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${cur}`;
+}
+
+/** تحميل بيانات من الـ API مع إعادة تحميل */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const reload = useCallback(() => {
+    setLoading(true);
+    fn().then((d) => { setData(d); setError(null); }).catch((e) => setError(e.message)).finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { reload(); }, [reload]);
+  return { data, error, loading, reload, setData };
+}
+
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${wide ? "wide" : ""}`}>
+        <div className="modal-head"><h3>{title}</h3><button className="ghost" onClick={onClose}>✕</button></div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="field"><span>{label}</span>{children}</label>;
+}
+
+export function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: "good" | "warn" | "bad" }) {
+  return <div className={`stat ${tone || ""}`}><div className="stat-label">{label}</div><div className="stat-value">{value}</div></div>;
+}
+
+export function ErrorBox({ error }: { error: string | null }) {
+  return error ? <div className="error">{error}</div> : null;
+}
+
+/** نموذج بسيط: قيم كنصوص، والتحويل للأرقام عند الإرسال */
+export function useForm<T extends Record<string, string>>(init: T) {
+  const [v, setV] = useState<T>(init);
+  const bind = (k: keyof T) => ({ value: v[k], onChange: (e: { target: { value: string } }) => setV((o) => ({ ...o, [k]: e.target.value })) });
+  return { v, setV, bind, reset: () => setV(init) };
+}
+
+export const num = (s: string) => (s === "" || s == null ? undefined : Number(s));
+export const toast = (msg: string) => {
+  const el = document.createElement("div");
+  el.className = "toast"; el.textContent = msg; document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+};

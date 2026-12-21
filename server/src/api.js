@@ -1,0 +1,179 @@
+// REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
+// العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
+import express from "express";
+import { all, one } from "./db.js";
+import { getShopByApiKey, updateShop, publicShop, getShop } from "./business/shops.js";
+import {
+  searchProducts, getProduct, getProductByBarcode, addProduct, updateProduct, lowStock, inventoryValue,
+  cancelSale, getSale, salesOn, addExpense,
+} from "./business/inventory.js";
+import {
+  listSuppliers, getSupplier, addSupplier, updateSupplier, supplierDebt, supplierStatement,
+  openOrdersForSupplier, openInquiriesForSupplier, openOrders, openInquiries,
+} from "./business/suppliers.js";
+import { listRepairs, getRepair, REPAIR_STATUS } from "./business/repairs.js";
+import { inquiriesForRepair } from "./business/suppliers.js";
+import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./business/customers.js";
+import { addService, reverseService, servicesOn, SERVICE_CATEGORIES } from "./business/services.js";
+import { listCustomerOrders } from "./business/orders.js";
+import { dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
+import { runAction } from "./agent/tools.js";
+import { handleIncoming } from "./agent/brain.js";
+import { localDate } from "./util.js";
+
+const wrap = (fn) => async (req, res) => {
+  try {
+    const out = await fn(req, res);
+    if (!res.headersSent) res.json(out ?? { ok: true });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+  }
+};
+
+function auth(req, res, next) {
+  const h = req.get("authorization") || "";
+  const key = h.startsWith("Bearer ") ? h.slice(7).trim() : req.get("x-api-key");
+  const shop = key && getShopByApiKey(key);
+  if (!shop) return res.status(401).json({ error: "مفتاح المحل غلط أو ناقص" });
+  req.shop = shop;
+  // الواجهة = صاحب المحل
+  req.ctx = { shop, phone: shop.owner_phone, role: "owner", contact: { name: shop.owner_name } };
+  next();
+}
+
+const today = (shop) => localDate(shop.timezone);
+export function apiRouter() {
+  const r = express.Router();
+  r.use(express.json({ limit: "2mb" }), auth);
+
+  // ----- المحل -----
+  r.get("/me", wrap((req) => ({
+    shop: publicShop(req.shop), repair_statuses: REPAIR_STATUS, service_categories: SERVICE_CATEGORIES,
+  })));
+  r.patch("/shop", wrap((req) => {
+    const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
+      "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor"];
+    const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
+    return { shop: publicShop(updateShop(req.shop.id, patch)) };
+  }));
+
+  // ----- لوحة التحكم -----
+  r.get("/dashboard", wrap((req) => {
+    const s = req.shop;
+    const summary = dailySummary(s.id);
+    const d = new Date(); const from = new Date(d.getTime() - 29 * 86400000);
+    return {
+      summary,
+      chart: salesByDay(s.id, localDate(s.timezone, from), today(s)),
+      open_repairs: listRepairs(s.id, { open: true, limit: 10 }),
+      open_orders: openOrders(s.id).slice(0, 10),
+      open_inquiries: openInquiries(s.id).slice(0, 10),
+      pending_customer_orders: listCustomerOrders(s.id, { status: "pending", limit: 10 }),
+    };
+  }));
+
+  // ----- المنتجات -----
+  r.get("/products", wrap((req) => searchProducts(req.shop.id, req.query.q || "", { limit: Number(req.query.limit || 500), inStockOnly: req.query.in_stock === "1" })));
+  r.get("/products/barcode/:code", wrap((req) => {
+    const p = getProductByBarcode(req.shop.id, req.params.code);
+    if (!p) throw Object.assign(new Error("ما في منتج بهاد الباركود"), { status: 404 });
+    return p;
+  }));
+  r.get("/products/low", wrap((req) => ({ low: lowStock(req.shop.id), value: inventoryValue(req.shop.id) })));
+  r.get("/products/:id/movements", wrap((req) =>
+    all("SELECT * FROM stock_movements WHERE shop_id = ? AND product_id = ? ORDER BY id DESC LIMIT 100", req.shop.id, Number(req.params.id))));
+  r.post("/products", wrap((req) => addProduct(req.shop.id, req.body)));
+  r.patch("/products/:id", wrap((req) => updateProduct(req.shop.id, Number(req.params.id), req.body)));
+  r.delete("/products/:id", wrap((req) => updateProduct(req.shop.id, Number(req.params.id), { active: 0 })));
+
+  // ----- المبيعات -----
+  r.get("/sales", wrap((req) => salesOn(req.shop.id, req.query.date || today(req.shop))));
+  r.get("/sales/:id", wrap((req) => getSale(req.shop.id, Number(req.params.id))));
+  r.post("/sales", wrap((req) => runAction(req.ctx, "record_sale", req.body)));
+  r.delete("/sales/:id", wrap((req) => cancelSale(req.shop.id, Number(req.params.id))));
+  r.post("/expenses", wrap((req) => addExpense(req.shop.id, req.body)));
+  r.get("/expenses", wrap((req) => all("SELECT * FROM expenses WHERE shop_id = ? AND local_date = ? ORDER BY id DESC", req.shop.id, req.query.date || today(req.shop))));
+
+  // ----- الزباين والديون -----
+  r.get("/customers", wrap((req) => listCustomers(req.shop.id, { q: req.query.q || "", withDebtOnly: req.query.debt === "1" })));
+  r.get("/customers/:phone", wrap((req) => customerProfile(req.shop.id, req.params.phone)));
+  r.get("/debts", wrap((req) => listDebts(req.shop.id, { includeSettled: req.query.all === "1" })));
+  r.post("/debts", wrap((req) => addDebt(req.shop.id, req.body)));
+  r.post("/debts/pay", wrap((req) => payDebt(req.shop.id, req.body)));
+
+  // ----- التجار -----
+  r.get("/suppliers", wrap((req) => listSuppliers(req.shop.id)));
+  r.post("/suppliers", wrap((req) => addSupplier(req.shop.id, req.body)));
+  r.patch("/suppliers/:id", wrap((req) => updateSupplier(req.shop.id, Number(req.params.id), req.body)));
+  r.get("/suppliers/:id", wrap((req) => {
+    const s = getSupplier(req.shop.id, Number(req.params.id));
+    if (!s) throw Object.assign(new Error("ما في تاجر"), { status: 404 });
+    return {
+      supplier: s, debt: supplierDebt(req.shop.id, s.id), statement: supplierStatement(req.shop.id, s.id, 50),
+      open_orders: openOrdersForSupplier(req.shop.id, s.id), open_questions: openInquiriesForSupplier(req.shop.id, s.id),
+      brief: supplierVisitBrief(req.shop.id, s),
+      products: all("SELECT * FROM products WHERE shop_id = ? AND supplier_id = ? AND active = 1 ORDER BY name", req.shop.id, s.id),
+    };
+  }));
+  r.post("/suppliers/:id/purchase", wrap((req) => runAction(req.ctx, "record_purchase", { ...req.body, supplier_id: Number(req.params.id) })));
+  r.post("/suppliers/:id/payment", wrap((req) => runAction(req.ctx, "pay_supplier", { ...req.body, supplier_id: Number(req.params.id) })));
+  r.post("/suppliers/ask-price", wrap((req) => runAction(req.ctx, "ask_suppliers_price", req.body)));
+  r.get("/inquiries", wrap((req) => openInquiries(req.shop.id)));
+  r.get("/supplier-orders", wrap((req) => openOrders(req.shop.id)));
+  r.post("/supplier-orders", wrap((req) => runAction(req.ctx, "order_from_supplier", req.body)));
+  r.post("/supplier-orders/:id/arrived", wrap((req) => runAction(req.ctx, "mark_order_arrived", { ...req.body, order_id: Number(req.params.id) })));
+
+  // ----- التصليح -----
+  r.get("/repairs", wrap((req) => listRepairs(req.shop.id, {
+    open: req.query.open === "1", status: req.query.status || undefined, phone: req.query.phone || undefined, limit: Number(req.query.limit || 200),
+  })));
+  r.get("/repairs/:id", wrap((req) => {
+    const rp = getRepair(req.shop.id, Number(req.params.id));
+    if (!rp) throw Object.assign(new Error("ما في تصليح"), { status: 404 });
+    return { repair: rp, inquiries: inquiriesForRepair(req.shop.id, rp.id),
+      orders: all("SELECT o.*, s.name AS supplier_name FROM supplier_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.shop_id = ? AND o.repair_id = ? ORDER BY o.id", req.shop.id, rp.id) };
+  }));
+  r.post("/repairs", wrap((req) => runAction(req.ctx, "create_repair", req.body)));
+  r.patch("/repairs/:id", wrap((req) => runAction(req.ctx, "update_repair", { ...req.body, repair_id: Number(req.params.id) })));
+  r.post("/repairs/:id/quote", wrap((req) => runAction(req.ctx, "quote_customer", { ...req.body, repair_id: Number(req.params.id) })));
+  r.post("/repairs/:id/deliver", wrap((req) => runAction(req.ctx, "deliver_repair", { ...req.body, repair_id: Number(req.params.id) })));
+
+  // ----- الخدمات -----
+  r.get("/services", wrap((req) => servicesOn(req.shop.id, req.query.date || today(req.shop))));
+  r.post("/services", wrap((req) => addService(req.shop.id, req.body)));
+  r.post("/services/:id/reverse", wrap((req) => reverseService(req.shop.id, Number(req.params.id))));
+
+  // ----- طلبات الزباين من واتساب -----
+  r.get("/customer-orders", wrap((req) => listCustomerOrders(req.shop.id, { status: req.query.status || undefined })));
+  r.post("/customer-orders/:id/:action", wrap((req) => runAction(req.ctx, "update_customer_order", { ...req.body, order_id: Number(req.params.id), action: req.params.action })));
+
+  // ----- التقارير -----
+  r.get("/reports/daily", wrap((req) => ({ data: dailySummary(req.shop.id, req.query.date), text: formatDailyReport(req.shop.id, req.query.date) })));
+  r.get("/reports/range", wrap((req) => salesByDay(req.shop.id, req.query.from, req.query.to || today(req.shop))));
+
+  // ----- البوت -----
+  r.get("/bot/outbox", wrap((req) => all("SELECT * FROM outbox WHERE shop_id = ? AND id > ? ORDER BY id DESC LIMIT 100", req.shop.id, Number(req.query.after || 0))));
+  r.get("/bot/conversations", wrap((req) => all(
+    `SELECT c.id, c.phone, c.role, c.last_at, c.message_count, ct.name FROM conversations c
+     LEFT JOIN contacts ct ON ct.shop_id = c.shop_id AND ct.phone = c.phone
+     WHERE c.shop_id = ? ORDER BY c.last_at DESC LIMIT 50`, req.shop.id)));
+  r.get("/bot/conversations/:id", wrap((req) => {
+    const c = one("SELECT * FROM conversations WHERE shop_id = ? AND id = ?", req.shop.id, Number(req.params.id));
+    if (!c) throw Object.assign(new Error("ما في محادثة"), { status: 404 });
+    const msgs = all("SELECT role, content, created_at FROM messages WHERE conversation_id = ? ORDER BY id", c.id)
+      .map((m) => ({ role: m.role, created_at: m.created_at, text: JSON.parse(m.content).filter((b) => b.type === "text").map((b) => b.text).join("\n") }))
+      .filter((m) => m.text);
+    return { conversation: c, messages: msgs };
+  }));
+  // محاكي: رسالة كأنها من رقم (صاحب المحل/زبون/تاجر) — بس لصاحب المحل نفسه
+  r.post("/bot/simulate", wrap(async (req) => {
+    const { phone, text } = req.body || {};
+    if (!phone || !text) throw new Error("phone و text مطلوبين");
+    const before = one("SELECT IFNULL(MAX(id),0) AS id FROM outbox WHERE shop_id = ?", req.shop.id).id;
+    const out = await handleIncoming(getShop(req.shop.id), phone, text, { channel: "simulator" });
+    return { ...out, outbox: all("SELECT * FROM outbox WHERE shop_id = ? AND id > ? ORDER BY id", req.shop.id, before) };
+  }));
+
+  r.use((req, res) => res.status(404).json({ error: "مش موجود" }));
+  return r;
+}

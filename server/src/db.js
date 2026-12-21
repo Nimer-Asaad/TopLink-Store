@@ -1,0 +1,329 @@
+// قاعدة البيانات: SQLite المدمجة بـ Node (node:sqlite) — ما بدها تثبيت إشي إضافي.
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import path from "node:path";
+import { config } from "./config.js";
+
+fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
+export const db = new DatabaseSync(config.dbPath);
+db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS shops (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  business_type TEXT NOT NULL DEFAULT 'phone_shop',
+  owner_name TEXT,
+  owner_phone TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'شيكل',
+  timezone TEXT NOT NULL DEFAULT 'Asia/Hebron',
+  api_key TEXT NOT NULL UNIQUE,
+  wa_phone_number_id TEXT UNIQUE,
+  wa_token TEXT,
+  telegram_chat_id TEXT,
+  webhook_url TEXT,
+  info TEXT NOT NULL DEFAULT '',
+  morning_time TEXT NOT NULL DEFAULT '09:00',
+  report_time TEXT NOT NULL DEFAULT '22:00',
+  default_labor REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS contacts (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  phone TEXT NOT NULL,
+  name TEXT,
+  role TEXT NOT NULL DEFAULT 'customer', -- owner | staff | customer | supplier
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (shop_id, phone)
+);
+
+CREATE TABLE IF NOT EXISTS suppliers (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  name TEXT NOT NULL,
+  phone TEXT,
+  visit_days TEXT NOT NULL DEFAULT '', -- مثال: "sun,wed"
+  notes TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  name TEXT NOT NULL,
+  category TEXT,
+  cost_price REAL NOT NULL DEFAULT 0,
+  sell_price REAL NOT NULL DEFAULT 0,
+  quantity INTEGER NOT NULL DEFAULT 0,
+  min_quantity INTEGER NOT NULL DEFAULT 0,
+  supplier_id INTEGER REFERENCES suppliers(id),
+  notes TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sales (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  customer_name TEXT,
+  customer_phone TEXT,
+  repair_id INTEGER,
+  total REAL NOT NULL,
+  total_cost REAL NOT NULL,
+  profit REAL NOT NULL,
+  paid REAL NOT NULL,
+  payment_method TEXT NOT NULL DEFAULT 'cash',
+  source TEXT NOT NULL DEFAULT 'bot', -- bot | api | whatsapp_order | repair
+  note TEXT,
+  local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sale_items (
+  id INTEGER PRIMARY KEY,
+  sale_id INTEGER NOT NULL REFERENCES sales(id),
+  product_id INTEGER REFERENCES products(id),
+  name TEXT NOT NULL,
+  quantity INTEGER NOT NULL,
+  unit_price REAL NOT NULL,
+  unit_cost REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  amount REAL NOT NULL,
+  category TEXT,
+  note TEXT,
+  local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- دفتر التاجر: purchase تزيد الدين، payment تنقصه
+CREATE TABLE IF NOT EXISTS supplier_ledger (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  kind TEXT NOT NULL, -- purchase | payment
+  amount REAL NOT NULL,
+  note TEXT,
+  local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS repairs (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  customer_name TEXT,
+  customer_phone TEXT NOT NULL,
+  device TEXT NOT NULL,
+  issue TEXT NOT NULL,
+  part_name TEXT,
+  part_product_id INTEGER REFERENCES products(id),
+  part_cost REAL,
+  price REAL,               -- السعر النهائي للزبون (قطعة + شغل)
+  supplier_id INTEGER REFERENCES suppliers(id),
+  eta TEXT,
+  status TEXT NOT NULL DEFAULT 'received',
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- سؤال التجار عن سعر قطعة
+CREATE TABLE IF NOT EXISTS part_inquiries (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  repair_id INTEGER REFERENCES repairs(id),
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  part_name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'asked', -- asked | answered | unavailable | chosen | closed
+  price REAL,
+  eta TEXT,
+  reply_note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- طلبيات من التجار
+CREATE TABLE IF NOT EXISTS supplier_orders (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  repair_id INTEGER REFERENCES repairs(id),
+  product_id INTEGER REFERENCES products(id),
+  item_name TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 1,
+  unit_cost REAL,
+  status TEXT NOT NULL DEFAULT 'ordered', -- ordered | confirmed | arrived | cancelled
+  eta TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- طلبات الزباين (من واتساب أو API) — بتصير بيعة لما صاحب المحل يكمّلها
+CREATE TABLE IF NOT EXISTS customer_orders (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  customer_phone TEXT NOT NULL,
+  customer_name TEXT,
+  items TEXT NOT NULL, -- JSON [{product_id, name, quantity, unit_price}]
+  total REAL NOT NULL,
+  fulfillment TEXT NOT NULL DEFAULT 'pickup', -- pickup | delivery
+  address TEXT,
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | confirmed | completed | cancelled
+  sale_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- المحادثات (append-only: ما منعدّل الرسايل القديمة أبداً)
+CREATE TABLE IF NOT EXISTS conversations (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  phone TEXT NOT NULL,
+  role TEXT NOT NULL,
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_at TEXT NOT NULL DEFAULT (datetime('now')),
+  message_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY,
+  conversation_id INTEGER NOT NULL REFERENCES conversations(id),
+  role TEXT NOT NULL, -- user | assistant
+  content TEXT NOT NULL, -- JSON
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- كل رسالة طالعة (واتساب/تيليغرام/محاكي)
+CREATE TABLE IF NOT EXISTS outbox (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL,
+  to_phone TEXT NOT NULL,
+  text TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  status TEXT NOT NULL,
+  error TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS job_runs (
+  shop_id INTEGER NOT NULL,
+  job TEXT NOT NULL,
+  run_key TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (shop_id, job, run_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(shop_id, local_date);
+CREATE INDEX IF NOT EXISTS idx_products_shop ON products(shop_id, active);
+CREATE INDEX IF NOT EXISTS idx_repairs_shop ON repairs(shop_id, status);
+CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, id);
+CREATE INDEX IF NOT EXISTS idx_outbox_phone ON outbox(shop_id, to_phone, id);
+`);
+
+export const one = (sql, ...p) => db.prepare(sql).get(...p);
+export const all = (sql, ...p) => db.prepare(sql).all(...p);
+export const run = (sql, ...p) => db.prepare(sql).run(...p);
+
+/** ينفّذ دالة جوّا transaction؛ إذا صار خطأ بيرجع كل إشي زي ما كان. */
+export function tx(fn) {
+  db.exec("BEGIN");
+  try {
+    const r = fn();
+    db.exec("COMMIT");
+    return r;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+// ---------- إضافات (مرحلة الإشعارات والبوت) ----------
+function addColumn(table, col, def) {
+  const cols = all(`PRAGMA table_info(${table})`);
+  if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+// آخر رسالة وصلت من الشخص (مشان نافذة الـ 24 ساعة تبعت واتساب)
+addColumn("contacts", "last_inbound_at", "TEXT");
+// قالب واتساب (Template) لكل محل، للرسايل اللي بتطلع برّا نافذة الـ 24 ساعة
+addColumn("shops", "wa_template_name", "TEXT");
+addColumn("shops", "wa_template_lang", "TEXT");
+
+db.exec(`
+-- رسايل واتساب اللي وصلت (مشان ما نعالج نفس الرسالة مرتين لما ميتا تعيد الإرسال)
+CREATE TABLE IF NOT EXISTS wa_inbound (
+  wa_message_id TEXT PRIMARY KEY,
+  shop_id INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`);
+
+// ---------- نظام نقطة البيع (منقول من تطبيق Flutter: pos_store) ----------
+addColumn("products", "barcode", "TEXT");
+addColumn("products", "track_imei", "INTEGER NOT NULL DEFAULT 0");
+addColumn("products", "image_url", "TEXT");
+addColumn("repairs", "model", "TEXT");
+addColumn("repairs", "imei", "TEXT");
+addColumn("repairs", "deposit", "REAL NOT NULL DEFAULT 0"); // دفعة مقدمة عند الاستلام
+addColumn("suppliers", "address", "TEXT");
+addColumn("sales", "discount", "REAL NOT NULL DEFAULT 0");
+
+db.exec(`
+-- ديون الزباين على المحل (من بيعة أو تصليح ما انتدفع كامل، أو دين يدوي)
+CREATE TABLE IF NOT EXISTS customer_debts (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  customer_name TEXT,
+  customer_phone TEXT,
+  source_type TEXT NOT NULL DEFAULT 'manual', -- sale | repair | manual
+  source_id INTEGER,
+  amount REAL NOT NULL,
+  paid REAL NOT NULL DEFAULT 0,
+  note TEXT,
+  due_date TEXT,
+  settled INTEGER NOT NULL DEFAULT 0,
+  settled_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- خدمات (شحن رصيد، كهربا، محافظ، فرح نت، تيليلينك...) — مبلغ، تكلفة المزوّد، ربح
+CREATE TABLE IF NOT EXISTS service_transactions (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  category TEXT NOT NULL,      -- recharge | electricity | wallet | internet | bill | other
+  provider TEXT,               -- جوال، أوريدو، كهربا الشمال...
+  customer_name TEXT,
+  reference TEXT,              -- رقم اشتراك/رقم تلفون
+  amount REAL NOT NULL,
+  provider_cost REAL NOT NULL DEFAULT 0,
+  profit REAL NOT NULL DEFAULT 0,
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'done', -- done | reversed
+  reversed_at TEXT,
+  local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- حركة المخزون (سجل لكل زيادة/نقص)
+CREATE TABLE IF NOT EXISTS stock_movements (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL,
+  product_id INTEGER NOT NULL,
+  qty_delta INTEGER NOT NULL,
+  reason TEXT NOT NULL, -- sale | sale_cancel | purchase | adjust
+  ref_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(shop_id, barcode);
+CREATE INDEX IF NOT EXISTS idx_debts_shop ON customer_debts(shop_id, settled);
+CREATE INDEX IF NOT EXISTS idx_services_date ON service_transactions(shop_id, local_date);
+`);

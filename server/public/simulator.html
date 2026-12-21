@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>محاكي البوت</title>
+<style>
+  :root { --bg:#efeae2; --me:#d9fdd3; --bot:#fff; --ink:#111b21; --muted:#667781; --accent:#008069; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; color:var(--ink); background:#f0f2f5; }
+  header { background:var(--accent); color:#fff; padding:10px 16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0 0 0 12px; }
+  header select, header input, header button { font:inherit; padding:6px 8px; border-radius:6px; border:0; }
+  header button { background:#fff; color:var(--accent); cursor:pointer; }
+  main { display:grid; grid-template-columns: 1fr 360px; height: calc(100vh - 56px); }
+  #chat { display:flex; flex-direction:column; background:var(--bg); min-height:0; }
+  #log { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:6px; }
+  .msg { max-width:75%; padding:7px 10px; border-radius:8px; white-space:pre-wrap; line-height:1.5; box-shadow:0 1px 1px rgba(0,0,0,.08); }
+  .me { align-self:flex-start; background:var(--me); }
+  .bot { align-self:flex-end; background:var(--bot); }
+  .sys { align-self:center; color:var(--muted); font-size:13px; }
+  form { display:flex; gap:8px; padding:10px; background:#f0f2f5; }
+  form input { flex:1; font:inherit; padding:10px 12px; border-radius:20px; border:1px solid #ddd; }
+  form button { font:inherit; border:0; background:var(--accent); color:#fff; border-radius:20px; padding:0 18px; cursor:pointer; }
+  aside { border-right:1px solid #ddd; background:#fff; display:flex; flex-direction:column; min-height:0; }
+  aside h2 { font-size:14px; margin:0; padding:10px 12px; border-bottom:1px solid #eee; color:var(--muted); }
+  #outbox { overflow-y:auto; padding:8px; display:flex; flex-direction:column; gap:8px; }
+  .out { border:1px solid #eee; border-radius:8px; padding:8px; font-size:13px; white-space:pre-wrap; }
+  .out .to { color:var(--accent); font-weight:600; margin-bottom:4px; display:flex; justify-content:space-between; }
+  .out .st { color:var(--muted); font-weight:400; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } aside { max-height: 35vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 محاكي بوت المحل</h1>
+  <select id="shop"></select>
+  <select id="who"></select>
+  <input id="phone" placeholder="رقم التلفون" size="14">
+  <button id="report" type="button">📊 تقرير اليوم</button>
+  <button id="morning" type="button">🌅 تذكير الصبح</button>
+</header>
+<main>
+  <section id="chat">
+    <div id="log"><div class="msg sys">اختار المحل ومين بيحكي (صاحب المحل، تاجر، أو زبون) وابعت رسالة.</div></div>
+    <form id="f"><input id="text" autocomplete="off" placeholder="اكتب رسالة..."><button>إرسال</button></form>
+  </section>
+  <aside>
+    <h2>📤 كل الرسايل الطالعة (واتساب/تيليغرام) — للكل</h2>
+    <div id="outbox"></div>
+  </aside>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get("token") || "";
+const H = { "Content-Type": "application/json", ...(token ? { "x-admin-token": token } : {}) };
+const $ = (id) => document.getElementById(id);
+let shops = [], lastOut = 0;
+
+async function api(url, body) {
+  const r = await fetch(url + (url.includes("?") ? "&" : "?") + (token ? "token=" + encodeURIComponent(token) : ""),
+    body ? { method: "POST", headers: H, body: JSON.stringify(body) } : { headers: H });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+function add(cls, text) {
+  const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
+  $("log").appendChild(d); $("log").scrollTop = 1e9;
+}
+function shop() { return shops.find((s) => String(s.id) === $("shop").value); }
+function fillWho() {
+  const s = shop(); if (!s) return;
+  const opts = [[s.owner_phone, `👑 صاحب المحل (${s.owner_name || ""})`]];
+  for (const sup of s.suppliers) if (sup.phone) opts.push([sup.phone, `🚚 تاجر: ${sup.name}`]);
+  opts.push(["970599111222", "🙋 زبون (تجربة)"], ["", "✏️ رقم ثاني..."]);
+  $("who").innerHTML = opts.map(([p, l]) => `<option value="${p}">${l}</option>`).join("");
+  $("phone").value = opts[0][0];
+}
+async function load() {
+  shops = await api("/sim/shops");
+  if (!shops.length) { add("sys", "ما في محلات. شغّل: npm run seed-demo"); return; }
+  $("shop").innerHTML = shops.map((s) => `<option value="${s.id}">${s.name}</option>`).join("");
+  fillWho(); pollOut();
+}
+async function pollOut() {
+  const s = shop(); if (!s) return;
+  const rows = await api(`/sim/outbox?shop_id=${s.id}&after=${lastOut}`);
+  for (const o of rows) {
+    lastOut = Math.max(lastOut, o.id);
+    const d = document.createElement("div"); d.className = "out";
+    const who = o.to_phone === s.owner_phone ? "👑 صاحب المحل" : (s.suppliers.find((x) => x.phone === o.to_phone)?.name || o.to_phone);
+    d.innerHTML = `<div class="to"><span>← ${who}</span><span class="st">${o.status}</span></div>`;
+    d.appendChild(document.createTextNode(o.text));
+    $("outbox").prepend(d);
+  }
+}
+$("shop").onchange = () => { lastOut = 0; $("outbox").innerHTML = ""; fillWho(); pollOut(); };
+$("who").onchange = () => { $("phone").value = $("who").value; $("phone").focus(); };
+$("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim(); if (!text) return;
+  $("text").value = ""; add("me", `${$("phone").value}: ${text}`);
+  const wait = document.createElement("div"); wait.className = "msg sys"; wait.textContent = "…بيكتب"; $("log").appendChild(wait);
+  try {
+    const r = await api("/sim/message", { shop_id: shop().id, phone: $("phone").value, text });
+    wait.remove(); add("bot", r.reply || "(ما في رد)");
+  } catch (err) { wait.remove(); add("sys", "خطأ: " + err.message); }
+  pollOut();
+};
+$("report").onclick = async () => { await api("/sim/run/daily_report", { shop_id: shop().id }); pollOut(); };
+$("morning").onclick = async () => { const r = await api("/sim/run/morning", { shop_id: shop().id }); if (!r.texts.length) add("sys", "ما في تجار جايين اليوم ولا تصليحات جاهزة"); pollOut(); };
+setInterval(pollOut, 4000);
+load().catch((e) => add("sys", "خطأ: " + e.message));
+</script>
+</body>
+</html>
