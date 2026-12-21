@@ -9,6 +9,7 @@ import {
 import { listRepairs } from "./repairs.js";
 import { servicesSummary } from "./services.js";
 import { totalCustomerDebt } from "./customers.js";
+import { drawerForDay } from "./cash.js";
 
 export function dailySummary(shopId, date) {
   const shop = getShop(shopId);
@@ -53,6 +54,7 @@ export function dailySummary(shopId, date) {
     ready_repairs: listRepairs(shopId, { status: "ready" }).length,
     open_inquiries: openInquiries(shopId).length,
     open_orders: openOrders(shopId).length,
+    drawer: drawerForDay(shopId, d),
   };
 }
 
@@ -74,6 +76,15 @@ export function formatDailyReport(shopId, date) {
   if (r.unpaid_by_customers > 0) lines.push(`⏳ باقي عند زباين: ${m(r.unpaid_by_customers)}`);
   if (r.paid_to_suppliers) lines.push(`🤝 دفعت للتجار اليوم: ${m(r.paid_to_suppliers)}`);
   if (r.goods_received_from_suppliers) lines.push(`🚚 بضاعة وصلت اليوم: ${m(r.goods_received_from_suppliers)}`);
+  for (const sh of r.drawer) {
+    lines.push(``, `🗄️ درج الكاش (وردية #${sh.shift_id}${sh.closed_at ? "" : " — لسا مفتوحة"}):`,
+      `• أول الوردية: ${m(sh.opening_cash)} | دخل: ${m(sh.cash_in)} | طلع: ${m(sh.cash_out)}`,
+      `• المتوقع بالدرج: ${m(sh.expected_cash)}`);
+    if (sh.counted_cash != null) {
+      const d = sh.difference;
+      lines.push(`• المعدود: ${m(sh.counted_cash)} — ${Math.abs(d) < 0.01 ? "✅ مضبوط" : d > 0 ? `زيادة ${m(d)}` : `⚠️ ناقص ${m(-d)}`}`);
+    }
+  }
   if (r.top_items.length) {
     lines.push(``, `🔝 الأكثر مبيعاً:`);
     for (const t of r.top_items) lines.push(`• ${t.name}: ${t.qty} (ربح ${m(t.profit)})`);

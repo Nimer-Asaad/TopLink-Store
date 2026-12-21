@@ -89,3 +89,30 @@ pre.report { white-space: pre-wrap; background: #fafbfd; border: 1px solid var(-
 .bars { display: flex; align-items: flex-end; gap: 3px; height: 160px; padding-top: 8px; }
 .bars .bar { flex: 1; background: #c9d7fb; border-radius: 3px 3px 0 0; position: relative; min-height: 2px; }
 .bars .bar i { position: absolute; bottom: 0; left: 0; right: 0; background: var(--primary); border-radius: 3px 3px 0 0; }
+
+td.good { color: #15803d; } td.bad { color: #b91c1c; }
+
+/* ---------- الفاتورة المطبوعة ---------- */
+#print-root { display: none; }
+.receipt { direction: rtl; color: #000; background: #fff; font-family: Tahoma, Arial, sans-serif; }
+.fmt-80 .receipt { width: 72mm; font-size: 12px; }
+.fmt-a4 .receipt { width: 100%; max-width: 180mm; font-size: 14px; }
+.receipt .r-shop { text-align: center; font-size: 1.5em; font-weight: 700; }
+.receipt .r-c { text-align: center; }
+.receipt .r-title { text-align: center; font-weight: 700; margin: 8px 0 2px; border-top: 1px dashed #000; padding-top: 6px; }
+.receipt .r-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.receipt .r-row > span:last-child { text-align: left; }
+.receipt .r-total { font-weight: 700; font-size: 1.2em; border-top: 1px dashed #000; margin-top: 4px; padding-top: 4px; }
+.receipt .r-debt { font-weight: 700; }
+.receipt .r-items { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.receipt .r-items th, .receipt .r-items td { padding: 3px 2px; text-align: right; border-bottom: 1px dotted #999; font-size: 1em; }
+.receipt .r-items th { border-bottom: 1px solid #000; color: #000; background: none; font-weight: 700; }
+.receipt .r-terms { margin-top: 8px; font-size: .85em; border-top: 1px dashed #000; padding-top: 6px; }
+.receipt .r-sign { margin-top: 14px; }
+.receipt .r-foot { text-align: center; margin-top: 10px; border-top: 1px dashed #000; padding-top: 6px; }
+.fmt-a4 .receipt .r-shop { font-size: 2em; }
+@media print {
+  body > *:not(#print-root) { display: none !important; }
+  #print-root { display: block !important; }
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+}

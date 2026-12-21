@@ -17,6 +17,7 @@ import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./b
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES } from "./business/services.js";
 import { listCustomerOrders } from "./business/orders.js";
 import { dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
+import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { runAction } from "./agent/tools.js";
 import { handleIncoming } from "./agent/brain.js";
 import { localDate } from "./util.js";
@@ -52,7 +53,8 @@ export function apiRouter() {
   })));
   r.patch("/shop", wrap((req) => {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
-      "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor"];
+      "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",
+      "receipt_phone", "receipt_address", "receipt_footer", "receipt_format"];
     const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
     return { shop: publicShop(updateShop(req.shop.id, patch)) };
   }));
@@ -146,6 +148,20 @@ export function apiRouter() {
   // ----- طلبات الزباين من واتساب -----
   r.get("/customer-orders", wrap((req) => listCustomerOrders(req.shop.id, { status: req.query.status || undefined })));
   r.post("/customer-orders/:id/:action", wrap((req) => runAction(req.ctx, "update_customer_order", { ...req.body, order_id: Number(req.params.id), action: req.params.action })));
+
+  // ----- درج الكاش -----
+  r.get("/cash", wrap((req) => {
+    const cur = currentShift(req.shop.id);
+    return { current: cur ? shiftSummary(req.shop.id, cur) : null, shifts: listShifts(req.shop.id, 20) };
+  }));
+  r.get("/cash/shifts/:id", wrap((req) => {
+    const s = getShift(req.shop.id, Number(req.params.id));
+    if (!s) throw Object.assign(new Error("ما في وردية"), { status: 404 });
+    return shiftSummary(req.shop.id, s);
+  }));
+  r.post("/cash/open", wrap((req) => openShift(req.shop.id, req.body)));
+  r.post("/cash/move", wrap((req) => cashMovement(req.shop.id, req.body)));
+  r.post("/cash/close", wrap((req) => closeShift(req.shop.id, req.body)));
 
   // ----- التقارير -----
   r.get("/reports/daily", wrap((req) => ({ data: dailySummary(req.shop.id, req.query.date), text: formatDailyReport(req.shop.id, req.query.date) })));

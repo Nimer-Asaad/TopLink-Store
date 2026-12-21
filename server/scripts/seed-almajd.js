@@ -13,7 +13,7 @@ import { addDebt, payDebt } from "../src/business/customers.js";
 import { addService } from "../src/business/services.js";
 import { upsertContact } from "../src/business/contacts.js";
 import { addExpense } from "../src/business/inventory.js";
-import { localDate, localWeekday } from "../src/util.js";
+import { localDate, localTime, localWeekday } from "../src/util.js";
 
 const NAME = "المجد للجوالات";
 const OWNER = "970599123400";
@@ -38,7 +38,10 @@ const tz = shop.timezone;
 const today = localDate(tz);
 const daysAgo = (n, hour = 12) => {
   const d = new Date(Date.now() - n * 86400000);
-  return { date: localDate(tz, d), at: `${localDate(tz, d)} ${String(hour - 2).padStart(2, "0")}:${String(int(0, 59)).padStart(2, "0")}:00` };
+  let at = `${localDate(tz, d)} ${String(hour - 2).padStart(2, "0")}:${String(int(0, 59)).padStart(2, "0")}:00`;
+  const nowUtc = new Date(Date.now() - 60000).toISOString().replace("T", " ").slice(0, 19);
+  if (at > nowUtc) at = nowUtc; // ما في إشي بالمستقبل
+  return { date: localDate(tz, d), at };
 };
 // بنرجّع التاريخ لورا بعد ما ينسجل (الدوال بتسجّل بتاريخ اليوم)
 const backdate = (table, id, n, hour) => {
@@ -46,6 +49,9 @@ const backdate = (table, id, n, hour) => {
   const hasLocal = ["sales", "supplier_ledger", "service_transactions", "expenses"].includes(table);
   run(`UPDATE ${table} SET created_at = ?${hasLocal ? ", local_date = ?" : ""} WHERE id = ?`, ...(hasLocal ? [at, date, id] : [at, id]));
 };
+// ساعة عشوائية باليوم؛ اليوم الحالي ما بيتعدى الساعة هلق
+const nowHour = Number(localTime(tz).slice(0, 2));
+const hourFor = (n, lo, hi) => (n === 0 ? int(Math.min(lo, nowHour), Math.max(Math.min(hi, nowHour), Math.min(lo, nowHour))) : int(lo, hi));
 const lastId = (table) => one(`SELECT MAX(id) AS id FROM ${table} WHERE shop_id = ?`, shop.id).id;
 
 const WD = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -179,7 +185,7 @@ tx(() => {
         payment_method: credit ? "credit" : rnd() < 0.15 ? "card" : "cash",
         paid: credit ? Math.floor(total / 2 / 10) * 10 : undefined,
       });
-      backdate("sales", sale.id, n, int(10, 21));
+      backdate("sales", sale.id, n, hourFor(n, 10, 21));
       if (credit) {
         run("UPDATE customer_debts SET created_at = ? WHERE id = ?", daysAgo(n, 15).at, lastId("customer_debts"));
       }
@@ -237,7 +243,7 @@ tx(() => {
         customer_name: rnd() < 0.5 ? pick(C)[0] : null,
         reference: t === "electricity" ? String(int(100000, 999999)) : null,
       });
-      backdate("service_transactions", s.id, n, int(9, 20));
+      backdate("service_transactions", s.id, n, hourFor(n, 9, 20));
     }
   }
 

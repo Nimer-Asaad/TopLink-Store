@@ -12,9 +12,10 @@ import Services from "./pages/Services";
 import Reports from "./pages/Reports";
 import Bot from "./pages/Bot";
 import Settings from "./pages/Settings";
+import Cash from "./pages/Cash";
 
 const NAV = [
-  ["/", "🏠", "الرئيسية"], ["/pos", "🧾", "الكاشير"], ["/inventory", "📦", "المخزون"], ["/repairs", "🔧", "التصليح"],
+  ["/", "🏠", "الرئيسية"], ["/pos", "🧾", "الكاشير"], ["/cash", "🗄️", "درج الكاش"], ["/inventory", "📦", "المخزون"], ["/repairs", "🔧", "التصليح"],
   ["/customers", "👥", "الزباين والديون"], ["/suppliers", "🚚", "التجار"], ["/services", "📲", "الخدمات"],
   ["/reports", "📊", "التقارير"], ["/bot", "🤖", "البوت"], ["/settings", "⚙️", "الإعدادات"],
 ] as const;
@@ -62,6 +63,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/pos" element={<Pos />} />
+          <Route path="/cash" element={<Cash />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/repairs" element={<Repairs />} />
           <Route path="/customers" element={<Customers />} />

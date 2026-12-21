@@ -3,17 +3,22 @@ import { api } from "../api";
 import { useShop } from "../shop";
 import type { Inquiry, Repair, Supplier, SupplierOrder } from "../types";
 import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
+import { printRepair } from "../print";
 
 const TONE: Record<string, string> = { ready: "good", delivered: "", rejected: "bad", cancelled: "bad", quoted: "warn", waiting_owner_price: "warn" };
 
 function NewRepair({ onDone }: { onDone: () => void }) {
   const { v, bind } = useForm({ customer_name: "", customer_phone: "", device: "", model: "", imei: "", issue: "", deposit: "", notes: "" });
   const [notify, setNotify] = useState(true);
+  const [doPrint, setDoPrint] = useState(true);
+  const { me } = useShop();
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
     try {
       const r = await api.post<{ repair: Repair; customer_notified: boolean }>("/repairs", { ...v, deposit: num(v.deposit) ?? 0, notify_customer: notify });
-      toast(`✅ تصليح #${r.repair.id}${r.customer_notified ? " — انبعت للزبون" : ""}`); onDone();
+      toast(`✅ تصليح #${r.repair.id}${r.customer_notified ? " — انبعت للزبون" : ""}`);
+      if (doPrint && me) printRepair(me.shop, r.repair);
+      onDone();
     } catch (e) { setErr((e as Error).message); }
   };
   return (
@@ -29,6 +34,7 @@ function NewRepair({ onDone }: { onDone: () => void }) {
         <Field label="ملاحظات"><input {...bind("notes")} /></Field>
       </div>
       <label className="row" style={{ marginTop: 8 }}><input type="checkbox" style={{ width: "auto", flex: 0 }} checked={notify} onChange={(e) => setNotify(e.target.checked)} /> ابعت للزبون على واتساب إنه الجهاز عنا</label>
+      <label className="row"><input type="checkbox" style={{ width: "auto", flex: 0 }} checked={doPrint} onChange={(e) => setDoPrint(e.target.checked)} /> اطبع وصل استلام</label>
       <ErrorBox error={err} />
       <div className="actions"><button className="primary" onClick={save} disabled={!v.customer_phone || !v.device || !v.issue}>حفظ</button></div>
     </>
@@ -63,6 +69,7 @@ function RepairDetail({ id, onChange }: { id: number; onChange: () => void }) {
         {r.price != null && <> · السعر {m(r.price)}</>}{r.deposit > 0 && <> · مقدّم {m(r.deposit)}</>}
         {r.part_name && <> · القطعة: {r.part_name}{r.part_cost != null ? ` (تكلفة ${m(r.part_cost)})` : ""}</>}
         {r.eta && <> · الموعد: {r.eta}</>}
+        <div className="actions"><button onClick={() => printRepair(me!.shop, r)}>🖨️ اطبع الوصل</button></div>
       </div>
       <ErrorBox error={err} />
       {!closed && (

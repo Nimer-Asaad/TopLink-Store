@@ -333,3 +333,48 @@ CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(shop_id, barcode);
 CREATE INDEX IF NOT EXISTS idx_debts_shop ON customer_debts(shop_id, settled);
 CREATE INDEX IF NOT EXISTS idx_services_date ON service_transactions(shop_id, local_date);
 `);
+
+// ---------- درج الكاش + سجل دفعات الزباين ----------
+db.exec(`
+CREATE TABLE IF NOT EXISTS cash_shifts (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  opened_at TEXT NOT NULL DEFAULT (datetime('now')),
+  opening_cash REAL NOT NULL DEFAULT 0,
+  local_date TEXT NOT NULL,
+  closed_at TEXT,
+  counted_cash REAL,
+  expected_cash REAL,
+  difference REAL,
+  breakdown TEXT,
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_shifts_shop ON cash_shifts(shop_id, closed_at);
+CREATE TABLE IF NOT EXISTS cash_movements (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  shift_id INTEGER REFERENCES cash_shifts(id),
+  kind TEXT NOT NULL, -- in | out
+  amount REAL NOT NULL,
+  reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS debt_payments (
+  id INTEGER PRIMARY KEY,
+  shop_id INTEGER NOT NULL REFERENCES shops(id),
+  customer_name TEXT,
+  customer_phone TEXT,
+  amount REAL NOT NULL,
+  method TEXT NOT NULL DEFAULT 'cash',
+  local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`);
+// إعدادات الفاتورة المطبوعة
+addColumn("shops", "receipt_phone", "TEXT");
+addColumn("shops", "receipt_address", "TEXT");
+addColumn("shops", "receipt_footer", "TEXT");
+addColumn("shops", "receipt_format", "TEXT NOT NULL DEFAULT '80mm'"); // 80mm | a4
+// حدود الوردية بأرقام السجلات (أدق من الوقت: الوقت بالثواني)
+addColumn("cash_shifts", "start_ids", "TEXT");
+addColumn("cash_shifts", "end_ids", "TEXT");

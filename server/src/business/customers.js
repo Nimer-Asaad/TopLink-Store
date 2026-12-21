@@ -1,6 +1,7 @@
 // الزباين وديونهم (منقول من شاشات الزباين والديون بتطبيق Flutter)
 import { one, all, run, tx } from "../db.js";
-import { normPhone, round2 } from "../util.js";
+import { localDate, normPhone, round2 } from "../util.js";
+import { getShop } from "./shops.js";
 
 const debtView = (d) => ({ ...d, remaining: round2(d.amount - d.paid) });
 
@@ -69,7 +70,7 @@ export function addDebt(shopId, { customer_name, customer_phone, amount, note, d
 }
 
 /** دفعة من زبون: على دين معيّن، أو (بدون debt_id) على أقدم ديونه بالترتيب */
-export function payDebt(shopId, { debt_id, customer_phone, amount }) {
+export function payDebt(shopId, { debt_id, customer_phone, amount, method = "cash" }) {
   let left = round2(Number(amount));
   if (!(left > 0)) throw new Error("المبلغ لازم يكون أكبر من صفر");
   return tx(() => {
@@ -89,6 +90,10 @@ export function payDebt(shopId, { debt_id, customer_phone, amount }) {
       applied.push({ debt_id: d.id, paid: round2(pay), settled });
       left = round2(left - pay);
     }
+    const total = round2(applied.reduce((a, x) => a + x.paid, 0));
+    const first = debts[0];
+    run("INSERT INTO debt_payments (shop_id, customer_name, customer_phone, amount, method, local_date) VALUES (?,?,?,?,?,?)",
+      shopId, first.customer_name, first.customer_phone, total, method || "cash", localDate(getShop(shopId).timezone));
     return { applied, change: left > 0 ? left : 0 };
   });
 }

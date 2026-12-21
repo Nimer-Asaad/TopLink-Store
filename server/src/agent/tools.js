@@ -21,6 +21,7 @@ import {
 import { dailySummary, formatDailyReport, supplierVisitBrief } from "../business/reports.js";
 import { listCustomers, customerProfile, addDebt, payDebt } from "../business/customers.js";
 import { addService, SERVICE_CATEGORIES } from "../business/services.js";
+import { currentShift, shiftSummary, cashMovement } from "../business/cash.js";
 import { afterSale, notifyRepairCustomer, AUTO_NOTIFY_STATUSES } from "../notifications.js";
 
 // ---------- مساعدات ----------
@@ -481,6 +482,17 @@ export const TOOLS = [
       amount: N("المبلغ من الزبون"), provider_cost: N(""), profit: N(""), customer_name: S(""), reference: S("رقم الاشتراك/التلفون"), note: S(""),
     }, ["category", "amount"]),
     run: ({ shop }, i) => ({ service: addService(shop.id, i) }),
+  },
+  {
+    name: "cash_drawer",
+    roles: ["owner"],
+    description: "درج الكاش: الوردية المفتوحة وقديش المفروض يكون بالدرج (بيعات كاش، دفعات زباين، خدمات، دفعات تجار، مصاريف). ولتسجيل سحب أو إيداع يدوي: action=out أو in مع amount و reason.",
+    input_schema: obj({ action: { type: "string", enum: ["status", "in", "out"] }, amount: N(""), reason: S("") }, []),
+    run: ({ shop }, i) => {
+      if (i.action === "in" || i.action === "out") cashMovement(shop.id, { kind: i.action, amount: i.amount, reason: i.reason });
+      const cur = currentShift(shop.id);
+      return cur ? shiftSummary(shop.id, cur) : { open: false, note: "الدرج مسكّر — بينفتح من شاشة درج الكاش" };
+    },
   },
 
   // ===== أدوات الزبون =====

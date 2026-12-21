@@ -10,12 +10,13 @@ export default function Settings() {
     name: s.name, owner_name: s.owner_name || "", currency: s.currency, timezone: s.timezone, info: s.info || "",
     morning_time: s.morning_time, report_time: s.report_time, telegram_chat_id: s.telegram_chat_id || "",
     wa_phone_number_id: s.wa_phone_number_id || "", wa_token: "", wa_template_name: s.wa_template_name || "", wa_template_lang: s.wa_template_lang || "",
+    receipt_phone: s.receipt_phone || "", receipt_address: s.receipt_address || "", receipt_footer: s.receipt_footer || "", receipt_format: s.receipt_format || "80mm",
   });
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
     const body: Record<string, string | null> = { ...v };
     if (!v.wa_token) delete body.wa_token; // ما منمسح التوكن إذا الخانة فاضية
-    for (const k of ["telegram_chat_id", "wa_phone_number_id", "wa_template_name", "wa_template_lang"]) if (body[k] === "") body[k] = null;
+    for (const k of ["telegram_chat_id", "wa_phone_number_id", "wa_template_name", "wa_template_lang", "receipt_phone", "receipt_address", "receipt_footer"]) if (body[k] === "") body[k] = null;
     try { await api.patch("/shop", body); await refresh(); toast("✅ انحفظت الإعدادات"); setErr(null); } catch (e) { setErr((e as Error).message); }
   };
   return (
@@ -33,6 +34,17 @@ export default function Settings() {
           <Field label="تقرير آخر اليوم"><input type="time" {...bind("report_time")} /></Field>
         </div>
         <Field label="معلومات للبوت (الدوام، العنوان، سياسات) — البوت بيجاوب الزباين منها"><textarea rows={3} {...bind("info")} /></Field>
+      </div>
+      <div className="card" style={{ marginTop: 12 }}>
+        <h3>🖨️ الفاتورة المطبوعة</h3>
+        <div className="form">
+          <Field label="حجم الورق">
+            <select {...bind("receipt_format")}><option value="80mm">طابعة فواتير حرارية 80مم</option><option value="a4">ورقة A4</option></select>
+          </Field>
+          <Field label="رقم التلفون على الفاتورة"><input {...bind("receipt_phone")} dir="ltr" placeholder={s.owner_phone} /></Field>
+          <Field label="العنوان"><input {...bind("receipt_address")} placeholder="نابلس - شارع ..." /></Field>
+          <Field label="سطر آخر الفاتورة"><input {...bind("receipt_footer")} placeholder="شكراً لزيارتكم 🌹" /></Field>
+        </div>
       </div>
       <div className="card" style={{ marginTop: 12 }}>
         <h3>واتساب (Meta Cloud API) وتيليغرام</h3>

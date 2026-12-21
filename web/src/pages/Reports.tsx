@@ -2,12 +2,15 @@ import { useState } from "react";
 import { api } from "../api";
 import type { Daily, DayPoint, Sale } from "../types";
 import { ErrorBox, Stat, toast, useLoad, useMoney } from "../ui";
+import { useShop } from "../shop";
+import { printSale } from "../print";
 import { Bars } from "./Dashboard";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default function Reports() {
   const m = useMoney();
+  const { me } = useShop();
   const [date, setDate] = useState("");
   const [from, setFrom] = useState(iso(new Date(Date.now() - 29 * 86400000)));
   const [to, setTo] = useState(iso(new Date()));
@@ -37,6 +40,7 @@ export default function Reports() {
               <td>#{s.id} {s.created_at.slice(11, 16)}</td>
               <td>{s.items.map((i) => `${i.quantity}× ${i.name}`).join("، ")}</td>
               <td>{m(s.total)}</td><td className="muted">ربح {m(s.profit)}</td>
+              <td><button onClick={() => printSale(me!.shop, s)}>🖨️</button></td>
               <td><button className="danger" onClick={async () => {
                 if (!confirm(`إلغاء البيعة #${s.id}؟ البضاعة بترجع للمخزون`)) return;
                 await api.del(`/sales/${s.id}`); toast("انلغت"); sales.reload(); daily.reload();

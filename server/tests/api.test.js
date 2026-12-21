@@ -72,3 +72,22 @@ test("تصليح من الواجهة بيبعت للزبون، والتسليم 
   const dash = await api("GET", "/dashboard");
   assert.ok(dash.summary.sales_count >= 2);
 });
+
+test("إعدادات الفاتورة بتنحفظ، ودرج الكاش من الـ API", async () => {
+  const { shop: s } = await api("PATCH", "/shop", { receipt_address: "نابلس", receipt_format: "a4", receipt_footer: "أهلا" });
+  assert.equal(s.receipt_address, "نابلس");
+  assert.equal(s.receipt_format, "a4");
+  assert.equal((await api("GET", "/me")).shop.receipt_footer, "أهلا");
+
+  assert.equal((await api("GET", "/cash")).current, null);
+  await api("POST", "/cash/open", { opening_cash: 100 });
+  await api("POST", "/sales", { items: [{ name: "لزقة", quantity: 1, unit_price: 15 }] });
+  await api("POST", "/cash/move", { kind: "out", amount: 20, reason: "فكة" });
+  const cur = (await api("GET", "/cash")).current;
+  assert.equal(cur.expected_cash, 95);
+  const closed = await api("POST", "/cash/close", { counted_cash: 95 });
+  assert.equal(closed.difference, 0);
+  const { shifts } = await api("GET", "/cash");
+  assert.equal((await api("GET", `/cash/shifts/${shifts[0].id}`)).counted_cash, 95);
+  await assert.rejects(api("POST", "/cash/close", { counted_cash: 1 }), /ما في وردية/);
+});

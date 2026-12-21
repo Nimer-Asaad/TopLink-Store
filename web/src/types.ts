@@ -2,6 +2,7 @@ export interface Shop {
   id: number; name: string; owner_name: string | null; owner_phone: string; currency: string; timezone: string;
   info: string; morning_time: string; report_time: string; telegram_chat_id: string | null;
   wa_phone_number_id: string | null; has_whatsapp_token: boolean; wa_template_name: string | null; wa_template_lang: string | null;
+  receipt_phone: string | null; receipt_address: string | null; receipt_footer: string | null; receipt_format: string | null;
 }
 export interface Me { shop: Shop; repair_statuses: Record<string, string>; service_categories: Record<string, string> }
 export interface Product {
@@ -37,8 +38,21 @@ export interface Daily {
   low_stock: { id: number; name: string; quantity: number; min: number }[];
   top_items: { name: string; qty: number; profit: number }[];
   open_repairs: number; ready_repairs: number; open_inquiries: number; open_orders: number;
+  drawer: ShiftSummary[];
 }
 export interface DayPoint { date: string; count: number; revenue: number; profit: number; services_profit: number }
 export interface Outbox { id: number; to_phone: string; text: string; channel: string; status: string; error: string | null; created_at: string }
 export interface SupplierOrder { id: number; supplier_id: number; supplier_name: string; item_name: string; quantity: number; unit_cost: number | null; status: string; eta: string | null; repair_id: number | null }
 export interface Inquiry { id: number; supplier_name: string; part_name: string; status: string; price: number | null; eta: string | null; repair_id: number | null; reply_note: string | null }
+export interface CashMovement { id: number; kind: "in" | "out"; amount: number; reason: string | null; created_at: string }
+export interface ShiftSummary {
+  shift_id: number; opened_at: string; closed_at: string | null; opening_cash: number;
+  in: { sales: number; repair_deposits: number; debt_payments: number; services: number; manual: number };
+  out: { supplier_payments: number; expenses: number; manual: number };
+  cash_in: number; cash_out: number; expected_cash: number; counted_cash: number | null; difference: number | null;
+  movements: CashMovement[];
+}
+export interface Shift {
+  id: number; opened_at: string; closed_at: string | null; opening_cash: number; local_date: string;
+  counted_cash: number | null; expected_cash: number | null; difference: number | null; note: string | null;
+}

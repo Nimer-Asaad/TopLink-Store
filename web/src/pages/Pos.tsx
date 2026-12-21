@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import type { Product } from "../types";
-import { ErrorBox, Field, toast, useLoad, useMoney } from "../ui";
+import type { Product, Sale } from "../types";
+import { ErrorBox, Field, Modal, toast, useLoad, useMoney } from "../ui";
+import { useShop } from "../shop";
+import { printSale } from "../print";
 
 interface Line { product_id?: number; name: string; quantity: number; unit_price: number; max?: number }
 interface SaleResult { sale_id: number; total: number; profit: number; low_stock_now: { name: string; quantity: number }[] }
@@ -18,6 +20,8 @@ export default function Pos() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const { me } = useShop();
+  const [done, setDone] = useState<Sale | null>(null);
 
   const shown = useMemo(() => {
     const w = q.trim().toLowerCase();
@@ -54,6 +58,7 @@ export default function Pos() {
       });
       toast(`✅ بيعة #${r.sale_id}: ${m(r.total)} — ربح ${m(r.profit)}`);
       if (r.low_stock_now.length) toast(`⚠️ قرّب يخلص: ${r.low_stock_now.map((x) => x.name).join("، ")}`);
+      api.get<Sale>(`/sales/${r.sale_id}`).then(setDone).catch(() => {});
       setCart([]); setDiscount(""); setPaid(""); setCust({ name: "", phone: "" }); reload();
       searchRef.current?.focus();
     } catch (e) { setErr((e as Error).message); }
@@ -107,6 +112,16 @@ export default function Pos() {
         <ErrorBox error={err} />
         <button className="primary" disabled={!cart.length || busy} onClick={checkout}>إتمام البيع</button>
       </section>
+      {done && (
+        <Modal title={`✅ بيعة #${done.id}`} onClose={() => { setDone(null); searchRef.current?.focus(); }}>
+          <p>الإجمالي: <b>{m(done.total)}</b> — المدفوع: {m(done.paid)}{done.total - done.paid > 0.001 ? ` — الباقي دين: ${m(done.total - done.paid)}` : ""}</p>
+          <div className="actions">
+            <button className="primary" autoFocus onClick={() => printSale(me!.shop, done)}>🖨️ اطبع الفاتورة</button>
+            <button onClick={() => printSale(me!.shop, done, me!.shop.receipt_format === "a4" ? "80mm" : "a4")}>اطبع {me!.shop.receipt_format === "a4" ? "80مم" : "A4"}</button>
+            <button className="ghost" onClick={() => { setDone(null); searchRef.current?.focus(); }}>بيعة جديدة</button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
