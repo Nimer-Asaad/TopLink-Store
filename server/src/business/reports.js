@@ -83,7 +83,7 @@ export function formatDailyReport(shopId, date) {
     `🏦 رأس المال بالبضاعة (بسعر التكلفة): ${m(r.inventory.cost_value)}`,
     `🏷️ قيمتها بسعر البيع: ${m(r.inventory.sell_value)}`,
     `📒 مجموع ديونك للتجار: ${m(r.supplier_debt_total)}`,
-    `🧾 ديون الزباين عليك: ${m(r.customer_debt_total)}`,
+    `🧾 ديونك عند الزباين: ${m(r.customer_debt_total)}`,
   );
   if (r.low_stock.length) {
     lines.push(``, `⚠️ بضاعة ناقصة (${r.low_stock.length}):`);

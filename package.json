@@ -12,6 +12,7 @@
     "seed-demo": "npm run seed-demo --prefix server",
     "create-shop": "npm run create-shop --prefix server --",
     "chat": "npm run chat --prefix server",
-    "import-flutter": "npm run import-flutter --prefix server --"
+    "import-flutter": "npm run import-flutter --prefix server --",
+    "seed-almajd": "npm run seed-almajd --prefix server"
   }
 }

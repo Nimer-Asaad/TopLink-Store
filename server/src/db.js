@@ -234,14 +234,20 @@ export const all = (sql, ...p) => db.prepare(sql).all(...p);
 export const run = (sql, ...p) => db.prepare(sql).run(...p);
 
 /** ينفّذ دالة جوّا transaction؛ إذا صار خطأ بيرجع كل إشي زي ما كان. */
+// متداخلة: الداخلية بتصير SAVEPOINT
+let txDepth = 0;
 export function tx(fn) {
-  db.exec("BEGIN");
+  const sp = `sp${txDepth}`;
+  db.exec(txDepth === 0 ? "BEGIN" : `SAVEPOINT ${sp}`);
+  txDepth++;
   try {
     const r = fn();
-    db.exec("COMMIT");
+    txDepth--;
+    db.exec(txDepth === 0 ? "COMMIT" : `RELEASE ${sp}`);
     return r;
   } catch (e) {
-    db.exec("ROLLBACK");
+    txDepth--;
+    db.exec(txDepth === 0 ? "ROLLBACK" : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
     throw e;
   }
 }
