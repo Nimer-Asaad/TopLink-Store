@@ -11,6 +11,7 @@
     "test": "npm test --prefix server && npm run typecheck --prefix web",
     "seed-demo": "npm run seed-demo --prefix server",
     "create-shop": "npm run create-shop --prefix server --",
-    "chat": "npm run chat --prefix server"
+    "chat": "npm run chat --prefix server",
+    "import-flutter": "npm run import-flutter --prefix server --"
   }
 }

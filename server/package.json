@@ -14,7 +14,8 @@
     "seed-demo": "node --disable-warning=ExperimentalWarning scripts/seed-demo.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.js\"",
     "chat": "node --disable-warning=ExperimentalWarning scripts/chat.js",
-    "check": "node scripts/check-syntax.js"
+    "check": "node scripts/check-syntax.js",
+    "import-flutter": "node --disable-warning=ExperimentalWarning scripts/import-flutter.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
