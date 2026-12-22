@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { Home, Store, Wallet, Package, Wrench, Users, Truck, Smartphone, ChartColumn, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
+import { Skeleton } from "./ui";
+import { useLocation, NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { setKey } from "./api";
 import { useShop } from "./shop";
 import Dashboard from "./pages/Dashboard";
@@ -15,9 +17,9 @@ import Settings from "./pages/Settings";
 import Cash from "./pages/Cash";
 
 const NAV = [
-  ["/", "🏠", "الرئيسية"], ["/pos", "🧾", "الكاشير"], ["/cash", "🗄️", "درج الكاش"], ["/inventory", "📦", "المخزون"], ["/repairs", "🔧", "التصليح"],
-  ["/customers", "👥", "الزباين والديون"], ["/suppliers", "🚚", "التجار"], ["/services", "📲", "الخدمات"],
-  ["/reports", "📊", "التقارير"], ["/bot", "🤖", "البوت"], ["/settings", "⚙️", "الإعدادات"],
+  ["/", Home, "الرئيسية"], ["/pos", Store, "نقطة البيع"], ["/repairs", Wrench, "الصيانة"], ["/inventory", Package, "المخزون"],
+  ["/customers", Users, "الزبائن والديون"], ["/suppliers", Truck, "الموردين"], ["/cash", Wallet, "الصندوق"], ["/services", Smartphone, "الخدمات"],
+  ["/reports", ChartColumn, "التقارير"], ["/bot", Robot, "البوت"], ["/settings", Gear, "الإعدادات"],
 ] as const;
 
 function Login() {
@@ -43,23 +45,34 @@ function Login() {
 export default function App() {
   const { me, loaded, logout } = useShop();
   const [open, setOpen] = useState(false);
-  if (!loaded) return <div className="center muted">…جاري التحميل</div>;
+  const location=useLocation();
+  const [dark,change]=useState(document.documentElement.dataset.theme==="dark");
+  if (!loaded) return <Skeleton/>;
   if (!me) return <Login />;
   return (
     <div className="layout">
       <aside className={open ? "open" : ""}>
-        <div className="brand">🏪 {me.shop.name}</div>
+        <div className="brand"><Smartphone size={33}/> {me.shop.name}</div>
         <nav>
-          {NAV.map(([to, icon, label]) => (
+          {NAV.map(([to, Icon, label]) => (
             <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)}>
-              <span>{icon}</span> {label}
+              <Icon size={20}/> {label}
             </NavLink>
           ))}
         </nav>
         <button className="ghost logout" onClick={logout}>تسجيل خروج</button>
       </aside>
       <main>
-        <button className="menu-btn ghost" onClick={() => setOpen(!open)}>☰</button>
+        {open&&<div className="dismiss" onClick={()=>setOpen(false)}/>}
+        <div className="toolbar topbar">
+          <button className="menu-btn ghost" onClick={() => setOpen(!open)}><Menu/></button>
+          <span className="spacer"/>
+          <button aria-label="تغيير المظهر" onClick={()=>{
+            const theme=dark?"light":"dark";
+            localStorage.setItem("theme",theme);document.documentElement.dataset.theme=theme;change(!dark)
+          }}>{dark?<Sun/>:<Moon/>}</button>
+        </div>
+        <div key={location.pathname} className="page">
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/pos" element={<Pos />} />
@@ -73,7 +86,7 @@ export default function App() {
           <Route path="/bot" element={<Bot />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
+        </Routes></div>
       </main>
     </div>
   );

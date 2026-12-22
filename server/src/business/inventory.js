@@ -35,6 +35,7 @@ export function addProduct(shopId, p) {
     Math.trunc(Number(p.quantity || 0)), Math.trunc(Number(p.min_quantity || 0)), p.supplier_id || null, p.notes || null,
   );
   const id = Number(r.lastInsertRowid);
+  run("UPDATE products SET online=?, brand=? WHERE id=?", p.online === 0 ? 0 : 1, p.brand || null, id);
   if (p.barcode || p.track_imei || p.image_url) {
     run("UPDATE products SET barcode = ?, track_imei = ?, image_url = ? WHERE id = ?",
       p.barcode || null, p.track_imei ? 1 : 0, p.image_url || null, id);
@@ -56,7 +57,7 @@ export function logMovement(shopId, productId, delta, reason, refId = null) {
 }
 
 const PRODUCT_FIELDS = ["name", "category", "cost_price", "sell_price", "quantity", "min_quantity", "supplier_id", "notes", "active",
-  "barcode", "track_imei", "image_url"];
+  "barcode", "track_imei", "image_url", "online", "brand"];
 
 export function updateProduct(shopId, id, patch) {
   const p = getProduct(shopId, id);

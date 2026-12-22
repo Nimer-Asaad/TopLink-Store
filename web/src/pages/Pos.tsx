@@ -1,4 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { ScanBarcode, Star, ShoppingCart, CircleCheck } from "lucide-react";
+import { Picture, Scanner } from "../Media";
+import { Skeleton } from "../ui";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import type { Product, Sale } from "../types";
 import { ErrorBox, Field, Modal, toast, useLoad, useMoney } from "../ui";
@@ -11,7 +14,7 @@ interface SaleResult { sale_id: number; total: number; profit: number; low_stock
 export default function Pos() {
   const m = useMoney();
   const [q, setQ] = useState("");
-  const { data: products, reload } = useLoad(() => api.get<Product[]>("/products"));
+  const { data: products, reload, error } = useLoad(() => api.get<Product[]>("/products?limit=-1"));
   const [cart, setCart] = useState<Line[]>([]);
   const [discount, setDiscount] = useState("");
   const [paid, setPaid] = useState("");
@@ -23,12 +26,31 @@ export default function Pos() {
   const { me } = useShop();
   const [done, setDone] = useState<Sale | null>(null);
 
+  const {data:best,reload:rank}=useLoad(()=>api.get<{product_id:number}[]>("/best-sellers"));
+  const [scan,setScan]=useState(false);
+  const [filter,select]=useState("");
+  const storage="stars-"+me!.shop.id;
+  const [stars,save]=useState<number[]>(()=>JSON.parse(localStorage.getItem(storage)||"[]"));
+  const cartRef=useRef<HTMLElement>(null);
+  const audio=useRef<AudioContext|null>(null);
   const shown = useMemo(() => {
     const w = q.trim().toLowerCase();
-    return (products || []).filter((p) => !w || p.name.toLowerCase().includes(w) || (p.category || "").toLowerCase().includes(w) || p.barcode === w).slice(0, 60);
-  }, [products, q]);
+    const ids=best?.map(b=>b.product_id)||[];
+    const rows=(products||[]).filter(p=>!filter||(filter==="*" ? stars.includes(p.id):filter==="#"?ids.includes(p.id):p.category===filter));
+    if(filter==="#")rows.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));
+    return rows.filter((p) => !w || p.name.toLowerCase().includes(w) || (p.category || "").toLowerCase().includes(w) || p.barcode === w);
+  }, [products, q,filter,stars,best]);
 
-  const add = (p: Product) => {
+  const add = (p: Product, source?:HTMLElement) => {
+    if(p.quantity<1)return toast("المنتج غير متوفر");
+    if(source&&cartRef.current&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+      const a=source.getBoundingClientRect(),b=cartRef.current.getBoundingClientRect();
+      const flyer=source.cloneNode(true) as HTMLElement;
+      flyer.style.cssText="pointer-events:none;position:fixed;z-index:55;top:"+a.top+"px;left:"+a.left+"px;width:"+a.width+"px";
+      document.body.append(flyer);
+      const x=b.left+b.width/2-a.left-a.width/2,y=Math.min(innerHeight-60,b.top)-a.top;
+      flyer.animate([{transform:"none"},{transform:"translate("+x+"px,"+y+"px) scale(.12)",opacity:.2}],{duration:430,easing:"ease-in"}).onfinish=()=>flyer.remove()
+    }
     if (!(p.sell_price > 0)) { setErr(`"${p.name}" ما إله سعر بيع — حدده من المخزون أو اكتب السعر بالسلة`); }
     setCart((c) => {
       const i = c.findIndex((l) => l.product_id === p.id);
@@ -49,7 +71,9 @@ export default function Pos() {
   const paidNum = paid === "" ? total : Number(paid);
 
   const checkout = async () => {
+    if(busy||!cart.length)return;
     setErr(null); setBusy(true);
+    try { audio.current??=new AudioContext(); void audio.current.resume() }catch{/* الصوت اختياري */}
     try {
       const r = await api.post<SaleResult>("/sales", {
         items: cart.map((l) => ({ product_id: l.product_id, name: l.product_id ? undefined : l.name, quantity: l.quantity, unit_price: l.unit_price })),
@@ -57,6 +81,15 @@ export default function Pos() {
         customer_name: cust.name || undefined, customer_phone: cust.phone || undefined,
       });
       toast(`✅ بيعة #${r.sale_id}: ${m(r.total)} — ربح ${m(r.profit)}`);
+      try {
+        const audioCtx=audio.current!;
+        [660,880].forEach((freq,i)=>{
+          const osc=audioCtx.createOscillator(), gain=audioCtx.createGain(), at=audioCtx.currentTime+i*.1;
+          osc.frequency.value=freq; gain.gain.setValueAtTime(.065,at); gain.gain.exponentialRampToValueAtTime(.001,at+.22);
+          osc.connect(gain).connect(audioCtx.destination);osc.start(at);osc.stop(at+.23)
+        })
+      }catch{/* أجهزة بدون صوت */}
+      rank();
       if (r.low_stock_now.length) toast(`⚠️ قرّب يخلص: ${r.low_stock_now.map((x) => x.name).join("، ")}`);
       api.get<Sale>(`/sales/${r.sale_id}`).then(setDone).catch(() => {});
       setCart([]); setDiscount(""); setPaid(""); setCust({ name: "", phone: "" }); reload();
@@ -65,26 +98,52 @@ export default function Pos() {
     setBusy(false);
   };
 
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{
+      if(scan||e.repeat)return;
+      if(e.key==="F2"&&!done){e.preventDefault();searchRef.current?.select()}
+      if(e.key==="F9"&&!done&&!busy&&cart.length){e.preventDefault();void checkout()}
+      if(done&&(e.ctrlKey||e.metaKey)&&e.code==="KeyP"){e.preventDefault();printSale(me!.shop,done)}
+    };
+    window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key)
+  });
+  useEffect(()=>()=>{void audio.current?.close()},[]);
   return (
     <div className="pos">
       <section>
+        <p className="muted">F2 بحث · F9 إتمام البيع · Ctrl + P طباعة بعد البيع</p>
+        <ErrorBox error={error}/>
+        {scan&&<Scanner close={()=>setScan(false)} scan={code=>{
+          setScan(false);
+          const p=products?.find(p=>p.barcode===code);
+          if(p)add(p);else{setQ(code);select("");toast("باركود غير مسجّل")}
+        }}/>}
+        <button className="mobile-cart" onClick={()=>cartRef.current?.scrollIntoView()}><ShoppingCart/> {cart.length} · {m(total)}</button>
         <div className="toolbar">
           <input ref={searchRef} autoFocus placeholder="🔍 ابحث أو امسح الباركود..." value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onSearchEnter()} />
+          <button disabled={!products} onClick={()=>setScan(true)}><ScanBarcode/> الكاميرا</button>
           <button onClick={() => setCart((c) => [...c, { name: "قطعة/خدمة", quantity: 1, unit_price: 0 }])}>+ صنف يدوي</button>
         </div>
+        <div className="chips">{[["","الكل"],["*","المفضلة"],["#","الأكثر مبيعاً"],...Array.from(new Set(products?.map(p=>p.category).filter(Boolean))).map(c=>[c!,c!])].map(([k,l])=><button key={k} className={filter===k?"primary":""} onClick={()=>select(k)}>{l}</button>)}</div>
+        {!products&&!error&&<Skeleton/>}
+        {products&&!shown.length&&<p>ما في منتجات مطابقة</p>}
         <div className="products-grid">
           {shown.map((p) => (
-            <button key={p.id} className={`pcard ${p.quantity <= 0 ? "out" : ""}`} onClick={() => add(p)} disabled={p.quantity <= 0}>
-              <span className="name">{p.name}</span>
+            <div className="tile product" key={p.id}>
+            <button className="star" aria-label="المفضلة" aria-pressed={stars.includes(p.id)} onClick={()=>{
+              const next=stars.includes(p.id)?stars.filter(id=>id!==p.id):[...stars,p.id];save(next);localStorage.setItem(storage,JSON.stringify(next))
+            }}><Star size={18} fill={stars.includes(p.id)?"#ffb525":"none"}/></button>
+            <button className={`pcard ${p.quantity <= 0 ? "out" : ""}`} onClick={e => add(p,e.currentTarget)} disabled={p.quantity <= 0}>
+              <Picture name={p.name} url={p.image_url}/><span className="name">{p.name}</span>
               <span className="price">{p.sell_price > 0 ? m(p.sell_price) : "بدون سعر"}</span>
               <span className="muted">موجود: {p.quantity}</span>
-            </button>
+            </button></div>
           ))}
         </div>
       </section>
-      <section className="card cart">
-        <h2>🧾 السلة</h2>
+      <section ref={cartRef} className="card cart">
+        <h2><ShoppingCart/> السلة</h2>
         {!cart.length && <p className="muted">اضغط على منتج أو امسح باركود</p>}
         {cart.map((l, i) => (
           <div key={i} className="cart-line">
@@ -114,7 +173,7 @@ export default function Pos() {
       </section>
       {done && (
         <Modal title={`✅ بيعة #${done.id}`} onClose={() => { setDone(null); searchRef.current?.focus(); }}>
-          <p>الإجمالي: <b>{m(done.total)}</b> — المدفوع: {m(done.paid)}{done.total - done.paid > 0.001 ? ` — الباقي دين: ${m(done.total - done.paid)}` : ""}</p>
+          <CircleCheck className="success" size={54}/><p>الإجمالي: <b>{m(done.total)}</b> — المدفوع: {m(done.paid)}{done.total - done.paid > 0.001 ? ` — الباقي دين: ${m(done.total - done.paid)}` : ""}</p>
           <div className="actions">
             <button className="primary" autoFocus onClick={() => printSale(me!.shop, done)}>🖨️ اطبع الفاتورة</button>
             <button onClick={() => printSale(me!.shop, done, me!.shop.receipt_format === "a4" ? "80mm" : "a4")}>اطبع {me!.shop.receipt_format === "a4" ? "80مم" : "A4"}</button>

@@ -54,7 +54,13 @@ export function useForm<T extends Record<string, string>>(init: T) {
 
 export const num = (s: string) => (s === "" || s == null ? undefined : Number(s));
 export const toast = (msg: string) => {
+  let stack=document.querySelector(".toasts");
+  if(!stack){stack=document.createElement("div");stack.className="toasts";stack.setAttribute("role","status");document.body.appendChild(stack)}
   const el = document.createElement("div");
-  el.className = "toast"; el.textContent = msg; document.body.appendChild(el);
+  el.className = "toast"; el.textContent = msg; stack.appendChild(el);
   setTimeout(() => el.remove(), 3000);
 };
+
+export function Skeleton(){
+  return <div className="grid" role="status" aria-label="جاري التحميل">{[1,2,3].map(n=><div key={n} className="skeleton"/>)}</div>
+}

@@ -1,5 +1,6 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
+import { publicRoutes, saveProduct } from "./storefront.js";
 import express from "express";
 import { all, one } from "./db.js";
 import { getShopByApiKey, updateShop, publicShop, getShop } from "./business/shops.js";
@@ -45,6 +46,7 @@ function auth(req, res, next) {
 const today = (shop) => localDate(shop.timezone);
 export function apiRouter() {
   const r = express.Router();
+  publicRoutes(r);
   r.use(express.json({ limit: "2mb" }), auth);
 
   // ----- المحل -----
@@ -54,7 +56,7 @@ export function apiRouter() {
   r.patch("/shop", wrap((req) => {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
       "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",
-      "receipt_phone", "receipt_address", "receipt_footer", "receipt_format"];
+      "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled"];
     const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
     return { shop: publicShop(updateShop(req.shop.id, patch)) };
   }));
@@ -66,6 +68,8 @@ export function apiRouter() {
     const d = new Date(); const from = new Date(d.getTime() - 29 * 86400000);
     return {
       summary,
+      overdue: one(`SELECT count(*) AS count FROM repairs WHERE shop_id=? AND datetime(due_at)<datetime('now')
+        AND status NOT IN ('delivered','ready','rejected','cancelled')`,s.id).count,
       chart: salesByDay(s.id, localDate(s.timezone, from), today(s)),
       open_repairs: listRepairs(s.id, { open: true, limit: 10 }),
       open_orders: openOrders(s.id).slice(0, 10),
@@ -75,6 +79,13 @@ export function apiRouter() {
   }));
 
   // ----- المنتجات -----
+  r.get("/product-photo/:key", (req, res) => {
+    const image = one("SELECT bytes FROM product_images WHERE key=? AND shop_id=?", req.params.key, req.shop.id);
+    if (!image) return res.sendStatus(404);
+    res.set({"X-Content-Type-Options":"nosniff","Cache-Control":"private, no-store"}).type("jpeg").send(Buffer.from(image.bytes));
+  });
+  r.get("/best-sellers", wrap(req => all(`SELECT product_id, SUM(quantity) AS sold FROM sale_items
+    JOIN sales ON sales.id=sale_items.sale_id WHERE sales.shop_id=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY sold DESC LIMIT 30`, req.shop.id)));
   r.get("/products", wrap((req) => searchProducts(req.shop.id, req.query.q || "", { limit: Number(req.query.limit || 500), inStockOnly: req.query.in_stock === "1" })));
   r.get("/products/barcode/:code", wrap((req) => {
     const p = getProductByBarcode(req.shop.id, req.params.code);
@@ -84,8 +95,8 @@ export function apiRouter() {
   r.get("/products/low", wrap((req) => ({ low: lowStock(req.shop.id), value: inventoryValue(req.shop.id) })));
   r.get("/products/:id/movements", wrap((req) =>
     all("SELECT * FROM stock_movements WHERE shop_id = ? AND product_id = ? ORDER BY id DESC LIMIT 100", req.shop.id, Number(req.params.id))));
-  r.post("/products", wrap((req) => addProduct(req.shop.id, req.body)));
-  r.patch("/products/:id", wrap((req) => updateProduct(req.shop.id, Number(req.params.id), req.body)));
+  r.post("/products", wrap((req) => saveProduct(req.shop.id, req.body, p => addProduct(req.shop.id, p))));
+  r.patch("/products/:id", wrap((req) => saveProduct(req.shop.id, req.body, p => updateProduct(req.shop.id, Number(req.params.id), p))));
   r.delete("/products/:id", wrap((req) => updateProduct(req.shop.id, Number(req.params.id), { active: 0 })));
 
   // ----- المبيعات -----
@@ -132,10 +143,13 @@ export function apiRouter() {
   r.get("/repairs/:id", wrap((req) => {
     const rp = getRepair(req.shop.id, Number(req.params.id));
     if (!rp) throw Object.assign(new Error("ما في تصليح"), { status: 404 });
-    return { repair: rp, inquiries: inquiriesForRepair(req.shop.id, rp.id),
+    return { repair: { ...rp, photos: all("SELECT photo FROM repair_photos WHERE repair_id=?", rp.id).map(x=>x.photo) }, inquiries: inquiriesForRepair(req.shop.id, rp.id),
       orders: all("SELECT o.*, s.name AS supplier_name FROM supplier_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.shop_id = ? AND o.repair_id = ? ORDER BY o.id", req.shop.id, rp.id) };
   }));
-  r.post("/repairs", wrap((req) => runAction(req.ctx, "create_repair", req.body)));
+  r.post("/repairs", wrap(async (req) => {
+    const result = await runAction(req.ctx, "create_repair", { ...req.body, intake: true });
+    return { ...result, repair: getRepair(req.shop.id, result.repair.id) };
+  }));
   r.patch("/repairs/:id", wrap((req) => runAction(req.ctx, "update_repair", { ...req.body, repair_id: Number(req.params.id) })));
   r.post("/repairs/:id/quote", wrap((req) => runAction(req.ctx, "quote_customer", { ...req.body, repair_id: Number(req.params.id) })));
   r.post("/repairs/:id/deliver", wrap((req) => runAction(req.ctx, "deliver_repair", { ...req.body, repair_id: Number(req.params.id) })));

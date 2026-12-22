@@ -49,7 +49,7 @@ export function dailySummary(shopId, date) {
     top_items: top,
     inventory: inventoryValue(shopId),
     supplier_debt_total: totalSupplierDebt(shopId),
-    low_stock: lowStock(shopId).map((p) => ({ id: p.id, name: p.name, quantity: p.quantity, min: p.min_quantity })),
+    low_stock: lowStock(shopId).map((p) => ({ id: p.id, name: p.name, quantity: p.quantity, min: p.min_quantity, image_url:p.image_url })),
     open_repairs: listRepairs(shopId, { open: true }).length,
     ready_repairs: listRepairs(shopId, { status: "ready" }).length,
     open_inquiries: openInquiries(shopId).length,

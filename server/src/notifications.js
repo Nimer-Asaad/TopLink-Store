@@ -120,8 +120,13 @@ export async function notifyRepairCustomer(shop, repair, event, extraNote) {
   let text = repairMessage(shop, repair, event);
   if (!text) return null;
   if (extraNote) text += `\n${extraNote}`;
+  const base = process.env.PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
+  if (base?.startsWith("https://") && repair.tracking_token && ["received","ready","delivered"].includes(event)) {
+    text += "\nمتابعة الصيانة والضمان: " + base + "/track/" + repair.tracking_token;
+  }
   await sendText(shop, repair.customer_phone, text, { role: "customer" });
-  emitEvent(shop, `repair.${event}`, repair);
+  const { tracking_token, ...eventData } = repair;
+  emitEvent(shop, `repair.${event}`, eventData);
   return text;
 }
 

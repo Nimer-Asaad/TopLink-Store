@@ -378,3 +378,39 @@ addColumn("shops", "receipt_format", "TEXT NOT NULL DEFAULT '80mm'"); // 80mm | 
 // حدود الوردية بأرقام السجلات (أدق من الوقت: الوقت بالثواني)
 addColumn("cash_shifts", "start_ids", "TEXT");
 addColumn("cash_shifts", "end_ids", "TEXT");
+
+addColumn("shops", "catalog_enabled", "INTEGER NOT NULL DEFAULT 0");
+addColumn("products", "online", "INTEGER NOT NULL DEFAULT 1");
+addColumn("products", "brand", "TEXT");
+addColumn("repairs", "serial", "TEXT");
+addColumn("repairs", "condition_notes", "TEXT");
+addColumn("repairs", "due_at", "TEXT");
+addColumn("repairs", "finished_at", "TEXT");
+addColumn("repairs", "warranty_days", "INTEGER NOT NULL DEFAULT 0");
+addColumn("repairs", "tracking_token", "TEXT");
+db.exec(`
+  UPDATE repairs SET tracking_token=lower(hex(randomblob(24))) WHERE tracking_token IS NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_tracking ON repairs(tracking_token);
+  CREATE TRIGGER IF NOT EXISTS repair_token AFTER INSERT ON repairs
+    BEGIN UPDATE repairs SET tracking_token=lower(hex(randomblob(24))) WHERE id=NEW.id; END;
+  CREATE TABLE IF NOT EXISTS repair_photos (
+    repair_id INTEGER REFERENCES repairs(id) ON DELETE CASCADE, photo TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_photos ON repair_photos(repair_id);
+  CREATE TABLE IF NOT EXISTS repair_history (
+    repair_id INTEGER REFERENCES repairs(id) ON DELETE CASCADE, status TEXT, stamp TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_history ON repair_history(repair_id);
+  CREATE TRIGGER IF NOT EXISTS repair_start AFTER INSERT ON repairs
+    BEGIN INSERT INTO repair_history(repair_id,status) VALUES(NEW.id,NEW.status); END;
+  CREATE TRIGGER IF NOT EXISTS repair_change AFTER UPDATE OF status ON repairs WHEN NEW.status<>OLD.status
+    BEGIN
+      INSERT INTO repair_history(repair_id,status) VALUES(NEW.id,NEW.status);
+      UPDATE repairs SET finished_at=CASE WHEN NEW.status IN ('ready','cancelled','rejected','delivered')
+        THEN COALESCE(finished_at,CURRENT_TIMESTAMP) END WHERE id=NEW.id;
+    END;
+`);
+
+db.exec(`CREATE TABLE IF NOT EXISTS product_images (
+  key TEXT PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), bytes BLOB NOT NULL
+)`);

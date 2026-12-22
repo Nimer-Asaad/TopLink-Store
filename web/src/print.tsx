@@ -1,5 +1,6 @@
 // طباعة الفواتير: بنرسم الفاتورة بعنصر #print-root وبنفتح نافذة الطباعة تبعت المتصفح.
 // CSS الطباعة (styles.css) بيخفي كل الصفحة إلا الفاتورة، وبيختار عرض 80مم (طابعة حرارية) أو A4.
+import { QRCodeSVG } from "qrcode.react";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -74,6 +75,10 @@ export function RepairReceipt({ shop, repair }: { shop: Shop; repair: Repair }) 
       <div className="r-row"><span>دفعة مقدمة</span><span>{m(repair.deposit || 0)}</span></div>
       {remaining != null && <div className="r-row r-debt"><span>الباقي عند التسليم</span><span>{m(remaining)}</span></div>}
       {repair.eta && <div className="r-row"><span>الموعد المتوقع</span><span>{repair.eta}</span></div>}
+      {repair.serial&&<div>السيريال {repair.serial}</div>}
+      {repair.condition_notes&&<div>حالة الاستلام · {repair.condition_notes}</div>}
+      {repair.warranty_days>0&&<div>الضمان {repair.warranty_days} يوم من التسليم</div>}
+      {repair.tracking_token&&<div className="r-c"><QRCodeSVG size={128} marginSize={4} value={location.origin+"/track/"+repair.tracking_token}/><br/>امسح لمتابعة الصيانة والضمان</div>}
       <div className="r-terms">
         • الرجاء إحضار هذا الوصل عند الاستلام.<br />
         • المحل غير مسؤول عن الأجهزة اللي بتضل أكثر من 30 يوم بعد ما تجهز.<br />

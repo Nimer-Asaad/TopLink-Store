@@ -91,3 +91,53 @@ test("إعدادات الفاتورة بتنحفظ، ودرج الكاش من ا
   assert.equal((await api("GET", `/cash/shifts/${shifts[0].id}`)).counted_cash, 95);
   await assert.rejects(api("POST", "/cash/close", { counted_cash: 1 }), /ما في وردية/);
 });
+
+test("المتجر والصور يلتزموا بالنشر وعزل المحلات", async () => {
+  const url = base + "/public/catalog/" + shop.id;
+  const other = createShop({name:"محل آخر", owner_phone:"970599000002"});
+  const extra = { ...H, Authorization:"Bearer "+other.api_key };
+  assert.equal((await fetch(url)).status,404);
+  const product = await api("POST","/products",{name:"منتج المتجر",brand:"Test",notes:"private",cost_price:15,sell_price:30,quantity:1,image_url:"data:image/jpeg;base64,/9j/2Q=="});
+  assert.equal((await fetch(base.slice(0,-4)+product.image_url,{headers:extra})).status,404);
+  assert.equal((await fetch(base.slice(0,-4)+product.image_url,{headers:H})).status,200);
+  await api("PATCH","/shop",{catalog_enabled:1});
+  const catalog = await (await fetch(url)).json();
+  assert.equal(catalog.shop.owner_phone,undefined);
+  const item = catalog.items.find(x=>x.id===product.id);
+  assert.equal(item.sell_price,30);
+  assert.equal(item.notes,undefined);
+  assert.equal(item.cost_price,undefined);
+  assert.equal(item.quantity,undefined);
+  const image = base.slice(0,-4)+item.image_url;
+  assert.equal((await fetch(image)).status,200);
+  await api("PATCH","/products/"+product.id,{online:0});
+  assert.equal((await fetch(image)).status,404);
+  assert.ok(!(await (await fetch(url)).json()).items.some(p=>p.id===product.id));
+  await api("PATCH","/shop",{catalog_enabled:0});
+  assert.equal((await fetch(url)).status,404);
+});
+
+test("متابعة خاصة وصور داخلية وضمان من التسليم",async()=>{
+  const payload={customer_phone:"970599000061",device:"Galaxy",issue:"x",serial:"ABC",imei:"123",condition_notes:"خدوش",notify_customer:false,
+    due_at:"2020-01-01T00:00:00Z",warranty_days:30,photos:["data:image/jpeg;base64,/9j/2Q=="]};
+  await assert.rejects(api("POST","/repairs",{...payload,warranty_days:-1}));
+  const {repair:r}=await api("POST","/repairs",payload);
+  assert.match(r.tracking_token,/^[a-f0-9]{48}$/);
+  const path="/repairs/"+r.id;
+  assert.deepEqual((await api("GET",path)).repair.photos,payload.photos);
+  assert.ok((await api("GET","/dashboard")).overdue>0);
+  const url=base+"/public/track/"+r.tracking_token;
+  assert.equal((await fetch(url+"x")).status,404);
+  const view=await (await fetch(url)).json();
+  for(const key of ["photos","customer_phone","imei","condition_notes","serial","notes","part_cost","tracking_token"])assert.equal(view[key],undefined);
+  assert.equal(view.expires,null);
+  await assert.rejects(api("PATCH",path,{expected_status:"ready",status:"checking"}));
+  await api("POST",path+"/quote",{price:250});
+  await api("PATCH",path,{status:"ready",notify_customer:false});
+  await api("POST",path+"/deliver",{paid:250});
+  const final=await (await fetch(url)).json();
+  assert.equal(final.price,250);
+  assert.equal(final.history.length,4);
+  assert.equal(Date.parse(final.expires+"Z")-Date.parse(final.history.at(-1).stamp+"Z"),30*86400000);
+  await assert.rejects(api("POST",path+"/deliver",{paid:250}));
+});

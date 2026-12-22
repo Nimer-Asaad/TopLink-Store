@@ -1,4 +1,5 @@
 export interface Shop {
+  catalog_enabled: number;
   id: number; name: string; owner_name: string | null; owner_phone: string; currency: string; timezone: string;
   info: string; morning_time: string; report_time: string; telegram_chat_id: string | null;
   wa_phone_number_id: string | null; has_whatsapp_token: boolean; wa_template_name: string | null; wa_template_lang: string | null;
@@ -6,6 +7,7 @@ export interface Shop {
 }
 export interface Me { shop: Shop; repair_statuses: Record<string, string>; service_categories: Record<string, string> }
 export interface Product {
+  image_url: string | null; online: number; brand: string | null;
   id: number; name: string; category: string | null; barcode: string | null; cost_price: number; sell_price: number;
   quantity: number; min_quantity: number; supplier_id: number | null; notes: string | null; track_imei: number;
 }
@@ -15,6 +17,8 @@ export interface Sale {
   customer_phone: string | null; payment_method: string; source: string; created_at: string; items: SaleItem[];
 }
 export interface Repair {
+  tracking_token: string; serial: string | null; condition_notes: string | null; photos?: string[];
+  due_at: string | null; finished_at: string | null; warranty_days: number; updated_at: string;
   id: number; customer_name: string | null; customer_phone: string; device: string; model: string | null; imei: string | null;
   issue: string; status: string; status_label: string; price: number | null; part_name: string | null; part_cost: number | null;
   deposit: number; eta: string | null; notes: string | null; created_at: string; supplier_id: number | null;
@@ -35,7 +39,7 @@ export interface Daily {
   customer_debt_total: number; total_profit_incl_services: number;
   services: { count: number; amount: number; profit: number };
   inventory: { cost_value: number; sell_value: number; units: number; products: number };
-  low_stock: { id: number; name: string; quantity: number; min: number }[];
+  low_stock: { id: number; name: string; quantity: number; image_url?:string; min: number }[];
   top_items: { name: string; qty: number; profit: number }[];
   open_repairs: number; ready_repairs: number; open_inquiries: number; open_orders: number;
   drawer: ShiftSummary[];

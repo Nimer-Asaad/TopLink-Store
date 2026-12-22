@@ -331,7 +331,7 @@ export const TOOLS = [
       part_name: S(""), notes: S(""), notify_customer: B("الافتراضي true"),
     }, ["customer_phone", "device", "issue"]),
     run: async ({ shop }, i) => {
-      const r = createRepair(shop.id, { ...i, status: "checking" });
+      const r = createRepair(shop.id, { ...i, status: i.intake ? "received" : "checking" });
       if (i.customer_name) setContactName(shop.id, i.customer_phone, i.customer_name);
       const sent = i.notify_customer !== false ? await notifyRepairCustomer(shop, r, "received") : null;
       return { repair: repairView(r), customer_notified: !!sent };
@@ -355,6 +355,7 @@ export const TOOLS = [
     }, ["repair_id"]),
     run: async ({ shop }, { repair_id, notify_customer, message_note, ...patch }) => {
       const before = requireRepair(shop.id, repair_id);
+      if (patch.expected_status && patch.expected_status !== before.status) throw new Error("تغيرت الحالة، راجع الطلب");
       if (patch.status === "quoted" || patch.status === "delivered") {
         throw new Error(patch.status === "quoted" ? "للتسعير استعمل quote_customer" : "للتسليم استعمل deliver_repair");
       }
@@ -394,6 +395,7 @@ export const TOOLS = [
     run: async (ctx, i) => {
       const { shop } = ctx;
       const r = requireRepair(shop.id, i.repair_id);
+      if (r.status === "delivered") throw new Error("تم التسليم بالفعل");
       const price = i.price ?? r.price;
       if (!(price > 0)) throw new Error("ما في سعر للتصليح. اسأل صاحب المحل قديش.");
       const sale = recordSale(shop.id, {
