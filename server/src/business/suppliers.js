@@ -1,4 +1,5 @@
 // التجار: البيانات، الدين، المشتريات، الدفعات، سؤال الأسعار، الطلبيات
+import { savePrice } from "./prices.js";
 import { one, all, run, tx } from "../db.js";
 import { localDate, normPhone, parseVisitDays, round2 } from "../util.js";
 import { getShop } from "./shops.js";
@@ -56,7 +57,7 @@ export function supplierStatement(shopId, supplierId, limit = 20) {
  * بضاعة وصلت من تاجر: بتزيد المخزون، بتحدّث سعر التكلفة، وبتسجل الدين.
  * items: [{product_id} أو {name, sell_price, category, min_quantity}, quantity, unit_cost]
  */
-export function recordPurchase(shopId, { supplier_id, items, paid = 0, note }) {
+export function recordPurchase(shopId, { supplier_id, items, paid = 0, note, discount=0 }) {
   const shop = getShop(shopId);
   if (!getSupplier(shopId, supplier_id)) throw new Error(`ما في تاجر رقم ${supplier_id}`);
   if (!Array.isArray(items) || !items.length) throw new Error("ما في بضاعة");
@@ -64,9 +65,9 @@ export function recordPurchase(shopId, { supplier_id, items, paid = 0, note }) {
     let total = 0;
     const lines = [];
     for (const it of items) {
-      const qty = Math.trunc(Number(it.quantity || 0));
+      const qty = Number(it.quantity);
       const cost = Number(it.unit_cost);
-      if (qty <= 0 || !(cost >= 0)) throw new Error("كل قطعة بدها كمية وسعر تكلفة");
+      if (!Number.isSafeInteger(qty) || qty <= 0 || it.unit_cost==null || it.unit_cost==="" || !Number.isFinite(cost) || cost<0) throw new Error("كل قطعة بدها كمية وسعر تكلفة");
       let p = it.product_id ? getProduct(shopId, it.product_id) : null;
       if (it.product_id && !p) throw new Error(`ما في منتج رقم ${it.product_id}`);
       if (!p) {
@@ -79,7 +80,7 @@ export function recordPurchase(shopId, { supplier_id, items, paid = 0, note }) {
         });
       }
       run("INSERT INTO stock_movements (shop_id, product_id, qty_delta, reason) VALUES (?,?,?, 'purchase')", shopId, p.id, qty);
-      run(`UPDATE products SET quantity = quantity + ?, cost_price = ?, supplier_id = COALESCE(supplier_id, ?),
+      run(`UPDATE products SET quantity = quantity + ?, cost_price = ?, supplier_id = ?,
            sell_price = CASE WHEN ? > 0 THEN ? ELSE sell_price END, updated_at = datetime('now') WHERE id = ?`,
         qty, cost, supplier_id, Number(it.sell_price || 0), Number(it.sell_price || 0), p.id);
       total += qty * cost;
@@ -88,8 +89,11 @@ export function recordPurchase(shopId, { supplier_id, items, paid = 0, note }) {
     total = round2(total);
     const d = localDate(shop.timezone);
     const desc = note || lines.map((l) => `${l.quantity}× ${l.name}`).join("، ");
-    run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,?,?)",
+    const invoice = run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,?,?)",
       shopId, supplier_id, "purchase", total, desc, d);
+    for (const line of lines) savePrice(shopId,line.product_id,supplier_id,line.unit_cost,line.quantity,"purchase",Number(invoice.lastInsertRowid));
+    if (!Number.isFinite(Number(paid)) || Number(paid)<0) throw new Error("الدفعة غير صالحة");
+    saveDiscount(shopId,supplier_id,discount,total,d,"خصم شراء");
     if (Number(paid) > 0) {
       run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,?,?)",
         shopId, supplier_id, "payment", Number(paid), "دفعة مع البضاعة", d);
@@ -98,13 +102,23 @@ export function recordPurchase(shopId, { supplier_id, items, paid = 0, note }) {
   });
 }
 
-export function recordSupplierPayment(shopId, supplierId, amount, note) {
+function saveDiscount(shopId,supplierId,discount,max,date,note) {
+  const value=Number(discount);
+  if (!Number.isFinite(value) || value<0 || value>max) throw new Error("تحقق من مبلغ الخصم");
+  if (value>0) run("INSERT INTO supplier_ledger (shop_id,supplier_id,kind,amount,note,local_date) VALUES (?,?,'discount',?,?,?)",
+    shopId,supplierId,round2(value),note,date);
+}
+
+export function recordSupplierPayment(shopId, supplierId, amount, note, discount=0) {
   const shop = getShop(shopId);
   if (!getSupplier(shopId, supplierId)) throw new Error(`ما في تاجر رقم ${supplierId}`);
-  if (!(Number(amount) > 0)) throw new Error("المبلغ لازم يكون أكبر من صفر");
+  if (!Number.isFinite(Number(amount))||!(Number(amount) > 0)) throw new Error("المبلغ لازم يكون أكبر من صفر");
+  return tx(()=>{
+  saveDiscount(shopId,supplierId,discount,Math.max(0,round2(supplierDebt(shopId,supplierId)-Number(amount))),localDate(shop.timezone),"خصم دفعة");
   run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,?,?)",
     shopId, supplierId, "payment", Number(amount), note || "دفعة", localDate(shop.timezone));
   return { paid: Number(amount), debt_now: supplierDebt(shopId, supplierId) };
+  });
 }
 
 export function suppliersVisitingOn(shopId, weekday) {

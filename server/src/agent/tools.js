@@ -226,7 +226,7 @@ export const TOOLS = [
     roles: ["owner"],
     description: "تسجيل دفعة لتاجر (بتنقص الدين).",
     input_schema: obj({ supplier_id: I(""), amount: N(""), note: S("") }, ["supplier_id", "amount"]),
-    run: ({ shop }, i) => recordSupplierPayment(shop.id, i.supplier_id, i.amount, i.note),
+    run: ({ shop }, i) => recordSupplierPayment(shop.id, i.supplier_id, i.amount, i.note, i.discount),
   },
   {
     name: "ask_suppliers_price",

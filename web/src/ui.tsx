@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useShop } from "./shop";
 
 export function useMoney() {
@@ -13,9 +13,13 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const sequence=useRef(0);
   const reload = useCallback(() => {
+    const current=++sequence.current;
     setLoading(true);
-    fn().then((d) => { setData(d); setError(null); }).catch((e) => setError(e.message)).finally(() => setLoading(false));
+    fn().then(d=>{if(sequence.current===current){setData(d);setError(null)}})
+      .catch(e=>{if(sequence.current===current){setData(null);setError(e.message)}})
+      .finally(()=>{if(sequence.current===current)setLoading(false)});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { reload(); }, [reload]);

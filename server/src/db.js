@@ -414,3 +414,18 @@ db.exec(`
 db.exec(`CREATE TABLE IF NOT EXISTS product_images (
   key TEXT PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), bytes BLOB NOT NULL
 )`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS supplier_prices (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+    unit_cost REAL NOT NULL,
+    quantity INTEGER,
+    kind TEXT NOT NULL CHECK(kind IN ('purchase','inventory','quote')),
+    ledger_id INTEGER REFERENCES supplier_ledger(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS supplier_prices_product ON supplier_prices(shop_id,product_id,id);
+`);

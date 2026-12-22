@@ -1,4 +1,5 @@
 // المخزون والمبيعات والمصاريف
+import { savePrice } from "./prices.js";
 import { one, all, run, tx } from "../db.js";
 import { localDate, round2, normPhone } from "../util.js";
 import { getShop } from "./shops.js";
@@ -40,6 +41,8 @@ export function addProduct(shopId, p) {
     run("UPDATE products SET barcode = ?, track_imei = ?, image_url = ? WHERE id = ?",
       p.barcode || null, p.track_imei ? 1 : 0, p.image_url || null, id);
   }
+  if (p.supplier_id && Number(p.quantity)>0 && Number(p.cost_price)>0)
+    savePrice(shopId,id,p.supplier_id,p.cost_price,Math.trunc(Number(p.quantity)),"inventory");
   if (Number(p.quantity) > 0) logMovement(shopId, id, Math.trunc(Number(p.quantity)), "adjust");
   return getProduct(shopId, id);
 }
@@ -62,6 +65,11 @@ const PRODUCT_FIELDS = ["name", "category", "cost_price", "sell_price", "quantit
 export function updateProduct(shopId, id, patch) {
   const p = getProduct(shopId, id);
   if (!p) throw new Error(`ما في منتج رقم ${id}`);
+  const supplier = patch.supplier_id === undefined ? p.supplier_id : patch.supplier_id;
+  const cost = Number(patch.cost_price ?? p.cost_price);
+  const added = Math.trunc(Number(patch.quantity ?? p.quantity))-p.quantity;
+  if (supplier && cost>0 && (added>0 || supplier!==p.supplier_id || cost!==p.cost_price))
+    savePrice(shopId,id,supplier,cost,added>0?added:null,"inventory");
   for (const [k, v] of Object.entries(patch)) {
     if (!PRODUCT_FIELDS.includes(k) || v === undefined) continue;
     if (k === "quantity") logMovement(shopId, id, Math.trunc(Number(v)) - p.quantity, "adjust");

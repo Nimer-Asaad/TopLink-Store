@@ -1,4 +1,5 @@
 // التقارير: تقرير آخر اليوم، ملخص زيارة التاجر
+import { profitShare } from "./share.js";
 import { one, all } from "../db.js";
 import { money, round2, localDate } from "../util.js";
 import { getShop } from "./shops.js";
@@ -33,6 +34,7 @@ export function dailySummary(shopId, date) {
   const services = servicesSummary(shopId, d);
   return {
     date: d,
+    share: profitShare(shopId,d,d),
     services: { count: services.count, amount: round2(services.amount), profit: round2(services.profit) },
     customer_debt_total: totalCustomerDebt(shopId),
     total_profit_incl_services: round2(revenue - cost - expenses + services.profit),
@@ -72,6 +74,7 @@ export function formatDailyReport(shopId, date) {
   ];
   if (r.expenses) lines.push(`💸 المصاريف: ${m(r.expenses)}`, `🟢 صافي الربح: ${m(r.net_profit)}`);
   if (r.services.count) lines.push(`📲 الخدمات (${r.services.count}): ${m(r.services.amount)} — ربح ${m(r.services.profit)}`, `💎 مجموع الربح مع الخدمات: ${m(r.total_profit_incl_services)}`);
+  lines.push(`جميع الأرباح قبل المصاريف: ${m(r.share.total)}`, `حصتي (الثلث): ${m(r.share.third)}`);
   lines.push(`💵 الكاش المقبوض: ${m(r.collected_cash)}`);
   if (r.unpaid_by_customers > 0) lines.push(`⏳ باقي عند زباين: ${m(r.unpaid_by_customers)}`);
   if (r.paid_to_suppliers) lines.push(`🤝 دفعت للتجار اليوم: ${m(r.paid_to_suppliers)}`);
@@ -142,5 +145,7 @@ export function salesByDay(shopId, from, to) {
   const services = all(`SELECT local_date AS date, SUM(profit) AS profit FROM service_transactions
                         WHERE shop_id = ? AND status = 'done' AND local_date BETWEEN ? AND ? GROUP BY local_date`, shopId, from, to);
   const sp = Object.fromEntries(services.map((x) => [x.date, x.profit]));
-  return sales.map((x) => ({ ...x, revenue: round2(x.revenue), profit: round2(x.profit), services_profit: round2(sp[x.date] || 0) }));
+  const dates=new Set(sales.map(x=>x.date));
+  for (const {date} of services) if(!dates.has(date))sales.push({date,count:0,revenue:0,profit:0});
+  return sales.sort((a,b)=>a.date.localeCompare(b.date)).map((x) => ({ ...x, revenue: round2(x.revenue), profit: round2(x.profit), services_profit: round2(sp[x.date] || 0) }));
 }

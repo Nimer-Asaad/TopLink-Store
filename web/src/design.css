@@ -683,3 +683,16 @@ details summary {
   content-visibility: auto;
   contain-intrinsic-size: auto 236px;
 }
+
+.prices{padding:12px;background:var(--tint);border-radius:12px;margin:10px 0;line-height:1.9;font-size:14px;min-width:0}
+.prices .badge{font-size:15px}
+.share-panel{margin:12px 0}
+.share-panel .stat:first-child{background:linear-gradient(135deg,#5443d3,#235ada);color:white}
+.share-panel .stat:first-child .stat-label{color:white;font-weight:700}
+.share-panel .stat-value{font-size:26px}
+.share-panel .chips{flex-wrap:wrap;gap:10px 22px}
+.share-panel .chips b{color:var(--primary)}
+
+.modal .grid,.prices,.prices details {grid-template-columns:minmax(0,1fr);min-width:0}
+.modal .grid > .card{overflow-x:auto}
+.prices .table-wrap{max-width:100%}

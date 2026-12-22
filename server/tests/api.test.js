@@ -171,3 +171,66 @@ test("جلسة الموقع مرتبطة بصاحب المحل وتتحقق من
     auth.close();
   }
 });
+
+test("سجل التوريد يفصل العرض عن الشراء ويعزل المحلات",async()=>{
+  const a=await api("POST","/suppliers",{name:"تاجر أ"});
+  const b=await api("POST","/suppliers",{name:"تاجر ب"});
+  const item=await api("POST","/products",{name:"شاحن سيارة",supplier_id:a.id,quantity:2,cost_price:25});
+  const path="/products/"+item.id;
+  const history=()=>api("GET",path+"/prices");
+  assert.equal((await history())[0].kind,"inventory");
+  const purchase=(supplier,price,discount=0)=>api("POST","/suppliers/"+supplier+"/purchase",{items:[{product_id:item.id,quantity:3,unit_cost:price}],discount});
+  await purchase(a.id,20);
+  const account=()=>api("GET","/suppliers/"+b.id);
+  assert.ok((await account()).products.some(x=>x.id===item.id));
+  await api("POST",path+"/quotes",{supplier_id:b.id,unit_cost:17});
+  assert.equal((await account()).debt,0);
+  const product=async()=> (await api("GET","/products")).find(x=>x.id===item.id);
+  assert.equal((await product()).quantity,5);
+  assert.equal((await product()).cost_price,20);
+  await purchase(b.id,18,4);
+  assert.equal((await account()).debt,50);
+  await api("POST","/suppliers/"+b.id+"/payment",{amount:10,discount:2});
+  assert.equal((await account()).debt,38);
+  await assert.rejects(purchase(b.id,1,10));
+  assert.equal((await product()).quantity,8);
+  assert.equal((await product()).supplier_id,b.id);
+  assert.deepEqual((await history()).map(x=>[x.kind,x.unit_cost]),[["purchase",18],["quote",17],["purchase",20],["inventory",25]]);
+  const other=createShop({name:"ثاني",owner_phone:"970599111009"});
+  const res=await fetch(base+path+"/prices",{headers:{Authorization:"Bearer "+other.api_key}});
+  assert.deepEqual(await res.json(),[]);
+});
+
+test("حصتي من الخدمات فقط وتقرير الفترة وإلغاء الخدمة والصيانة دون تكرار",async()=>{
+  const branch=createShop({name:"حصتي",owner_phone:"970599111110"});
+  const call=async (url,body)=>{
+    const r=await fetch(base+url,{method:body?"POST":"GET",headers:{...H,Authorization:"Bearer "+branch.api_key},body:JSON.stringify(body)});
+    assert.ok(r.ok,url);return r.json()
+  };
+  const report=async()=> (await call("/reports/daily")).data;
+  const date=(await report()).date;
+  const params="?from="+date+"&to="+date;
+  for(const [plan,expected] of [["tele_balance",3],["tele_games",7.06],["electricity",0.5],["mada",0.5],["platform_roaming",4.39],["internet",2]]){
+    const service=await call("/services",{plan,amount:100});
+    assert.equal(service.profit,expected);
+    await call("/services/"+service.id+"/reverse",{});
+  }
+  await call("/services",{amount:100,profit:10});
+  const range=await call("/reports/range"+params);
+  assert.equal(range[0].services_profit,10);
+  assert.equal((await report()).share.third,3.33);
+  await call("/expenses",{amount:8,category:"عام"});
+  await call("/services",{amount:5,plan:"side"});
+  const supplier=await call("/suppliers",{name:"التاجر"});
+  await call("/suppliers/"+supplier.id+"/purchase",{items:[{name:"كابل",quantity:1,unit_cost:20}],discount:2});
+  await call("/sales",{items:[{name:"قطعة",quantity:1,unit_price:20,unit_cost:7}]});
+  const {repair}=await call("/repairs",{customer_phone:"970599123123",device:"X",issue:"شاشة",notify_customer:false});
+  const path="/repairs/"+repair.id;
+  await call(path+"/quote",{price:100,part_cost:40});
+  const r=await fetch(base+path,{method:"PATCH",headers:{...H,Authorization:"Bearer "+branch.api_key},body:JSON.stringify({status:"ready",notify_customer:false})});
+  assert.ok(r.ok);
+  const share={goods:13,services:10,side:5,discounts:2,repairs:60,total:90,third:30};
+  assert.deepEqual((await report()).share,share);
+  await call(path+"/deliver",{paid:100});
+  assert.deepEqual(await call("/reports/share"+params),share);
+});

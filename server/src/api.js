@@ -1,6 +1,8 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
 import { publicRoutes, saveProduct } from "./storefront.js";
+import { priceHistory, savePrice } from "./business/prices.js";
+import { profitShare } from "./business/share.js";
 import express from "express";
 import { all, one } from "./db.js";
 import { getShopByApiKey, updateShop, publicShop, getShop } from "./business/shops.js";
@@ -15,7 +17,7 @@ import {
 import { listRepairs, getRepair, REPAIR_STATUS } from "./business/repairs.js";
 import { inquiriesForRepair } from "./business/suppliers.js";
 import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./business/customers.js";
-import { addService, reverseService, servicesOn, SERVICE_CATEGORIES } from "./business/services.js";
+import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
 import { listCustomerOrders } from "./business/orders.js";
 import { dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
@@ -75,7 +77,7 @@ export function apiRouter() {
 
   // ----- المحل -----
   r.get("/me", wrap((req) => ({
-    shop: publicShop(req.shop), repair_statuses: REPAIR_STATUS, service_categories: SERVICE_CATEGORIES,
+    shop: publicShop(req.shop), repair_statuses: REPAIR_STATUS, service_categories: SERVICE_CATEGORIES, service_plans:SERVICE_PLANS,
   })));
   r.patch("/shop", wrap((req) => {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
@@ -117,6 +119,10 @@ export function apiRouter() {
     return p;
   }));
   r.get("/products/low", wrap((req) => ({ low: lowStock(req.shop.id), value: inventoryValue(req.shop.id) })));
+  r.get("/products/:id/prices", wrap(req=>priceHistory(req.shop.id,Number(req.params.id))));
+  r.post("/products/:id/quotes", wrap(req=>{
+    savePrice(req.shop.id,Number(req.params.id),Number(req.body.supplier_id),req.body.unit_cost,null,"quote");
+  }));
   r.get("/products/:id/movements", wrap((req) =>
     all("SELECT * FROM stock_movements WHERE shop_id = ? AND product_id = ? ORDER BY id DESC LIMIT 100", req.shop.id, Number(req.params.id))));
   r.post("/products", wrap((req) => saveProduct(req.shop.id, req.body, p => addProduct(req.shop.id, p))));
@@ -149,7 +155,7 @@ export function apiRouter() {
       supplier: s, debt: supplierDebt(req.shop.id, s.id), statement: supplierStatement(req.shop.id, s.id, 50),
       open_orders: openOrdersForSupplier(req.shop.id, s.id), open_questions: openInquiriesForSupplier(req.shop.id, s.id),
       brief: supplierVisitBrief(req.shop.id, s),
-      products: all("SELECT * FROM products WHERE shop_id = ? AND supplier_id = ? AND active = 1 ORDER BY name", req.shop.id, s.id),
+      products: all("SELECT id,name,barcode FROM products WHERE shop_id = ? AND active = 1 ORDER BY name", req.shop.id),
     };
   }));
   r.post("/suppliers/:id/purchase", wrap((req) => runAction(req.ctx, "record_purchase", { ...req.body, supplier_id: Number(req.params.id) })));
@@ -203,6 +209,7 @@ export function apiRouter() {
 
   // ----- التقارير -----
   r.get("/reports/daily", wrap((req) => ({ data: dailySummary(req.shop.id, req.query.date), text: formatDailyReport(req.shop.id, req.query.date) })));
+  r.get("/reports/share",wrap(req=>profitShare(req.shop.id,req.query.from,req.query.to)));
   r.get("/reports/range", wrap((req) => salesByDay(req.shop.id, req.query.from, req.query.to || today(req.shop))));
 
   // ----- البوت -----

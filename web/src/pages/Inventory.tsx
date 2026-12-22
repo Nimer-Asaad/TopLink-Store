@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Skeleton } from "../ui";
 import { Upload, Picture } from "../Media";
 import { useShop } from "../shop";
+import { PriceHistory } from "../PriceHistory";
 import { api } from "../api";
 import type { Product, Supplier } from "../types";
 import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
@@ -48,6 +49,7 @@ function ProductForm({ product, suppliers, onDone }: { product?: Product; suppli
         </Field>
         <Field label="ملاحظات"><input {...bind("notes")} /></Field>
       </div>
+      {product&&<PriceHistory product={product.id} cost={v.cost_price} supplier={num(v.supplier_id)}/>}
       <ErrorBox error={err} />
       <div className="actions"><button className="primary" onClick={save} disabled={uploading||!v.name}>حفظ</button></div>
     </>

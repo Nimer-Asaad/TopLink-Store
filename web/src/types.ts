@@ -5,7 +5,7 @@ export interface Shop {
   wa_phone_number_id: string | null; has_whatsapp_token: boolean; wa_template_name: string | null; wa_template_lang: string | null;
   receipt_phone: string | null; receipt_address: string | null; receipt_footer: string | null; receipt_format: string | null;
 }
-export interface Me { shop: Shop; repair_statuses: Record<string, string>; service_categories: Record<string, string> }
+export interface Me { service_plans:Record<string,[string,string,number,number?,boolean?]>; shop: Shop; repair_statuses: Record<string, string>; service_categories: Record<string, string> }
 export interface Product {
   image_url: string | null; online: number; brand: string | null;
   id: number; name: string; category: string | null; barcode: string | null; cost_price: number; sell_price: number;
@@ -33,7 +33,9 @@ export interface Service {
   id: number; category: string; provider: string | null; customer_name: string | null; reference: string | null;
   amount: number; provider_cost: number; profit: number; status: string; created_at: string; note: string | null;
 }
+export interface ProfitShare {goods:number;services:number;side:number;discounts:number;repairs:number;total:number;third:number}
 export interface Daily {
+  share:ProfitShare;
   date: string; sales_count: number; revenue: number; cost_of_goods: number; gross_profit: number; expenses: number;
   net_profit: number; collected_cash: number; unpaid_by_customers: number; supplier_debt_total: number;
   customer_debt_total: number; total_profit_incl_services: number;
