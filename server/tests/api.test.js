@@ -141,3 +141,33 @@ test("متابعة خاصة وصور داخلية وضمان من التسليم
   assert.equal(Date.parse(final.expires+"Z")-Date.parse(final.history.at(-1).stamp+"Z"),30*86400000);
   await assert.rejects(api("POST",path+"/deliver",{paid:250}));
 });
+
+test("جلسة الموقع مرتبطة بصاحب المحل وتتحقق من مصدر التعديلات",async()=>{
+  const {createServer}=await import("node:http");
+  const auth=createServer((req,res)=>{
+    if(req.headers.cookie!=="pos_session=sample")return res.writeHead(401).end();
+    res.setHeader("Set-Cookie","pos_session=sample; Path=/api; HttpOnly; SameSite=Strict");
+    res.end(JSON.stringify({id:"owner"}));
+  });
+  auth.listen(0,"127.0.0.1");
+  await new Promise(resolve=>auth.once("listening",resolve));
+  const env={POS_SESSION_URL:"http://127.0.0.1:"+auth.address().port+"/api/me",POS_OWNER_ID:"owner",POS_SHOP_ID:String(shop.id),PUBLIC_APP_URL:"https://example.test"};
+  const old={...process.env};
+  Object.assign(process.env,env);
+  try{
+    const headers={cookie:"pos_session=sample","Content-Type":"application/json"};
+    assert.equal((await fetch(base+"/me",{headers:H})).status,401);
+    const me=await fetch(base+"/me",{headers});
+    assert.equal((await me.json()).shop.id,shop.id);
+    assert.match(me.headers.get("set-cookie"),/Secure/);
+    assert.equal((await fetch(base+"/dashboard",{headers})).status,200);
+    const update=origin=>fetch(base+"/shop",{method:"PATCH",headers:{...headers,origin},body:"{}"});
+    assert.equal((await update("https://other.test")).status,403);
+    assert.equal((await update(env.PUBLIC_APP_URL)).status,200);
+    process.env.POS_OWNER_ID="other";
+    assert.equal((await fetch(base+"/me",{headers})).status,403);
+  }finally{
+    for(const k of Object.keys(env)){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k]}
+    auth.close();
+  }
+});

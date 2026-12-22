@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Home, Store, Wallet, Package, Wrench, Users, Truck, Smartphone, ChartColumn, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, NavLink, Navigate, Route, Routes } from "react-router-dom";
-import { setKey } from "./api";
+import { api, sessionLogin, setKey } from "./api";
 import { useShop } from "./shop";
 import Dashboard from "./pages/Dashboard";
 import Pos from "./pages/Pos";
@@ -24,17 +24,29 @@ const NAV = [
 
 function Login() {
   const { refresh } = useShop();
+  const [name,setName] = useState("");
   const [key, setK] = useState("");
   const [err, setErr] = useState("");
   return (
     <div className="login">
       <form className="card" onSubmit={async (e) => {
-        e.preventDefault(); setKey(key.trim()); await refresh();
-        setErr("المفتاح غلط — جرّب مرة ثانية");
+        e.preventDefault();
+        if (sessionLogin) {
+          try { await api.post("/login",{name:name.trim(),password:key}); }
+          catch (e) {
+            const status = (e as {status?:number}).status;
+            setErr(status===401?"اسم المستخدم أو كلمة المرور غير صحيحة":status===429?"محاولات كثيرة، حاول بعد قليل":"تعذّر الاتصال بالخادم");
+            return;
+          }
+        } else setKey(key.trim());
+        await refresh();
+        setErr(sessionLogin?"تعذّر فتح حساب المحل":"المفتاح غلط — جرّب مرة ثانية");
       }}>
-        <h2>🏪 نقطة البيع الذكية</h2>
-        <p className="muted">ادخل مفتاح المحل (API key) اللي طلعلك لما أنشأت المحل.</p>
-        <input autoFocus placeholder="shk_..." value={key} onChange={(e) => setK(e.target.value)} dir="ltr" />
+        <div className="brand"><Smartphone size={40}/> <b>{sessionLogin?"Toplink":"نقطة البيع الذكية"}</b></div>
+        <h2>تسجيل الدخول</h2>
+        {sessionLogin ? <input autoFocus required autoComplete="username" placeholder="اسم المستخدم" value={name} onChange={e=>setName(e.target.value)}/> :
+          <p className="muted">ادخل مفتاح المحل (API key)</p>}
+        <input type="password" required autoFocus={!sessionLogin} autoComplete="current-password" placeholder={sessionLogin?"كلمة المرور":"shk_..."} value={key} onChange={(e) => setK(e.target.value)} />
         {err && <div className="error">{err}</div>}
         <button className="primary">دخول</button>
       </form>

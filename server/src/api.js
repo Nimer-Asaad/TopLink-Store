@@ -32,11 +32,35 @@ const wrap = (fn) => async (req, res) => {
   }
 };
 
-function auth(req, res, next) {
+// Optional single-shop deployment using the existing POS session service.
+async function auth(req, res, next) {
+  if (process.env.POS_SESSION_URL) {
+    const cookie = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith("pos_session="));
+    if (!cookie) return res.sendStatus(401);
+    if (!["GET","HEAD"].includes(req.method) &&
+        (!req.is("application/json") || req.get("origin") !== process.env.PUBLIC_APP_URL)) return res.sendStatus(403);
+    try {
+      const response = await fetch(process.env.POS_SESSION_URL, {
+        headers: { cookie }, signal: AbortSignal.timeout(4000), redirect: "error"
+      });
+      if (!response.ok) return res.sendStatus(response.status===401?401:503);
+      const user = await response.json();
+      if (!process.env.POS_OWNER_ID || user.id !== process.env.POS_OWNER_ID) return res.sendStatus(403);
+      const refresh = response.headers.get("set-cookie");
+      if (refresh) res.setHeader("Set-Cookie",refresh.includes("Secure")?refresh:refresh+"; Secure");
+      const shop = getShop(Number(process.env.POS_SHOP_ID));
+      if (!shop) return res.sendStatus(503);
+      return authorizeOwner(shop,req,next);
+    } catch { return res.sendStatus(503); }
+  }
   const h = req.get("authorization") || "";
   const key = h.startsWith("Bearer ") ? h.slice(7).trim() : req.get("x-api-key");
   const shop = key && getShopByApiKey(key);
   if (!shop) return res.status(401).json({ error: "مفتاح المحل غلط أو ناقص" });
+  return authorizeOwner(shop,req,next);
+}
+
+function authorizeOwner(shop,req,next) {
   req.shop = shop;
   // الواجهة = صاحب المحل
   req.ctx = { shop, phone: shop.owner_phone, role: "owner", contact: { name: shop.owner_name } };

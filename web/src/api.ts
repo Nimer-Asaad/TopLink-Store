@@ -1,4 +1,5 @@
 // اتصال بالسيرفر: كل طلب بيحمل مفتاح المحل (بينحفظ بالمتصفح بعد الدخول)
+export const sessionLogin = import.meta.env.VITE_SESSION_LOGIN === "true";
 const KEY = "pos_api_key";
 export const getKey = () => localStorage.getItem(KEY) || "";
 export const setKey = (k: string) => localStorage.setItem(KEY, k);
@@ -11,7 +12,7 @@ export class ApiError extends Error {
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${url}`, {
     method,
-    headers: { Authorization: `Bearer ${getKey()}`, "Content-Type": "application/json" },
+    headers: { ...(sessionLogin ? {} : {Authorization: `Bearer ${getKey()}`}), "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));

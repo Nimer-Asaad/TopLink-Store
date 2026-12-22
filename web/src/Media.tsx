@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getKey } from "./api";
+import { getKey, sessionLogin } from "./api";
 import { Package, Cable, Headphones, BatteryCharging, Smartphone, PlugZap, Shield } from "lucide-react";
 import { Modal, toast } from "./ui";
 
@@ -38,7 +38,7 @@ function PrivatePicture({ url }: { url: string }) {
       ([entry]) => {
         if (!entry.isIntersecting) return;
         observer.disconnect();
-        fetch(url, { signal: controller.signal, headers: { Authorization: "Bearer " + getKey() } })
+        fetch(url, { signal: controller.signal, headers: sessionLogin ? {} : { Authorization: "Bearer " + getKey() } })
           .then(async (res) => {
             if (!res.ok) return;
             const blob = await res.blob();

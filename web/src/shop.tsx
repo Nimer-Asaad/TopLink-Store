@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, clearKey, getKey } from "./api";
+import { api, clearKey, getKey, sessionLogin } from "./api";
 import type { Me } from "./types";
 
 interface Ctx { me: Me | null; refresh: () => Promise<void>; logout: () => void; loaded: boolean }
@@ -9,12 +9,18 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loaded, setLoaded] = useState(false);
   const refresh = async () => {
-    if (!getKey()) { setMe(null); setLoaded(true); return; }
+    if (!sessionLogin && !getKey()) { setMe(null); setLoaded(true); return; }
     try { setMe(await api.get<Me>("/me")); } catch { setMe(null); clearKey(); }
     setLoaded(true);
   };
   useEffect(() => { refresh(); }, []);
-  const logout = () => { clearKey(); setMe(null); };
+  const logout = async () => {
+    if (sessionLogin) {
+      try { await api.post("/logout"); }
+      catch (e) { if ((e as {status?:number}).status !== 401) { alert("تعذّر تسجيل الخروج، حاول مرة ثانية"); return; } }
+    }
+    clearKey(); setMe(null);
+  };
   return <ShopCtx.Provider value={{ me, refresh, logout, loaded }}>{children}</ShopCtx.Provider>;
 }
 
