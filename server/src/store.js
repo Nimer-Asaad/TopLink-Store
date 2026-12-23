@@ -3,11 +3,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import express from "express";
 import { all, one, run } from "./db.js";
 import { config } from "./config.js";
-import { createCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
+import { allInShop, createCustomerOrder, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
 import { storeReport } from "./business/reports.js";
 import { notifyOrder } from "./notifications.js";
 import { forwardOrders } from "./order-webhook.js";
+import { stageFromBot } from "./order-stages.js";
 import { customerPhone } from "./util.js";
 
 const MAX_LINES = 100;
@@ -26,7 +27,7 @@ export function openShop(id) {
     id ?? null, id ?? null, Number(process.env.POS_SHOP_ID || 0));
   if (!shop) return null;
   const { delivery_areas, ...rest } = shop;
-  return { ...rest, areas: parseAreas(delivery_areas).map((a) => ({ name: a.name, fee: agorot(a.fee) })) };
+  return { ...rest, areas: parseAreas(delivery_areas).map((a) => ({ name: a.name, fee: agorot(a.fee), when: a.when })) };
 }
 
 /** كل كرت = منتج مع ألوانه وموديلاته. الأسعار بالأغورة مشان الجمع يطلع مزبوط. */
@@ -176,7 +177,19 @@ export function storeRoutes(router) {
     const shop = openShop();
     if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
     try {
-      res.json({ id: placeBotOrder(shop.id, req.body) });
+      const id = placeBotOrder(shop.id, req.body);
+      res.json({ id, in_shop: allInShop(shop.id, getCustomerOrder(shop.id, id)) });
+    } catch (e) {
+      if (!e.status) console.error(e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "server" });
+    }
+  });
+  router.post("/bot-order-stage", botOnly, express.json({ limit: "64kb" }), async (req, res) => {
+    const shop = openShop();
+    if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
+    try {
+      await stageFromBot(getShop(shop.id), req.body);
+      res.json({ ok: true });
     } catch (e) {
       if (!e.status) console.error(e);
       res.status(e.status || 500).json({ error: e.status ? e.message : "server" });

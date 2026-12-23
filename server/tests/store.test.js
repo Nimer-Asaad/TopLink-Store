@@ -152,9 +152,9 @@ test("التوصيل حسب المنطقة: بينضاف للمجموع وما �
   const items = [{ id: "atoz-4", qty: 1 }];
   const bad = await fetch(base + "/shop", { method: "PATCH", headers: H, body: JSON.stringify({ delivery_areas: "القدس ثلاثين" }) });
   assert.equal(bad.status, 400);
-  await owner("PATCH", "/shop", { delivery_areas: "الضفة = 20\nالقدس=30\n", store_hours: "5 لـ 10", store_contact: "970500000000" });
+  await owner("PATCH", "/shop", { delivery_areas: "الضفة = 20 = ثاني يوم\nالقدس=30\n", store_hours: "5 لـ 10", store_contact: "970500000000" });
   const info = await (await fetch(base + "/public/shop")).json();
-  assert.deepEqual([info.areas, info.hours], [[{ name: "الضفة", fee: 2000 }, { name: "القدس", fee: 3000 }], "5 لـ 10"]);
+  assert.deepEqual([info.areas, info.hours], [[{ name: "الضفة", fee: 2000, when: "ثاني يوم" }, { name: "القدس", fee: 3000, when: null }], "5 لـ 10"]);
   assert.equal(info.api_key, undefined);
   assert.equal((await order({ items, total: 1999 })).status, 400, "بدون منطقة");
   assert.equal((await order({ items, area: "القدس", total: 3999 })).status, 409, "سعر منطقة ثانية");
@@ -236,6 +236,79 @@ test("طلب الموقع بيوصل للبوت موقّع، وبينعاد لح
       id, name: "سامي", phone: "970599123456", address: "نابلس", area: "الضفة", note: null,
       items: [{ name: "كفر - لون 4", qty: 1, price: 1999 }], delivery: 2000, total: 3999,
     });
+  } finally {
+    config.storeOrdersUrl = "";
+    bot.close();
+  }
+});
+
+test("لوحة الطلبات: المرحلة والملاحظة بتوصل للبوت مرة، والتراجع ما بيطلع، والتسليم بيسجل بيعة وحدة", async () => {
+  const { createServer } = await import("node:http");
+  const { config } = await import("../src/config.js");
+  const { sendStages } = await import("../src/order-stages.js");
+  const got = [];
+  const bot = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => (raw += d)).on("end", () => {
+      const body = JSON.parse(raw);
+      if (req.url === "/store-orders/stage") got.push(body);
+      res.end(JSON.stringify(body.stage === "on_the_way" ? { told: false, why: "never_wrote" } : { told: true }));
+    });
+  });
+  bot.listen(0, "127.0.0.1");
+  await new Promise((r) => bot.once("listening", r));
+  const place = async () => (await (await order({ items: [{ id: "atoz-4", qty: 1 }], area: "الضفة", total: 3999 })).json()).id;
+  const seen = async (id) => (await owner("GET", "/customer-orders?board=1")).find((o) => o.id === id);
+  const move = (id, status) => owner("POST", `/customer-orders/${id}/move`, { status });
+  const fromBot = (body, token = "bot-secret") => fetch(base + "/bot-order-stage", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body),
+  });
+  const [a, b] = [await place(), await place()];
+  run("UPDATE customer_orders SET forwarded_at = 'x', stage_sent = CASE WHEN id < ? THEN status END", a);
+  config.storeOrdersUrl = `http://127.0.0.1:${bot.address().port}/store-orders`;
+  try {
+    assert.deepEqual([(await seen(a)).in_shop, (await seen(a)).when, (await seen(a)).notes], [false, "ثاني يوم", []]);
+    await move(a, "arrived");
+    await sendStages();
+    assert.equal(got.length, 0, "بمهلة التراجع");
+    await move(a, "pending");
+    config.stageHoldSeconds = 0;
+    await sendStages();
+    assert.equal(got.length, 0, "تراجع");
+    await move(a, "arrived");
+    await sendStages();
+    assert.equal((await seen(a)).customer_told, "yes");
+    await move(a, "shipped");
+    await sendStages();
+    await sendStages();
+    assert.deepEqual([(await seen(a)).status, (await seen(a)).customer_told], ["shipped", "never_wrote"]);
+    await move(a, "arrived");
+    await sendStages();
+    assert.deepEqual(got, [{ id: String(a), stage: "at_shop" }, { id: String(a), stage: "on_the_way" }]);
+
+    got.length = 0;
+    await owner("POST", `/customer-orders/${a}/notes`, { text: "بدو فاتورة" });
+    await owner("POST", `/customer-orders/${a}/notes`, { text: " تأخرنا شوي ", send: true });
+    const notes = (await seen(a)).notes;
+    assert.deepEqual(notes.map((n) => [n.text, n.send, n.told]), [["بدو فاتورة", 0, null], ["تأخرنا شوي", 1, "yes"]]);
+    assert.deepEqual(got, [{ id: String(a), note: "تأخرنا شوي", note_id: String(notes[1].id) }]);
+    await owner("DELETE", "/order-notes/" + notes[0].id);
+    assert.equal((await fetch(base + "/order-notes/" + notes[1].id, { method: "DELETE", headers: H })).status, 404);
+    assert.equal((await seen(a)).notes.length, 1);
+    assert.equal((await fetch(base + `/customer-orders/${a}/move`, { method: "POST" })).status, 401);
+
+    got.length = 0;
+    assert.equal((await fromBot({ id: b, stage: "at_shop" }, "x")).status, 401);
+    assert.equal((await fromBot({ id: "999999", stage: "at_shop" })).status, 404);
+    assert.equal((await fromBot({ id: String(b), stage: "constructor" })).status, 400);
+    assert.equal((await fromBot({ id: String(b), stage: "at_shop" })).status, 200);
+    assert.equal((await seen(b)).status, "arrived");
+    const sales = (await owner("GET", "/sales")).length;
+    for (let i = 0; i < 2; i++) assert.equal((await fromBot({ id: String(b), stage: "delivered" })).status, 200);
+    assert.equal((await owner("GET", "/sales")).length, sales + 1);
+    assert.equal((await fromBot({ id: String(b), stage: "cancelled" })).status, 409);
+    await sendStages();
+    assert.equal(got.length, 0, "اللي أجا من البوت ما بيرجعله");
   } finally {
     config.storeOrdersUrl = "";
     bot.close();

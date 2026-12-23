@@ -13,6 +13,8 @@ export const config = {
   storeBotKey: env("STORE_BOT_KEY", ""),
   // وين منبعت طلبات الموقع مشان البوت يوصّلها لصاحب المحل على الواتساب
   storeOrdersUrl: env("STORE_ORDERS_URL", ""),
+  // مهلة التراجع قبل ما البوت يخبّر الزبون بمرحلة الطلب
+  stageHoldSeconds: Number(env("STAGE_HOLD_SECONDS", "10")),
 
   // Claude
   modelOwner: env("MODEL_OWNER", "claude-haiku-5-5"),

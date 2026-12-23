@@ -18,7 +18,8 @@ import { listRepairs, getRepair, REPAIR_STATUS } from "./business/repairs.js";
 import { inquiriesForRepair } from "./business/suppliers.js";
 import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./business/customers.js";
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
-import { listCustomerOrders, parseAreas } from "./business/orders.js";
+import { addOrderNote, moveOrder, orderNotes, removeOrderNote, sendSoon, sendStages } from "./order-stages.js";
+import { allInShop, listCustomerOrders, parseAreas } from "./business/orders.js";
 import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { askBot } from "./bot-client.js";
@@ -211,7 +212,28 @@ export function apiRouter() {
   r.post("/services/:id/reverse", wrap((req) => reverseService(req.shop.id, Number(req.params.id))));
 
   // ----- طلبات الزباين من واتساب -----
-  r.get("/customer-orders", wrap((req) => withSuppliers(req.shop.id, listCustomerOrders(req.shop.id, { status: req.query.status || undefined }))));
+  r.get("/customer-orders", wrap((req) => {
+    const areas = parseAreas(req.shop.delivery_areas);
+    const id = req.shop.id;
+    // اللوحة: كل المفتوح، وآخر اللي تسلّم
+    const orders = req.query.board === "1"
+      ? [...["pending", "confirmed", "arrived", "shipped"].flatMap((status) => listCustomerOrders(id, { status, limit: 200 })), ...listCustomerOrders(id, { status: "completed", limit: 20 })]
+      : listCustomerOrders(id, { status: req.query.status || undefined });
+    return withSuppliers(id, orders).map((o) => ({
+      ...o, in_shop: allInShop(id, o), when: areas.find((a) => a.name === o.area)?.when ?? null, notes: orderNotes(o.id),
+    }));
+  }));
+  r.post("/customer-orders/:id/move", wrap(async (req) => {
+    const { order, profit } = await moveOrder(req.shop, Number(req.params.id), req.body?.status, req.ctx.phone);
+    sendSoon();
+    return { status: order.status, profit };
+  }));
+  r.post("/customer-orders/:id/notes", wrap(async (req) => {
+    addOrderNote(req.shop.id, Number(req.params.id), req.body);
+    // منستنى البوت شوي مشان تبين النتيجة دغري، وإذا تأخر بيكمل لحاله
+    if (req.body.send) await Promise.race([sendStages(), new Promise((done) => setTimeout(done, 4000))]);
+  }));
+  r.delete("/order-notes/:id", wrap((req) => removeOrderNote(req.shop.id, Number(req.params.id))));
   r.post("/customer-orders/:id/:action", wrap((req) => runAction(req.ctx, "update_customer_order", { ...req.body, order_id: Number(req.params.id), action: req.params.action })));
 
   // ----- درج الكاش -----

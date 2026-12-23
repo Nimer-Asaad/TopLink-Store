@@ -1,74 +1,215 @@
-import { useState } from "react";
-import { MapPin, MessageCircle, Phone } from "lucide-react";
+import { useEffect, useState, type DragEvent } from "react";
+import { MapPin, MessageCircle, NotebookPen, Phone, Trash2, Undo2 } from "lucide-react";
 import { api } from "../api";
 import { ordersChanged } from "../orders";
-import type { CustomerOrder } from "../types";
-import { ErrorBox, Skeleton, toast, useLoad, useMoney } from "../ui";
+import type { CustomerOrder, Told } from "../types";
+import { ErrorBox, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
 
-const TABS = [["pending", "جديدة"], ["confirmed", "مؤكدة"], ["completed", "مكتملة"], ["cancelled", "ملغية"]] as const;
-const TONE = { pending: "warn", confirmed: "", completed: "good", cancelled: "bad" };
+type Status = CustomerOrder["status"];
+const COLUMNS = [["pending", "جديدة"], ["confirmed", "انطلبت من التاجر"], ["arrived", "وصلت المحل"], ["shipped", "طلعت توصيل"], ["completed", "تسلّمت"]] as const;
+const ACTIONS: Partial<Record<Status, string>> = { confirmed: "طلبته من التاجر", arrived: "وصل المحل", shipped: "طلع توصيل", completed: "تم التسليم والدفع" };
+/** رسالة جاهزة إذا صاحب المتجر بدو يحكي مع الزبون بنفسه */
+const NEWS: Partial<Record<Status, string>> = { confirmed: "تأكد وطلبناه", arrived: "وصل المحل", shipped: "طلع للتوصيل", completed: "تسلّم، شكراً إلك", cancelled: "انلغى" };
+/** أقل من مهلة السيرفر (10 ثواني) */
+const UNDO = 8000;
+const POLL = 15000;
+
+const time = (stamp: string) => new Date(stamp.replace(" ", "T") + "Z");
+const shortTime = (stamp: string) => time(stamp).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" });
+
+/** الموجود بالمحل بيطلع توصيل دغري */
+function nextStep(o: CustomerOrder): Status | null {
+  const leave = o.fulfillment === "delivery" ? "shipped" : "completed";
+  if (o.status === "pending") return o.in_shop ? leave : "confirmed";
+  if (o.status === "confirmed") return "arrived";
+  if (o.status === "arrived") return leave;
+  return o.status === "shipped" ? "completed" : null;
+}
+
+function ToldLine({ told, phone, text }: { told: Told; phone: string; text: string }) {
+  if (!told) return null;
+  if (told === "yes") return <small className="muted">✓ البوت خبّر الزبون</small>;
+  return (
+    <small className="untold">
+      {told === "never_wrote" ? "الزبون ما كتب للبوت قبل، فما وصله خبر." : "مر يوم على آخر رسالة من الزبون، فما وصله خبر."}{" "}
+      <a href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>احكي معه</a>
+    </small>
+  );
+}
+
+function StageNews({ o }: { o: CustomerOrder }) {
+  if (o.status === "pending") return null;
+  if (o.stage_sent === o.status) return <ToldLine told={o.customer_told} phone={o.customer_phone} text={`مرحبا، طلبك رقم ${o.id} من TopLink Store ${NEWS[o.status]}.`} />;
+  if (Date.now() - time(o.updated_at).getTime() < 120_000) return null;
+  return <small className="untold">الخبر لسا ما وصل للبوت</small>;
+}
+
+function Notes({ o, reload }: { o: CustomerOrder; reload: () => void }) {
+  const [text, setText] = useState("");
+  const [send, setSend] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    try { await work(); reload(); } catch (e) { toast((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <section className="notes">
+      <h4>ملاحظات</h4>
+      {o.notes.map((n) => (
+        <div key={n.id} className="note">
+          <div>{n.text}<small className="muted">{shortTime(n.created_at)} · {n.send ? "للزبون" : "إلك بس"}</small>
+            <ToldLine told={n.told} phone={o.customer_phone} text={n.text} /></div>
+          {!n.send && <button className="ghost" aria-label="حذف الملاحظة" disabled={busy} onClick={() => act(() => api.del("/order-notes/" + n.id))}><Trash2 size={16} /></button>}
+        </div>
+      ))}
+      <form onSubmit={(e) => { e.preventDefault(); void act(async () => { await api.post(`/customer-orders/${o.id}/notes`, { text, send }); setText(""); setSend(false); }); }}>
+        <textarea rows={2} required maxLength={1000} aria-label="ملاحظة جديدة" placeholder="اكتب ملاحظة" value={text} onChange={(e) => setText(e.target.value)} />
+        <div className="toolbar">
+          <label><input type="checkbox" checked={send} onChange={(e) => setSend(e.target.checked)} /> ابعثها للزبون</label>
+          <span className="spacer" />
+          <button className={send ? "primary" : ""} disabled={busy || !text.trim()}>{busy ? "لحظة..." : send ? "احفظ وابعث" : "احفظ"}</button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function OrderDialog({ o, move, reload, onClose }: { o: CustomerOrder; move: (o: CustomerOrder, to: Status) => void; reload: () => void; onClose: () => void }) {
+  const m = useMoney();
+  const open = o.status !== "completed" && o.status !== "cancelled";
+  return (
+    <Modal title={`الطلب #${o.id} · ${o.customer_name || o.customer_phone}`} onClose={onClose} wide>
+      <div className="order">
+        <p className="muted">{shortTime(o.created_at)} · {o.source === "website" ? "من الموقع" : "من الواتساب"} · {o.status_label}</p>
+        <div className="contact">
+          <a href={"tel:+" + o.customer_phone}><Phone size={16} /> <bdi dir="ltr">{o.customer_phone}</bdi></a>
+          <a href={"https://wa.me/" + o.customer_phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> واتساب</a>
+          <span><MapPin size={16} /> {o.fulfillment === "delivery" ? [o.area, o.address].filter(Boolean).join(" · ") : "استلام من المحل"}</span>
+        </div>
+        {o.note && <p>📝 من الزبون: {o.note}</p>}
+        <table>
+          <tbody>
+            {o.items.map((i, n) => <tr key={n}><td>{i.name}<small className="muted from">{i.supplier ? `من: ${i.supplier}` : "ما كتبت من مين"}{i.supplier && i.supplier_code && <> · رقمه عندهم <bdi>{i.supplier_code}</bdi></>}</small></td><td>{i.quantity} ×</td><td>{m(i.unit_price)}</td></tr>)}
+            {o.delivery_fee > 0 && <tr><td colSpan={2}>التوصيل</td><td>{m(o.delivery_fee)}</td></tr>}
+            <tr><td colSpan={2}><b>المجموع</b></td><td><b>{m(o.total)}</b></td></tr>
+          </tbody>
+        </table>
+        {open && o.in_shop && <p>📦 موجود عندك بالمحل</p>}
+        {open && o.when && <p>🚚 موعد التوصيل بعد ما يصير بالمحل: {o.when}</p>}
+        <StageNews o={o} />
+        {open && (
+          <div className="actions">
+            <label className="muted">وين صار؟{" "}
+              <select value={o.status} onChange={(e) => move(o, e.target.value as Status)}>{COLUMNS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
+            </label>
+            <button className="danger" onClick={() => move(o, "cancelled")}>إلغاء الطلب</button>
+          </div>
+        )}
+        <Notes key={o.id} o={o} reload={reload} />
+      </div>
+    </Modal>
+  );
+}
 
 export default function Orders() {
   const m = useMoney();
-  const [tab, setTab] = useState<CustomerOrder["status"]>("pending");
-  const { data, error, reload } = useLoad(() => api.get<CustomerOrder[]>("/customer-orders?status=" + tab), [tab]);
-  const [busy, setBusy] = useState(0);
-  const act = async (o: CustomerOrder, action: "confirm" | "complete" | "cancel") => {
-    if (action === "cancel" && !confirm(`إلغاء الطلب #${o.id}؟`)) return;
-    setBusy(o.id);
+  const [cancelled, setCancelled] = useState(false);
+  const { data, error, reload } = useLoad(() => api.get<CustomerOrder[]>("/customer-orders?" + (cancelled ? "status=cancelled" : "board=1")), [cancelled]);
+  const [tab, setTab] = useState<Status>("pending");
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [over, setOver] = useState<Status | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [undo, setUndo] = useState<{ o: CustomerOrder; to: Status } | null>(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) reload(); }, POLL);
+    window.addEventListener("orders", reload);
+    return () => { clearInterval(timer); window.removeEventListener("orders", reload); };
+  }, [reload]);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), UNDO);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
+  const move = async (o: CustomerOrder, to: Status, back = false) => {
+    if (to === o.status || busy) return;
+    if (to === "completed" && !confirm(`الطلب #${o.id}: تسلّم وقبضت ${m(o.total)}؟ بتنسجل بيعة وما بترجع.`)) return;
+    if (to === "cancelled" && !confirm(`إلغاء الطلب #${o.id}؟ ما بيرجع، والزبون بيوصله خبر.`)) return;
+    setBusy(true);
     try {
-      const r = await api.post<{ profit?: number }>(`/customer-orders/${o.id}/${action}`);
-      toast(action === "confirm" ? "✅ تأكد الطلب" : action === "cancel" ? "انلغى الطلب" : `✅ انسجلت بيعة — الربح ${m(r.profit)}`);
-      reload();
-      ordersChanged();
+      const { profit } = await api.post<{ profit?: number }>(`/customer-orders/${o.id}/move`, { status: to });
+      const final = to === "completed" || to === "cancelled";
+      if (to === "completed") toast(`✅ انسجلت بيعة — الربح ${m(profit)}`);
+      if (final) setOpenId(null);
+      setUndo(back || final ? null : { o, to });
     } catch (e) {
       toast((e as Error).message);
     }
-    setBusy(0);
+    setBusy(false);
+    ordersChanged();
   };
+  const drop = (e: DragEvent, to: Status) => {
+    e.preventDefault();
+    setOver(null);
+    const o = data?.find((x) => String(x.id) === e.dataTransfer.getData("text/plain"));
+    if (o) void move(o, to);
+  };
+
+  const card = (o: CustomerOrder) => {
+    const next = nextStep(o);
+    return (
+      <article key={o.id} className="ticket" draggable={!!next} onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(o.id)); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setOver(null)}>
+        <div className="open" role="button" tabIndex={0} onClick={() => setOpenId(o.id)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setOpenId(o.id); }}>
+          <div className="top"><b>#{o.id} · {o.customer_name || o.customer_phone}</b><b className="price">{m(o.total)}</b></div>
+          <span className="what">{o.items.map((i) => (i.quantity > 1 ? `${i.quantity} × ` : "") + i.name).join("، ")}</span>
+          <small className="muted">{o.area || (o.fulfillment === "delivery" ? o.address : "استلام من المحل")} · {shortTime(o.created_at)}</small>
+          {o.status === "pending" && o.in_shop && <small className="here">موجود عندك بالمحل</small>}
+          {o.notes.length > 0 && <small className="last"><NotebookPen size={14} /> {o.notes.at(-1)!.text}</small>}
+          <StageNews o={o} />
+        </div>
+        {next && <button className="primary" disabled={busy} onClick={() => move(o, next)}>{ACTIONS[next]}</button>}
+      </article>
+    );
+  };
+
+  const opened = data?.find((o) => o.id === openId);
   return (
     <>
-      <div className="toolbar"><h1>🛒 الطلبات</h1></div>
-      <div className="chips">
-        {TABS.map(([k, label]) => <button key={k} className={tab === k ? "primary" : ""} onClick={() => setTab(k)}>{label}</button>)}
+      <div className="toolbar"><h1>🛒 الطلبات</h1><span className="spacer" />
+        <button onClick={() => { setOpenId(null); setCancelled(!cancelled); }}>{cancelled ? "رجوع للوحة" : "الطلبات الملغية"}</button>
       </div>
       <ErrorBox error={error} />
       {!data && !error && <Skeleton />}
-      {data && !data.length && <p className="muted">ما في طلبات هون</p>}
-      <div className="grid">
-        {data?.map((o) => (
-          <div key={o.id} className="card order">
-            <div className="toolbar">
-              <h3>#{o.id} · {o.customer_name || o.customer_phone}</h3>
-              <span className={"badge " + TONE[o.status]}>{o.status_label}</span>
-              <span className="muted">{o.source === "website" ? "من الموقع" : "من الواتساب"}</span>
-              <span className="spacer" />
-              <span className="muted">{new Date(o.created_at.replace(" ", "T") + "Z").toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span>
-            </div>
-            <div className="contact">
-              <a href={"tel:+" + o.customer_phone}><Phone size={16} /> <bdi dir="ltr">{o.customer_phone}</bdi></a>
-              <a href={"https://wa.me/" + o.customer_phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> واتساب</a>
-              <span><MapPin size={16} /> {o.fulfillment === "delivery" ? [o.area, o.address].filter(Boolean).join(" · ") : "استلام من المحل"}</span>
-            </div>
-            {o.note && <p>📝 {o.note}</p>}
-            <table>
-              <tbody>
-                {o.items.map((i, n) => <tr key={n}><td>{i.name}<small className="muted from">{i.supplier ? `من: ${i.supplier}` : "ما كتبت من مين"}{i.supplier && i.supplier_code && <> · رقمه عندهم <bdi>{i.supplier_code}</bdi></>}</small></td><td>{i.quantity} ×</td><td>{m(i.unit_price)}</td></tr>)}
-                {o.delivery_fee > 0 && <tr><td colSpan={2}>التوصيل</td><td>{m(o.delivery_fee)}</td></tr>}
-                <tr><td colSpan={2}><b>المجموع</b></td><td><b>{m(o.total)}</b></td></tr>
-              </tbody>
-            </table>
-            {(o.status === "pending" || o.status === "confirmed") && (
-              <div className="actions">
-                {o.status === "pending"
-                  ? <button className="primary" disabled={busy === o.id} onClick={() => act(o, "confirm")}>تأكيد الطلب</button>
-                  : <button className="primary" disabled={busy === o.id} onClick={() => act(o, "complete")}>تم التسليم والدفع</button>}
-                <button className="danger" disabled={busy === o.id} onClick={() => act(o, "cancel")}>إلغاء</button>
-              </div>
-            )}
+      {data && cancelled && (data.length ? <div className="column alone">{data.filter((o) => o.status === "cancelled").map(card)}</div> : <p className="muted">ما في طلبات ملغية</p>)}
+      {data && !cancelled && (
+        <>
+          <div className="chips stages">
+            {COLUMNS.map(([k, label]) => <button key={k} aria-pressed={tab === k} className={tab === k ? "primary" : ""} onClick={() => setTab(k)}>{label} {data.filter((o) => o.status === k).length || ""}</button>)}
           </div>
-        ))}
-      </div>
+          <div className="board">
+            {COLUMNS.map(([k, label]) => {
+              const orders = data.filter((o) => o.status === k);
+              return (
+                <section key={k} aria-label={label} className={`column${tab === k ? " shown" : ""}${over === k ? " over" : ""}`}
+                  onDragOver={(e) => { e.preventDefault(); if (over !== k) setOver(k); }} onDrop={(e) => drop(e, k)}>
+                  <h3>{label} <span className="muted">{orders.length || ""}</span></h3>
+                  {orders.map(card)}
+                  {!orders.length && <p className="muted none">ما في طلبات هون</p>}
+                </section>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {opened && <OrderDialog o={opened} move={move} reload={reload} onClose={() => setOpenId(null)} />}
+      {undo && (
+        <div className="undo" role="status">
+          <span>الطلب #{undo.o.id}: {ACTIONS[undo.to] ?? "رجع جديد"}</span>
+          <button onClick={() => { void move({ ...undo.o, status: undo.to }, undo.o.status, true); }}><Undo2 size={17} /> تراجع</button>
+        </div>
+      )}
     </>
   );
 }

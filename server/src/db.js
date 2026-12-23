@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS customer_orders (
   fulfillment TEXT NOT NULL DEFAULT 'pickup', -- pickup | delivery
   address TEXT,
   note TEXT,
-  status TEXT NOT NULL DEFAULT 'pending', -- pending | confirmed | completed | cancelled
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | confirmed (انطلب من التاجر) | arrived | shipped | completed | cancelled
   sale_id INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -440,9 +440,25 @@ addColumn("shops", "delivery_areas", "TEXT"); // سطر لكل منطقة: ال�
 addColumn("customer_orders", "area", "TEXT");
 addColumn("customer_orders", "delivery_fee", "REAL NOT NULL DEFAULT 0");
 addColumn("customer_orders", "forwarded_at", "TEXT"); // متى وصل لبوت الواتساب الخارجي
+if (!all("PRAGMA table_info(customer_orders)").some((c) => c.name === "stage_sent")) {
+  addColumn("customer_orders", "stage_sent", "TEXT"); // آخر مرحلة بيعرفها البوت
+  db.exec("UPDATE customer_orders SET stage_sent = status"); // الطلبات القديمة ما بنبعث عنها إشي
+}
+addColumn("customer_orders", "customer_told", "TEXT"); // yes | never_wrote | day_over: وصل الزبون خبر المرحلة؟
 addColumn("customer_orders", "source", "TEXT NOT NULL DEFAULT 'whatsapp'"); // whatsapp | website
 addColumn("customer_orders", "client_key", "TEXT"); // من صفحة الزبون: نفس الطلب مرتين بينحفظ مرة
 db.exec(`
+  -- ملاحظات صاحب المحل على الطلب. send = 1 بتنبعث للزبون
+  CREATE TABLE IF NOT EXISTS order_notes (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES customer_orders(id),
+    text TEXT NOT NULL,
+    send INTEGER NOT NULL DEFAULT 0,
+    told TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS order_notes_order ON order_notes(order_id);
   CREATE UNIQUE INDEX IF NOT EXISTS customer_orders_key ON customer_orders(shop_id, client_key);
   -- منتجات موجودة عند التاجر: بتنعرض بالمتجر حتى لو كميتها بالمحل صفر
   CREATE TABLE IF NOT EXISTS store_items (

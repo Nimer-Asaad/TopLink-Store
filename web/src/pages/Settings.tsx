@@ -31,7 +31,7 @@ export default function Settings() {
           <Field label="رقم التواصل مع المحل"><input {...bind("store_contact")} dir="ltr" placeholder="9705XXXXXXXX" /></Field>
           <Field label="الدوام"><input {...bind("store_hours")} placeholder="كل يوم من 5 لـ 10 المسا" /></Field>
         </div>
-        <Field label="مناطق التوصيل وأسعارها، كل منطقة بسطر"><textarea rows={4} {...bind("delivery_areas")} placeholder={"الضفة الغربية = 20\nالقدس = 30"} /></Field>
+        <Field label="مناطق التوصيل، كل منطقة بسطر: الاسم = السعر = متى بيوصل بعد ما يصير المنتج بالمحل"><textarea rows={4} {...bind("delivery_areas")} placeholder={"الضفة الغربية = 20 = ثاني يوم أو اللي بعده\nالقدس = 30"} /></Field>
       </div>
       <ErrorBox error={err} />
       <div className="actions"><button className="primary" onClick={save}>حفظ</button></div>
