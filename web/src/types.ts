@@ -7,7 +7,7 @@ export interface Shop {
 }
 export interface Me { shop: Shop }
 export interface Product {
-  supplied: number | null; image_url: string | null; online: number; brand: string | null;
+  supplied: number | null; image_url: string | null; online: number; tag: "new" | "sale" | null; brand: string | null;
   id: number; name: string; category: string | null; barcode: string | null; cost_price: number; sell_price: number;
   quantity: number; min_quantity: number; supplier_id: number | null; notes: string | null; track_imei: number;
 }

@@ -574,7 +574,7 @@ details summary {
 
 /* ---------- المتجر العام ---------- */
 .store header {
-  background: var(--card);
+  background: white;
   border-bottom: 1px solid var(--line);
   position: sticky;
   top: 0;
@@ -846,5 +846,278 @@ td .badge {
   .goods th:nth-child(2),
   .goods td:nth-child(2) {
     display: none;
+  }
+}
+
+/* حركات المتجر: كلها transform و opacity مشان تضل خفيفة عالموبايل */
+.store footer {
+  padding-bottom: 90px;
+}
+.banner {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 14px;
+  border-radius: 22px;
+  color: white;
+  background: linear-gradient(120deg, #0d3fbf, #1766ed 55%, #5a8dff);
+}
+.slide {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 270px;
+  padding: 22px 34px 44px;
+  animation: turn 0.55s;
+}
+.slide .words {
+  flex: 1;
+  min-width: 0;
+}
+.slide h2 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.slide p {
+  margin: 6px 0 16px;
+  font-size: 18px;
+}
+.slide .words button {
+  color: #1257d4;
+  background: white;
+  border-color: white;
+  padding: 9px 22px;
+}
+.slide .label {
+  display: inline-block;
+  padding: 2px 14px;
+  margin-bottom: 6px;
+  border-radius: 20px;
+  font-weight: 700;
+  color: #202339;
+  background: #ffd34d;
+}
+.slide .picture {
+  flex: none;
+  width: 200px;
+  height: 200px;
+  border-radius: 18px;
+}
+.slide .placeholder {
+  color: white;
+  background: #ffffff26;
+}
+.turns {
+  position: absolute;
+  inset: auto 0 8px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.turns button,
+.turns button:enabled:hover {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  color: white;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  transform: none;
+}
+.turns .dot {
+  width: 20px;
+}
+.turns .dot::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 9px;
+  background: white;
+  opacity: 0.5;
+  transition: 0.2s;
+}
+.turns .dot[aria-current="true"]::before {
+  opacity: 1;
+  transform: scale(1.35);
+}
+.brands {
+  display: flex;
+  overflow: hidden;
+  direction: ltr;
+  margin-bottom: 14px;
+  mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
+}
+.brands > div {
+  display: flex;
+  flex: none;
+  animation: march 45s linear infinite;
+}
+.brands:hover > div,
+.brands:focus-within > div {
+  animation-play-state: paused;
+}
+.brands button {
+  flex: none;
+  margin-right: 10px;
+  padding: 8px 20px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.shot {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 11px;
+}
+.shot .picture {
+  display: block;
+  width: 100%;
+  transition: transform 0.35s;
+}
+.shot .placeholder {
+  display: grid;
+}
+.shot .second {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 11px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 700;
+  color: white;
+  background: #08764f;
+}
+.tag.sale {
+  background: #d02533;
+}
+.float {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: white;
+  background: #128c4b;
+  box-shadow: 0 5px 16px #0b5c3055;
+}
+.float::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: #128c4b;
+  animation: pulse 2.8s ease-out infinite;
+}
+.flying {
+  position: fixed;
+  z-index: 120;
+  margin: 0;
+  border-radius: 18px;
+  background: white;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .pcard:hover .shot .picture {
+    transform: scale(1.07);
+  }
+  .pcard:hover .second {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shelf .pcard:not(.seen) {
+    opacity: 0;
+  }
+  .shelf .pcard.seen {
+    animation: appear 0.45s backwards;
+  }
+  .shelf .pcard:nth-child(even) {
+    animation-delay: 0.07s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brands {
+    overflow-x: auto;
+  }
+  .brands > [aria-hidden="true"] {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .store .bar .name {
+    font-size: 19px;
+  }
+  .store .bar > * {
+    white-space: nowrap;
+  }
+  .slide {
+    height: 216px;
+    gap: 12px;
+    padding: 12px 16px 38px;
+  }
+  .slide .label {
+    padding: 0 11px;
+    margin-bottom: 2px;
+    font-size: 13px;
+  }
+  .slide h2 {
+    font-size: 19px;
+  }
+  .slide p {
+    font-size: 14px;
+    margin: 2px 0 10px;
+  }
+  .slide .words button {
+    padding: 6px 16px;
+  }
+  .slide .picture {
+    width: 124px;
+    height: 124px;
+  }
+}
+@keyframes turn {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+@keyframes march {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+@keyframes pulse {
+  from {
+    opacity: 0.55;
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(1.65);
   }
 }
