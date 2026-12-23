@@ -3,14 +3,14 @@ import { one, all, run, tx } from "../db.js";
 import { normPhone, round2 } from "../util.js";
 import { atSupplier, getProduct, logMovement, recordSale } from "./inventory.js";
 
-export const ORDER_STATUS = { pending: "بانتظار تأكيد المحل", confirmed: "مؤكد", completed: "مكتمل", cancelled: "ملغي" };
+export const ORDER_STATUS = { pending: "بانتظار تأكيد المحل", confirmed: "انطلب من التاجر", arrived: "وصل المحل", shipped: "طلع توصيل", completed: "مكتمل", cancelled: "ملغي" };
 
-/** "الضفة = 20" بكل سطر -> [{name, fee}] بالشيكل */
+/** "الضفة = 20 = ثاني يوم" بكل سطر -> [{name, fee, when}] بالشيكل. when = متى بيوصل بعد ما يصير المنتج بالمحل، ومش لازم. */
 export function parseAreas(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
-    const [, name, fee] = line.match(/^(.+?)\s*=\s*(\d+(?:\.\d{1,2})?)$/) ?? [];
-    if (!name) throw new Error(`مناطق التوصيل: السطر "${line}" لازم يكون هيك: المنطقة = السعر`);
-    return { name, fee: Number(fee) };
+    const [, name, fee, when] = line.match(/^(.+?)\s*=\s*(\d+(?:\.\d{1,2})?)(?:\s*=\s*(.+))?$/) ?? [];
+    if (!name) throw new Error(`مناطق التوصيل: السطر "${line}" لازم يكون هيك: المنطقة = السعر = موعد التوصيل`);
+    return { name, fee: Number(fee), when: when ?? null };
   });
 }
 
@@ -46,6 +46,10 @@ export function getCustomerOrder(shopId, id) {
   if (o) { o.items = JSON.parse(o.items); o.status_label = ORDER_STATUS[o.status]; }
   return o;
 }
+
+/** كل المنتجات موجودة بالمحل، فما في داعي نطلبها من التاجر */
+export const allInShop = (shopId, order) =>
+  order.items.every((i) => i.product_id && getProduct(shopId, i.product_id)?.quantity >= i.quantity);
 
 export function listCustomerOrders(shopId, { status, phone, limit = 30 } = {}) {
   let sql = "SELECT id FROM customer_orders WHERE shop_id = ?";

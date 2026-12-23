@@ -13,6 +13,7 @@ import fs from "node:fs";
 import { startTelegramPolling } from "./channels/telegram.js";
 import { handleIncoming } from "./agent/brain.js";
 import { forwardOrders } from "./order-webhook.js";
+import { sendStages } from "./order-stages.js";
 import { startScheduler, tick } from "./scheduler.js";
 import { sendDailySummary, sendMorningBrief } from "./notifications.js";
 import { normPhone } from "./util.js";
@@ -105,7 +106,7 @@ if (isMain) {
     if (!process.env.ANTHROPIC_API_KEY) console.warn("   ⚠️ ANTHROPIC_API_KEY مش معرّف — البوت ما رح يرد");
   });
   if (config.schedulerEnabled) startScheduler();
-  setInterval(forwardOrders, 60_000);
+  setInterval(() => forwardOrders().then(sendStages), 60_000);
   void forwardOrders();
   if (config.telegramPolling) startTelegramPolling();
 }

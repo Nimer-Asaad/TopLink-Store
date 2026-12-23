@@ -1237,3 +1237,167 @@ td .badge {
     padding: 0 3px;
   }
 }
+
+.arrival {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.arrival svg {
+  flex: none;
+}
+.untold {
+  color: var(--bad);
+  font-weight: 700;
+}
+.ask.follow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #12803f;
+  color: #fff;
+  font-weight: 700;
+}
+.stages {
+  display: none;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(205px, 1fr));
+  gap: 12px;
+  align-items: start;
+  overflow-x: auto;
+  padding-bottom: 12px;
+}
+.column {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 60vh;
+  padding: 10px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: var(--tint);
+}
+.column.over {
+  border-color: var(--primary);
+}
+.column.alone {
+  min-height: 0;
+  max-width: 640px;
+}
+.column h3 {
+  margin: 2px 4px;
+  font-size: 1rem;
+}
+.column .none {
+  margin: 4px;
+  font-size: 0.9rem;
+}
+.ticket {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.ticket[draggable="true"] {
+  cursor: grab;
+}
+.ticket .open {
+  display: grid;
+  gap: 5px;
+  cursor: pointer;
+  min-width: 0;
+}
+.ticket .top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ticket .top .price {
+  white-space: nowrap;
+}
+.ticket .what {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.92rem;
+}
+.ticket .here {
+  color: var(--good);
+  font-weight: 700;
+}
+.ticket .last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.notes h4 {
+  margin: 0;
+}
+.notes textarea {
+  width: 100%;
+}
+.note {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--tint);
+  overflow-wrap: anywhere;
+}
+.note small {
+  display: block;
+}
+.undo {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: 20px;
+  z-index: 115;
+  margin: auto;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--card);
+  font-weight: 700;
+}
+.undo button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 800px) {
+  .stages {
+    display: flex;
+  }
+  .board {
+    display: block;
+  }
+  .column {
+    min-height: 0;
+  }
+  .board .column:not(.shown) {
+    display: none;
+  }
+}

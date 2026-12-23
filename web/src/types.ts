@@ -12,9 +12,13 @@ export interface Product {
   quantity: number; min_quantity: number; supplier_id: number | null; notes: string | null; track_imei: number;
 }
 export interface DayPoint { date: string; count: number; revenue: number; profit: number; services_profit: number }
+/** وصل الزبون الخبر من البوت؟ null = لسا، أو ما بنعرف */
+export type Told = "yes" | "never_wrote" | "day_over" | null;
 export interface CustomerOrder {
   id: number; customer_name: string | null; customer_phone: string; address: string | null; note: string | null; total: number; area: string | null; delivery_fee: number;
-  fulfillment: string; status: "pending" | "confirmed" | "completed" | "cancelled"; status_label: string; source: string; created_at: string;
+  fulfillment: string; status: "pending" | "confirmed" | "arrived" | "shipped" | "completed" | "cancelled"; status_label: string; source: string; created_at: string;
+  updated_at: string; in_shop: boolean; when: string | null; stage_sent: string | null; customer_told: Told;
+  notes: { id: number; text: string; send: 0 | 1; told: Told; created_at: string }[];
   items: { product_id: number | null; name: string; quantity: number; unit_price: number; supplier: string | null; supplier_code: string | null }[];
 }
 /** المبالغ بالأغورة (server/src/business/reports.js) */
@@ -24,7 +28,7 @@ export interface StoreReport {
   sold: { name: string; qty: number; profit: number }[];
   orders: {
     count: number; customers: number; total: number; website: number; whatsapp: number;
-    pending: number; confirmed: number; completed: number; cancelled: number; products: { name: string; qty: number }[];
+    pending: number; confirmed: number; arrived: number; shipped: number; completed: number; cancelled: number; products: { name: string; qty: number }[];
   };
 }
 /** من بوت الواتساب (server/src/bot-client.js) */

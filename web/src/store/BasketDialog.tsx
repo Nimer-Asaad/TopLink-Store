@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { CircleCheck, Trash2 } from "lucide-react";
+import { CircleCheck, MessageCircle, Trash2, Truck } from "lucide-react";
 import { Picture } from "../Media";
 import { ErrorBox, Field, Modal, useForm } from "../ui";
-import { call, money, totalOf, type Basket, type Line, type Shop, type StoreError } from "./catalog";
+import { call, followLink, money, totalOf, type Basket, type Line, type Shop, type StoreError } from "./catalog";
 import { Stepper } from "./ProductDialog";
 
 export function BasketDialog({ shop, lines, basket, reload, onClose }: {
@@ -40,8 +40,14 @@ export function BasketDialog({ shop, lines, basket, reload, onClose }: {
     return (
       <Modal title="وصلنا طلبك" onClose={onClose}>
         <CircleCheck className="success" size={64} />
-        <p className="done">رقم الطلب <b>{placed.id}</b>، والمجموع <b>{money(placed.total, shop.currency)}</b><br />رح نتصل فيك لتأكيد الطلب والتوصيل. الدفع كاش عند الاستلام.</p>
-        <div className="actions"><button className="primary" onClick={onClose}>رجوع للمنتجات</button></div>
+        <p className="done">رقم الطلب <b>{placed.id}</b>، والمجموع <b>{money(placed.total, shop.currency)}</b><br />رح نتواصل معك لتأكيد الطلب. {area?.when && <>التوصيل: {area.when}، من وقت ما يوصل طلبك المحل. </>}الدفع كاش عند الاستلام.</p>
+        {shop.whatsapp && (
+          <>
+            <a className="ask follow" target="_blank" rel="noopener noreferrer" href={followLink(shop.whatsapp, placed.id)}><MessageCircle size={19} /> تابع طلبك على واتساب</a>
+            <p className="muted">ابعث الرسالة الجاهزة، وبنخبرك وين صار طلبك أول بأول.</p>
+          </>
+        )}
+        <div className="actions"><button className={shop.whatsapp ? "" : "primary"} onClick={onClose}>رجوع للمنتجات</button></div>
       </Modal>
     );
   }
@@ -81,7 +87,8 @@ export function BasketDialog({ shop, lines, basket, reload, onClose }: {
           )}
           <Field label="العنوان: البلد والشارع"><input required maxLength={300} autoComplete="street-address" {...bind("address")} /></Field>
           <Field label="ملاحظة (اختياري)"><textarea rows={2} maxLength={500} {...bind("note")} /></Field>
-          <p className="muted">الدفع كاش عند الاستلام. رح نتصل فيك لتأكيد الطلب والتوصيل.</p>
+          {area?.when && <p className="arrival"><Truck size={18} /> <span>التوصيل: <b>{area.when}</b>، من وقت ما يوصل طلبك المحل</span></p>}
+          <p className="muted">الدفع كاش عند الاستلام. رح نتواصل معك لتأكيد الطلب.</p>
           {area && <div className="muted">المنتجات {money(goods, shop.currency)} + التوصيل {money(area.fee, shop.currency)}</div>}
           <div className="sum"><span>المجموع</span><b className="price">{money(total, shop.currency)}</b></div>
           <div className="actions">

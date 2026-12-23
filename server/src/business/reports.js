@@ -187,7 +187,7 @@ export function storeReport(shopId, from, to) {
       count: orders.length, customers: new Set(orders.map((o) => o.customer_phone)).size,
       total: orders.filter((o) => o.status !== "cancelled").reduce((n, o) => n + agorot(o.total), 0),
       website: count("source", "website"), whatsapp: count("source", "whatsapp"),
-      pending: count("status", "pending"), confirmed: count("status", "confirmed"), completed: count("status", "completed"), cancelled: count("status", "cancelled"),
+      pending: count("status", "pending"), confirmed: count("status", "confirmed"), arrived: count("status", "arrived"), shipped: count("status", "shipped"), completed: count("status", "completed"), cancelled: count("status", "cancelled"),
       products: [...wanted].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty).slice(0, 10),
     },
   };

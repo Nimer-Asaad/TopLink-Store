@@ -8,7 +8,7 @@ export interface Card {
   id: string; name: string; brand: string | null; category: string; subcategory: string; description: string; keywords: string; image: string | null; tag: Tag | null; options: string[]; items: Item[];
 }
 export interface Shop {
-  id: number; name: string; currency: string; whatsapp: string | null; contact: string | null; hours: string | null; areas: { name: string; fee: number }[];
+  id: number; name: string; currency: string; whatsapp: string | null; contact: string | null; hours: string | null; areas: { name: string; fee: number; when: string | null }[];
 }
 export interface Catalog { shop: Shop; cards: Card[] }
 
@@ -79,6 +79,10 @@ export function useBasket(shopId: number) {
   return { set, add, linesIn, clear: () => change(() => ({})) };
 }
 export type Basket = ReturnType<typeof useBasket>;
+
+/** البوت بيعرف الطلب من سطر "رقم الطلب"، وهيك بصير يقدر يخبّر الزبون */
+export const followLink = (phone: string, id: number) =>
+  `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(`مرحبا، بدي أتابع طلبي من المتجر.\nرقم الطلب: ${id}`)}`;
 
 /** بوت الواتساب بيقرأ سطر "العدد" وسطر "رمز المنتج" بهاد الشكل بالضبط */
 export function whatsappLink(phone: string, card: Card, item: Item, qty: number) {
