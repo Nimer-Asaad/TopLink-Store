@@ -1136,6 +1136,22 @@ td .badge {
 .acts {
   white-space: nowrap;
 }
+.goods .models {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 3px 10px;
+  border-radius: 30px;
+  font-size: 13px;
+}
+.goods .model > td {
+  background: var(--tint);
+}
+.goods .model > td:first-child {
+  padding-inline-start: 34px;
+}
 .acts button + button {
   margin-right: 6px;
 }

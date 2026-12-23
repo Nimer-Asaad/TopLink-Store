@@ -394,6 +394,21 @@ test("غير متوفر: بيضل ظاهر وما بينطلب، ومن الإد
   assert.deepEqual([product("atoz-2").stopped, product("atoz-3").stopped], [0, 1]);
 });
 
+test("الإدارة: كل صنف معه المنتج تبعه، وحذف المنتج كله بضل بعد النقل حتى مع لون جديد", async () => {
+  const rows = async () => (await owner("GET", "/products?limit=-1")).filter((p) => p.card === "atoz-del");
+  const colors = (...names) => names.map((name, i) => ({ ...entry(i + 50), card: "atoz-del", cardName: "كفر للحذف", options: ["اللون"], choice: [name] }));
+  load([...list(), ...colors("أحمر", "أزرق")]);
+  const before = await rows();
+  assert.deepEqual(before.map((p) => [p.card_name, p.model, p.choices]).sort(), [["كفر للحذف", "أحمر", 2], ["كفر للحذف", "أزرق", 2]]);
+  await owner("DELETE", `/products/${before[0].id}`);
+  assert.deepEqual((await rows()).map((p) => p.choices), [1]);
+  await owner("DELETE", `/products/${before[1].id}?whole=1`);
+  assert.equal(product("atoz-2").active, 1);
+  load([...list(), ...colors("أحمر", "أزرق", "أخضر")]);
+  assert.equal((await rows()).length, 0);
+  load(list());
+});
+
 test("التاجر: ظاهر بالإدارة وبالطلب بس، وما بيطلع للزبون ولا للبوت", async () => {
   const mine = await owner("POST", "/products", { name: "سلك محلي", sell_price: 10, quantity: 5, supplier: "أبو علي" });
   const row = async (id) => (await owner("GET", "/products?limit=-1")).find((p) => p.id === id);
