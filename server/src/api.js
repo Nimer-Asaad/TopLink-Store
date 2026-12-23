@@ -1,6 +1,7 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
 import {connect,dashboard as offersPage,moderate,saveRules,sync} from "./commerce.js";
+import { connectLogix, decideLogix, disconnectLogix, logixStatus, refreshLogix } from "./logix-sync.js";
 import { connectOvi, decideOvi, disconnectOvi, oviStatus, refreshOvi } from "./ovi-sync.js";
 import { publicRoutes, saveProduct } from "./storefront.js";
 import { priceHistory, savePrice } from "./business/prices.js";
@@ -29,7 +30,7 @@ import { runAction } from "./agent/tools.js";
 import { handleIncoming } from "./agent/brain.js";
 import { localDate } from "./util.js";
 
-const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id) });
+const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id) });
 const wrap = (fn) => async (req, res) => {
   try {
     const out = await fn(req, res);
@@ -93,6 +94,10 @@ export function apiRouter() {
   r.post("/commerce/ovi/disconnect",wrap(req=>{disconnectOvi(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/ovi/sync",wrap(req=>{void refreshOvi(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/ovi/decide",wrap(req=>{decideOvi(req.shop.id,req.body);return dashboard(req.shop.id)}));
+  r.post("/commerce/logix/connect",wrap(async req=>{await connectLogix(req.shop.id,req.body.phone,req.body.password);return dashboard(req.shop.id)}));
+  r.post("/commerce/logix/disconnect",wrap(req=>{disconnectLogix(req.shop.id);return dashboard(req.shop.id)}));
+  r.post("/commerce/logix/sync",wrap(req=>{void refreshLogix(req.shop.id);return dashboard(req.shop.id)}));
+  r.post("/commerce/logix/decide",wrap(req=>{decideLogix(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.patch("/shop", wrap((req) => {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
       "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",
