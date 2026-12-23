@@ -30,7 +30,10 @@ export default function Settings() {
         <div className="form">
           <Field label="واتساب زر «اسأل عن المنتج» (رقم البوت)"><input {...bind("store_whatsapp")} dir="ltr" placeholder="9705XXXXXXXX" /></Field>
           <Field label="رقم التواصل مع المحل"><input {...bind("store_contact")} dir="ltr" placeholder="9705XXXXXXXX" /></Field>
-          <Field label="الدوام"><input {...bind("store_hours")} placeholder="كل يوم من 5 لـ 10 المسا" /></Field>
+          <Field label="أوقات دوام المحل">
+            <input {...bind("store_hours")} placeholder="يوميًا من 5 مساءً إلى 10 مساءً" />
+            <small className="muted">تظهر أسفل المتجر. عدّلها عند تغيّر الدوام الصيفي أو الشتوي، ثم اضغط حفظ.</small>
+          </Field>
         </div>
         <Field label="مناطق التوصيل، كل منطقة بسطر: الاسم = السعر = متى بيوصل بعد ما يصير المنتج بالمحل"><textarea rows={4} {...bind("delivery_areas")} placeholder={"الضفة الغربية = 20 = ثاني يوم أو اللي بعده\nالقدس = 30"} /></Field>
       </div>

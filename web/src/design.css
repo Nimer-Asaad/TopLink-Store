@@ -1427,6 +1427,20 @@ td .badge {
   flex-wrap: wrap;
 }
 .footer-shop strong { color: white; font-size: 21px; }
+.footer-hours h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: white;
+  font-size: 16px;
+}
+.footer-hours p {
+  margin: 3px 0 0;
+  padding-inline-start: 26px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .footer-shop img { border-radius: 10px; }
 .footer-shop a { color: #c3dbff; }
 .footer-shop a:hover { text-decoration: underline; }

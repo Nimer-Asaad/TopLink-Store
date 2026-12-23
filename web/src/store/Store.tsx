@@ -172,7 +172,12 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         <div className="footer-inner">
           <div className="footer-shop">
             <strong><img src="/mark.png" width="36" height="36" alt="" />{shop.name}</strong>
-            {shop.hours && <span><Clock size={17} />{shop.hours}</span>}
+            {shop.hours?.trim() && (
+              <div className="footer-hours">
+                <h2><Clock size={17} />أوقات دوام المحل</h2>
+                <p>{shop.hours}</p>
+              </div>
+            )}
             {shop.contact && <a href={"https://wa.me/" + shop.contact.replace(/\D/g, "")} target="_blank" rel="noopener noreferrer">
               <MessageCircle size={18} />تواصل معنا <bdi dir="ltr">+{shop.contact.replace(/\D/g, "")}</bdi>
             </a>}
