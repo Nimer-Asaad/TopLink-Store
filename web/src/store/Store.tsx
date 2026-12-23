@@ -12,7 +12,7 @@ import { ProductDialog } from "./ProductDialog";
 const STEP = 40;
 type Account = { to: string; label: string } | null;
 const SIGN_IN = { to: "/login", label: "تسجيل الدخول" };
-const ADMIN = { to: "/", label: "صفحة الإدارة" };
+const ADMIN = { to: "/", label: "حسابي" };
 const NO_FILTERS = { brand: "", min: "", max: "", stock: false, sort: "" };
 
 const CardView = memo(function CardView({ card, currency, open }: { card: Card; currency: string; open: (c: Card) => void }) {
