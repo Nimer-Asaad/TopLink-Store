@@ -1,7 +1,7 @@
 {
-  "name": "shop-manager-bot",
+  "name": "toplink-store-server",
   "version": "0.1.0",
-  "description": "بوت واتساب ذكي لإدارة المحلات: مبيعات، مخزون، تجار، ديون، تصليح، تقارير",
+  "description": "سيرفر متجر TopLink: المنتجات، الطلبات، الإدارة، وربط بوت الواتساب",
   "type": "module",
   "main": "src/server.js",
   "engines": {
