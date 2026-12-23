@@ -9,6 +9,7 @@ import { getShop, listShops, publicShop } from "./business/shops.js";
 import { whatsappRouter } from "./channels/whatsapp.js";
 import {liveGallery} from "./gallery-refresh.js";
 import {scheduledSync} from "./commerce.js";
+import { scheduledOvi, sendNotices } from "./ovi-sync.js";
 import { apiRouter } from "./api.js";
 import {openShop,readCatalog} from "./store.js";
 import { previewRoute } from "./preview.js";
@@ -117,8 +118,9 @@ if (isMain) {
   });
   setTimeout(scheduledSync, 10000).unref();
   setInterval(scheduledSync, 60000).unref();
+  setInterval(() => scheduledOvi().catch((e) => console.error("Ovi:", e.message)), 60_000).unref();
   if (config.schedulerEnabled) startScheduler();
-  setInterval(() => forwardOrders().then(sendStages), 60_000);
+  setInterval(() => forwardOrders().then(sendStages).then(sendNotices), 60_000);
   void forwardOrders();
   if (config.telegramPolling) startTelegramPolling();
 }

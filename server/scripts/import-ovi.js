@@ -1,4 +1,5 @@
 // نقل منتجات ovimobile.net مع صورها وموديلاتها للمتجر.
+// المتجر بيعمل هالشي لحاله كل ليلة إذا الحساب مربوط (server/src/ovi-sync.js). هاد الأمر لليدوي:
 //   npm run import-ovi              بيسأل عن إيميل وكلمة سر حساب الجملة عندهم (ما بينحفظوا)
 //   npm run import-ovi -- --shop 2  لمحل محدد
 // سعر البيع = السعر اللي بيشوفه أي زائر، والتكلفة = السعر بحساب الجملة. قراءة بس من موقعهم.
@@ -15,13 +16,13 @@ import { describe } from "./ovi-products.js";
 
 const SITE = process.env.OVI_SITE || "https://ovimobile.net";
 const PREFIX = "ovi";
-const PAUSE = 300; // موقع شغال لناس ثانيين، فصفحة صفحة
+const PAUSE = Number(process.env.OVI_PAUSE ?? 300); // موقع شغال لناس ثانيين، فصفحة صفحة
 const TRIES = 3;
 const MAX_IMAGES = 10;
 const IMAGE = /^https:\/\/res\.cloudinary\.com\/[\w-]+\/image\/upload\//;
 
 const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
-const number = (sku) => Number(/^OVI0*(\d{1,6})$/.exec(sku)?.[1] ?? 0);
+export const number = (sku) => Number(/^OVI0*(\d{1,6})$/.exec(sku)?.[1] ?? 0);
 
 /** البيانات بتيجي جوّا الصفحة بقطع نص */
 const payload = (html) => [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)].map((m) => JSON.parse(m[1])).join("");
@@ -91,12 +92,12 @@ function choices(models) {
 const itemId = (n, id) => `${PREFIX}-${n}${String(parseInt(createHash("sha256").update(id).digest("hex").slice(0, 10), 16) % 1e8).padStart(8, "0")}`;
 
 /** seen = اللي بيشوفه أي زائر، mine = نفس القائمة بحساب الجملة */
-export function combine(seen, mine) {
+export function combine(seen, mine, aboutOf = describe) {
   const cost = new Map(mine.map((p) => [p.sku, p]));
   const used = new Set();
   return seen.flatMap((p) => {
     const n = number(p.sku), own = cost.get(p.sku);
-    const about = describe(n);
+    const about = aboutOf(n);
     if (!about || !own?.wholesale || !(p.price > 0) || !(own.price > 0)) return [];
     const images = about.only ? p.images.filter((url) => about.only.some((name) => url.includes(name))) : p.images;
     if (about.only && !images.length) return [];
@@ -156,9 +157,11 @@ export async function signIn(email, password) {
   body.append("password", password);
   const res = await page("/login", jar(), { method: "POST", body, headers: { origin: SITE } });
   keep(res);
-  if (!(res.status >= 300 && res.status < 400)) throw new Error("Ovi ما قبل الإيميل وكلمة السر");
+  if (!(res.status >= 300 && res.status < 400)) throw Object.assign(new Error("Ovi ما قبل الإيميل وكلمة السر"), { refused: true });
   return jar();
 }
+
+export const firstPage = async () => readList(await htmlOf("/products?page=1"));
 
 export async function readAll(cookie, skus) {
   let list = skus;
@@ -195,16 +198,35 @@ async function savePicture(url, folder) {
   }
 }
 
-/** بيحفظ الصور والشرح والمنتجات. صور وشرح كل كرت بملف ovi.json جنب ملفات A to Z. */
-export async function save(shopId, entries, { imagesDir, galleryDir, saveSupplierCatalog }) {
+/** الكروت اللي صورها محفوظة عنا */
+export async function known(galleryDir) {
+  const text = await fs.readFile(path.join(galleryDir, "ovi.json"), "utf8").catch((e) => {
+    if (e.code === "ENOENT") return "{}";
+    throw e;
+  });
+  return JSON.parse(text);
+}
+
+/**
+ * بيحفظ الصور والشرح والمنتجات. صور وشرح كل كرت بملف ovi.json جنب ملفات A to Z.
+ * keep = الكروت الموجودة: بتضل بصورها، لأنه صورة جديدة عندهم ممكن يكون عليها ماركة وما حدا شافها.
+ */
+export async function save(shopId, entries, { imagesDir, galleryDir, saveSupplierCatalog, keep = {} }) {
   await fs.mkdir(imagesDir, { recursive: true });
   await fs.mkdir(galleryDir, { recursive: true });
-  const pictures = new Map(), details = {};
+  const pictures = new Map(), details = { ...keep };
+  const seen = new Set();
   for (const e of entries) {
-    if (details[e.card]) continue;
+    if (seen.has(e.card)) continue;
+    seen.add(e.card);
+    const tabs = e.how.length ? [{ title: "كيف تستعمله", lines: e.how }] : [];
+    if (keep[e.card]?.images.length) {
+      details[e.card] = { images: keep[e.card].images, tabs };
+      continue;
+    }
     const saved = await Promise.all(e.images.map((url) => savePicture(url, imagesDir)));
     e.images.forEach((url, i) => pictures.set(url, saved[i]));
-    details[e.card] = { images: e.images.map((u) => pictures.get(u)).filter(Boolean), tabs: e.how.length ? [{ title: "كيف تستعمله", lines: e.how }] : [] };
+    details[e.card] = { images: e.images.map((u) => pictures.get(u)).filter(Boolean), tabs };
   }
   const missing = [...pictures.values()].filter((p) => !p).length;
   const file = path.join(galleryDir, "ovi.json");
@@ -242,28 +264,17 @@ export async function ask(input = process.stdin, screen = process.stdout) {
 
 async function main() {
   const { values } = parseArgs({ options: { shop: { type: "string" } } });
-  const { config } = await import("../src/config.js");
-  const { liveGallery } = await import("../src/gallery-refresh.js");
   const { listShops, getShop } = await import("../src/business/shops.js");
-  const { saveSupplierCatalog } = await import("../src/business/supplier-catalog.js");
+  const { updateOvi } = await import("../src/ovi-sync.js");
   const shops = listShops();
   const shop = values.shop ? getShop(Number(values.shop)) : shops.length === 1 ? shops[0] : null;
   if (!shop) throw new Error(`حدد المحل: --shop <رقم>. الموجود: ${shops.map((s) => `${s.id} (${s.name})`).join("، ") || "ولا محل"}`);
   const cookie = await signIn(...await ask());
-  console.log("Signed in. Reading public prices...");
-  const all = await readAll();
-  const seen = all.filter((p) => describe(number(p.sku)));
-  const skipped = all.filter((p) => !seen.includes(p)).map((p) => p.sku);
-  if (skipped.length) console.log(`Not for the shop (another brand's logo, or not described yet): ${skipped.join(", ")}`);
-  console.log("Reading wholesale prices...");
-  const mine = await readAll(cookie, seen.map((p) => p.sku));
-  if (!mine.some((p) => p.wholesale)) throw new Error("هاد الحساب ما بيشوف أسعار جملة. ما تغيّر إشي.");
-  const entries = combine(seen, mine);
-  const cards = new Set(entries.map((e) => e.card)).size;
-  if (cards < seen.length * 0.9) throw new Error(`بس ${cards} من ${seen.length} إلهم سعر جملة. ما تغيّر إشي.`);
-  console.log(`${cards} products, ${entries.length} with every model. Saving pictures...`);
-  const done = await save(shop.id, entries, { imagesDir: config.imagesDir, galleryDir: liveGallery, saveSupplierCatalog });
-  console.log(`DONE. New: ${done.added}, changed: ${done.changed}, no longer at Ovi: ${done.gone}, pictures: ${done.pictures}, pictures missing: ${done.missing}`);
+  console.log("Signed in. Reading prices, this takes a few minutes...");
+  const done = await updateOvi(shop.id, cookie).catch((e) => {
+    throw new Error(e.message === "incomplete" ? "القراءة ناقصة. ما تغيّر إشي." : e.message || "هاد الحساب ما بيشوف أسعار جملة. ما تغيّر إشي.");
+  });
+  console.log(`DONE. New: ${done.added}, changed: ${done.changed}, no longer at Ovi: ${done.gone}, pictures missing: ${done.missing}, waiting for your look: ${done.found}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
