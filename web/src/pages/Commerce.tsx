@@ -48,6 +48,9 @@ export function Commerce({ id }: { id: number }) {
       .catch(() => {});
   }, [id]);
   useEffect(() => {
+    if (stats && location.hash === "#atoz") document.getElementById("atoz")?.scrollIntoView({ block: "start" });
+  }, [!!stats]);
+  useEffect(() => {
     const t = setInterval(load, stats?.running ? 5000 : 60000);
     return () => clearInterval(t);
   }, [stats?.running]);
@@ -86,7 +89,7 @@ export function Commerce({ id }: { id: number }) {
     </button>
   );
   return (
-    <section className="commerce">
+    <section id="atoz" className="commerce">
       <div className="card">
         <h2>مزامنة AtoZ</h2>
         <p>
@@ -94,6 +97,12 @@ export function Commerce({ id }: { id: number }) {
           {stats.running ? "المزامنة جارية…" : stats.rules.sync ? "فحص تلقائي كل ١٥ دقيقة" : "المزامنة متوقفة"}
         </p>
         <p>آخر نجاح {stats.synced ? new Date(stats.synced).toLocaleString("ar-EG") : "—"}</p>
+        {stats.synced > 0 && stats.rules.sync && !stats.running && !stats.message?.includes("فشلت") && (
+          <p>
+            الفحص القادم تقريباً{" "}
+            {new Date(stats.synced + 900000).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}
+          </p>
+        )}
         <p role="status" className={stats.message?.includes("فشلت") ? "error" : "muted"}>
           {stats.message}
         </p>
@@ -101,7 +110,7 @@ export function Commerce({ id }: { id: number }) {
           تتحدث الأسعار والتوفر والمنتجات الجديدة تلقائياً. الأسعار المعدّلة يدوياً محفوظة. الصور الإضافية والتفاصيل تتحدث
           يومياً.
         </p>
-        <details>
+        <details key={String(stats.message?.includes("جدّد"))} open={!!stats.message?.includes("جدّد")}>
           <summary>{stats.linked ? "تجديد جلسة AtoZ" : "ربط حساب الجملة"}</summary>
           <form
             onSubmit={(e) => {
@@ -121,7 +130,7 @@ export function Commerce({ id }: { id: number }) {
               </Field>
             </div>
             <p>بنحفظ رمز الجلسة فقط. بعد نجاح الدخول، تبدأ المزامنة إذا كانت مفعّلة.</p>
-            <button disabled={busy || stats.running}>تسجيل الدخول وتجديد الجلسة</button>
+            <button disabled={busy || stats.running}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول وتجديد الجلسة"}</button>
           </form>
         </details>
         <label>

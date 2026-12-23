@@ -164,6 +164,38 @@ export function Tools({
     </div>
   );
 }
+type InstallEvent = Event & { prompt: () => Promise<void> };
+let pendingInstall: InstallEvent | undefined;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  pendingInstall = e as InstallEvent;
+  window.dispatchEvent(new Event("toplink-install"));
+});
+window.addEventListener("appinstalled", () => {
+  pendingInstall = undefined;
+  window.dispatchEvent(new Event("toplink-install"));
+});
+function Install() {
+  const [ready, setReady] = useState(!!pendingInstall);
+  useEffect(() => {
+    const update = () => setReady(!!pendingInstall);
+    update();
+    window.addEventListener("toplink-install", update);
+    return () => window.removeEventListener("toplink-install", update);
+  }, []);
+  return ready ? (
+    <button
+      onClick={() => {
+        const prompt = pendingInstall;
+        pendingInstall = undefined;
+        setReady(false);
+        void prompt?.prompt();
+      }}
+    >
+      تثبيت المتجر
+    </button>
+  ) : null;
+}
 export function Library({
   fav,
   recent,
@@ -189,6 +221,7 @@ export function Library({
         <Scale size={16} />
         المقارنة ({compare}/2)
       </button>
+      <Install />
     </div>
   );
 }
@@ -217,7 +250,7 @@ export function Comparison({
               <Picture url={c.image} />
               {c.name}
             </button>
-            <p>{money(priceRange(c, true)?.from || 0, shop.currency)}</p>
+            <p>{priceRange(c) ? money(priceRange(c)!.from, shop.currency) : "غير متوفر"}</p>
             <button onClick={() => remove(c.id)}>إزالة</button>
           </div>
         ))}
@@ -300,7 +333,10 @@ export function Promotions({ shop, cards, open }: { shop: Shop; cards: Card[]; o
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     if (!o?.sale || o.expires <= Date.now()) return;
-    const t = setInterval(() => tick(Date.now()), 1000);
+    const t = setInterval(() => {
+      tick(Date.now());
+      if (Date.now() >= o.expires) clearInterval(t);
+    }, 1000);
     return () => clearInterval(t);
   }, [o]);
   if (!o) return null;
