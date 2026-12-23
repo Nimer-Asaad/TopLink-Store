@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, MessageCircle, Truck } from "lucide-react";
 import { Picture } from "../Media";
-import { money, priceRange, TAGS, type Card, type Shop } from "./catalog";
+import { canBuy, money, priceRange, TAGS, type Card, type Shop } from "./catalog";
 
 const TURN = 5000;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -13,7 +13,7 @@ export function Banner({ cards, categories, shop, open, choose }: { cards: Card[
   const [at, setAt] = useState(0);
   const [held, setHeld] = useState(false);
   const [touch, setTouch] = useState(0);
-  const tagged = [...cards.filter((c) => c.tag === "sale"), ...cards.filter((c) => c.tag === "new")].slice(0, 6);
+  const tagged = [...cards.filter((c) => c.tag === "sale"), ...cards.filter((c) => c.tag === "new")].filter((c) => c.items.some(canBuy)).slice(0, 6);
   const slides: Slide[] = [
     ...tagged.map((c) => {
       const price = priceRange(c);
@@ -99,7 +99,7 @@ export function WhatsappButton({ phone }: { phone: string }) {
 
 /** صورة المنتج بتطير من مكانها للسلة */
 export function flyToBasket() {
-  const from = document.querySelector<HTMLElement>(".details > .picture");
+  const from = document.querySelector<HTMLElement>(".details .picture");
   const to = document.querySelector<HTMLElement>(".store .basket");
   if (!from || !to || calm()) return;
   const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();

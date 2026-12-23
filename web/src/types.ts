@@ -7,7 +7,7 @@ export interface Shop {
 }
 export interface Me { shop: Shop }
 export interface Product {
-  supplied: number | null; image_url: string | null; online: number; tag: "new" | "sale" | null; brand: string | null;
+  supplier: string | null; choices: number; stopped: number; supplied: number | null; image_url: string | null; online: number; tag: "new" | "sale" | null; brand: string | null;
   id: number; name: string; category: string | null; barcode: string | null; cost_price: number; sell_price: number;
   quantity: number; min_quantity: number; supplier_id: number | null; notes: string | null; track_imei: number;
 }
@@ -15,7 +15,7 @@ export interface DayPoint { date: string; count: number; revenue: number; profit
 export interface CustomerOrder {
   id: number; customer_name: string | null; customer_phone: string; address: string | null; note: string | null; total: number; area: string | null; delivery_fee: number;
   fulfillment: string; status: "pending" | "confirmed" | "completed" | "cancelled"; status_label: string; source: string; created_at: string;
-  items: { product_id: number | null; name: string; quantity: number; unit_price: number }[];
+  items: { product_id: number | null; name: string; quantity: number; unit_price: number; supplier: string | null; supplier_code: string | null }[];
 }
 /** المبالغ بالأغورة (server/src/business/reports.js) */
 export interface StoreReport {

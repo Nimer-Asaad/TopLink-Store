@@ -7,7 +7,7 @@ import express from "express";
 import { all, one } from "./db.js";
 import { getShopByApiKey, updateShop, publicShop, getShop } from "./business/shops.js";
 import {
-  searchProducts, getProduct, getProductByBarcode, addProduct, updateProduct, lowStock, inventoryValue,
+  searchProducts, adminProducts, setStopped, withSuppliers, getProduct, getProductByBarcode, addProduct, updateProduct, lowStock, inventoryValue,
   cancelSale, getSale, salesOn, addExpense,
 } from "./business/inventory.js";
 import {
@@ -125,7 +125,14 @@ export function apiRouter() {
   });
   r.get("/best-sellers", wrap(req => all(`SELECT product_id, SUM(quantity) AS sold FROM sale_items
     JOIN sales ON sales.id=sale_items.sale_id WHERE sales.shop_id=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY sold DESC LIMIT 30`, req.shop.id)));
-  r.get("/products", wrap((req) => searchProducts(req.shop.id, req.query.q || "", { limit: Number(req.query.limit || 500), inStockOnly: req.query.in_stock === "1" })));
+  // صاحب المتجر بيكتب اسم التاجر، وإذا جديد بينضاف
+  const supplierOf = ({ shop, body: { supplier, ...body } }) => {
+    if (supplier === undefined) return body;
+    const name = String(supplier ?? "").trim();
+    const old = name && one("SELECT id FROM suppliers WHERE shop_id = ? AND name = ? ORDER BY active DESC, id", shop.id, name);
+    return { ...body, supplier_id: name ? old?.id ?? addSupplier(shop.id, { name }).id : null };
+  };
+  r.get("/products", wrap((req) => adminProducts(req.shop.id, req.query.q || "", { limit: Number(req.query.limit || 500), inStockOnly: req.query.in_stock === "1" })));
   r.get("/products/barcode/:code", wrap((req) => {
     const p = getProductByBarcode(req.shop.id, req.params.code);
     if (!p) throw Object.assign(new Error("ما في منتج بهاد الباركود"), { status: 404 });
@@ -138,8 +145,9 @@ export function apiRouter() {
   }));
   r.get("/products/:id/movements", wrap((req) =>
     all("SELECT * FROM stock_movements WHERE shop_id = ? AND product_id = ? ORDER BY id DESC LIMIT 100", req.shop.id, Number(req.params.id))));
-  r.post("/products", wrap((req) => saveProduct(req.shop.id, req.body, p => addProduct(req.shop.id, p))));
-  r.patch("/products/:id", wrap((req) => saveProduct(req.shop.id, req.body, p => updateProduct(req.shop.id, Number(req.params.id), p))));
+  r.post("/products", wrap((req) => saveProduct(req.shop.id, supplierOf(req), p => addProduct(req.shop.id, p))));
+  r.patch("/products/:id", wrap((req) => saveProduct(req.shop.id, supplierOf(req), p => updateProduct(req.shop.id, Number(req.params.id), p))));
+  r.post("/products/:id/availability", wrap((req) => setStopped(req.shop.id, Number(req.params.id), !req.body.available, !!req.body.whole)));
   r.delete("/products/:id", wrap((req) => updateProduct(req.shop.id, Number(req.params.id), { active: 0 })));
 
   // ----- المبيعات -----
@@ -203,7 +211,7 @@ export function apiRouter() {
   r.post("/services/:id/reverse", wrap((req) => reverseService(req.shop.id, Number(req.params.id))));
 
   // ----- طلبات الزباين من واتساب -----
-  r.get("/customer-orders", wrap((req) => listCustomerOrders(req.shop.id, { status: req.query.status || undefined })));
+  r.get("/customer-orders", wrap((req) => withSuppliers(req.shop.id, listCustomerOrders(req.shop.id, { status: req.query.status || undefined }))));
   r.post("/customer-orders/:id/:action", wrap((req) => runAction(req.ctx, "update_customer_order", { ...req.body, order_id: Number(req.params.id), action: req.params.action })));
 
   // ----- درج الكاش -----

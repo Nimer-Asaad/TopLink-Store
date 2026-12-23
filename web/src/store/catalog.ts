@@ -37,9 +37,9 @@ export const canBuy = (i: Item): i is Sellable => i.available && i.price !== nul
 export const money = (agorot: number, currency: string) =>
   `${(agorot / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
 
-/** أقل سعر بالكرت، وهل في أغلى منه */
-export function priceRange(card: Card) {
-  const prices = card.items.filter(canBuy).map((i) => i.price);
+/** أقل سعر بالكرت، وهل في أغلى منه. sold = حتى لو غير متوفر، للعرض بس */
+export function priceRange(card: Card, sold = false) {
+  const prices = card.items.flatMap((i) => (i.price !== null && (sold || i.available) ? [i.price] : []));
   if (!prices.length) return null;
   const from = Math.min(...prices);
   return { from, more: prices.some((p) => p > from) };

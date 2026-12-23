@@ -8,22 +8,26 @@ import { TAGS } from "../store/catalog";
 import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
 
 const LIMIT = 200;
-const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "" };
+const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "" };
 
 function ProductForm({ product, onDone }: { product?: Product; onDone: () => void }) {
   const { v, bind } = useForm(product ? {
     brand:product.brand||"", name: product.name, category: product.category || "",
-    cost_price: String(product.cost_price), sell_price: String(product.sell_price), quantity: String(product.quantity), notes: product.notes || "",
+    cost_price: String(product.cost_price), sell_price: String(product.sell_price), quantity: String(product.quantity), notes: product.notes || "", supplier: product.supplier || "",
   } : EMPTY);
   const [image,setImage]=useState(product?.image_url||"");
   const [online,setOnline]=useState(product?.online!==0);
   const [tag,setTag]=useState(product?.tag||"");
   const [uploading,setUploading]=useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // بضاعة A to Z تاجرها معروف من النقل
+  const imported = !!product && product.supplied !== null;
+  const suppliers = useLoad(() => api.get<{ id: number; name: string }[]>("/suppliers"), []);
   const save = async () => {
     const body = {
       image_url:image||null, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
       sell_price: num(v.sell_price) ?? 0, quantity: num(v.quantity) ?? 0, notes: v.notes || null,
+      ...(imported ? {} : { supplier: v.supplier }),
     };
     try {
       if (product) await api.patch(`/products/${product.id}`, body); else await api.post("/products", body);
@@ -45,6 +49,10 @@ function ProductForm({ product, onDone }: { product?: Product; onDone: () => voi
         <Field label="سعر التكلفة"><input type="number" {...bind("cost_price")} /></Field>
         <Field label="سعر البيع"><input type="number" {...bind("sell_price")} /></Field>
         <Field label={product && product.supplied !== null ? "الكمية اللي عندك (بتقدر تتركها صفر)" : "الكمية"}><input type="number" {...bind("quantity")} /></Field>
+        <Field label="من مين بتجيبه؟ (ما بيظهر للزبائن)">
+          <input {...bind("supplier")} disabled={imported} list="suppliers" placeholder="اسم التاجر" />
+        </Field>
+        <datalist id="suppliers">{suppliers.data?.map((s) => <option key={s.id} value={s.name} />)}</datalist>
         <Field label="ملاحظات"><input {...bind("notes")} /></Field>
       </div>
       <ErrorBox error={err} />
@@ -61,14 +69,26 @@ export default function Inventory() {
   const [q, setQ] = useState("");
   const [mine, setMine] = useState(false);
   const { data, error, reload } = useLoad(() => api.get<Product[]>(`/products?limit=-1&q=${encodeURIComponent(q)}`), [q]);
+  const [out, setOut] = useState(false);
+  const [marking, setMarking] = useState<Product | null>(null);
+  const mark = async (p: Product, whole: boolean) => {
+    const available = !!p.stopped;
+    setMarking(null);
+    try {
+      await api.post(`/products/${p.id}/availability`, { available, whole });
+      toast(available ? "✅ شلت علامة غير متوفر" : "صار غير متوفر بالمتجر");
+      reload();
+    } catch (e) { toast((e as Error).message); }
+  };
   const [edit, setEdit] = useState<Product | "new" | null>(null);
-  const rows = (data || []).filter((p) => !mine || p.supplied === null);
+  const rows = (data || []).filter((p) => (!mine || p.supplied === null) && (!out || p.stopped === 1));
   return (
     <>
       <div className="toolbar">
         <h1>📦 المنتجات</h1><span className="spacer" />
         <input placeholder="بحث بالاسم أو التصنيف" value={q} onChange={(e) => setQ(e.target.value)} />
         <label><input type="checkbox" style={{ width: "auto" }} checked={mine} onChange={(e) => setMine(e.target.checked)} /> اللي ضفتها أنا بس</label>
+        <label><input type="checkbox" checked={out} onChange={(e) => setOut(e.target.checked)} /> اللي علّمتها غير متوفرة</label>
         <button className="primary" onClick={() => setEdit("new")}>+ منتج جديد</button>
       </div>
       <div className="toolbar">
@@ -87,11 +107,14 @@ export default function Inventory() {
           <tbody>
             {rows.slice(0, LIMIT).map((p) => (
               <tr key={p.id} className="clickable" onClick={() => setEdit(p)}>
-                <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<small>خاص</small>}{p.tag&&<span className="badge good">{TAGS[p.tag]}</span>}</td><td>{p.category}</td>
-                <td>{p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.supplied ? <span className="badge">عند التاجر</span> : <span className="badge bad">غير متوفر</span>}</td>
+                <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<span className="badge warn">مخفي</span>}{p.tag&&<span className="badge good">{TAGS[p.tag]}</span>}<small className="muted from">{p.supplier ? `من: ${p.supplier}` : "ما كتبت من مين"}</small></td><td>{p.category}</td>
+                <td>{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.supplied ? <span className="badge">عند التاجر</span> : <span className="badge bad">غير متوفر</span>}</td>
                 <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}</td>
                 <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
-                <td><button className="danger" onClick={async (e) => {
+                <td className="acts"><button onClick={(e) => {
+                  e.stopPropagation();
+                  if (p.choices > 1) setMarking(p); else void mark(p, false);
+                }}>{p.stopped ? "رجّعه متوفر" : "غير متوفر"}</button><button className="danger" onClick={async (e) => {
                   e.stopPropagation();
                   if (!confirm(`حذف "${p.name}" من المتجر؟`)) return;
                   await api.del(`/products/${p.id}`); reload();
@@ -102,6 +125,16 @@ export default function Inventory() {
         </table>
       </div>
       {rows.length > LIMIT && <p className="muted">ظاهر {LIMIT} من {rows.length}. اكتب بالبحث لتلاقي الباقي.</p>}
+      {marking && (
+        <Modal title={marking.stopped ? "رجّعه متوفر" : "غير متوفر بالمتجر"} onClose={() => setMarking(null)}>
+          <p>{marking.name}</p>
+          <p className="muted">هاد المنتج إله {marking.choices} ألوان أو موديلات. على مين التغيير؟</p>
+          <div className="actions">
+            <button className="primary" onClick={() => mark(marking, false)}>هاد الصنف بس</button>
+            <button onClick={() => mark(marking, true)}>كل الألوان والموديلات</button>
+          </div>
+        </Modal>
+      )}
       {edit && (
         <Modal title={edit === "new" ? "منتج جديد" : `تعديل: ${edit.name}`} onClose={() => setEdit(null)}>
           <ProductForm product={edit === "new" ? undefined : edit} onDone={() => { setEdit(null); reload(); }} />

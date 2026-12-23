@@ -275,3 +275,40 @@ test("الشارة: من صفحة الإدارة، لكل ألوان المنت�
   await owner("PATCH", `/products/${product("atoz-3").id}`, { tag: null });
   assert.equal((await tags())["atoz-1"], null);
 });
+
+test("غير متوفر: بيضل ظاهر وما بينطلب، ومن الإدارة أو البوت نفس العلامة، وبتضل بعد إعادة النقل", async () => {
+  load(list());
+  const available = async () => Object.fromEntries((await catalog()).flatMap((c) => c.items.map((i) => [i.id, i.available])));
+  const mark = (id, body) => owner("POST", `/products/${product(id).id}/availability`, body);
+  const buy = () => order({ items: [{ id: "atoz-2", qty: 1 }], total: 2000 });
+  assert.equal((await available())["atoz-2"], true);
+  await mark("atoz-2", { available: false });
+  load(list());
+  assert.equal((await available())["atoz-2"], false);
+  assert.equal((await buy()).status, 409);
+  await mark("atoz-2", { available: true, whole: true });
+  await mark("atoz-2", { available: false, whole: true });
+  assert.deepEqual([product("atoz-2").stopped, product("atoz-3").stopped, product("atoz-4").stopped], [1, 1, 0]);
+  load([...list(), entry(9)]);
+  assert.equal((await available())["atoz-9"], false);
+
+  const bot = (body, key = "bot-secret") => fetch(base + "/bot-availability", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify(body) });
+  assert.equal((await bot({ ids: ["atoz-2"], available: true }, "x")).status, 401);
+  assert.equal((await bot({ ids: [], available: true })).status, 400);
+  assert.deepEqual(await (await bot({ ids: ["atoz-2", "atoz-404"], available: true })).json(), { updated: ["atoz-2"] });
+  assert.deepEqual([product("atoz-2").stopped, product("atoz-3").stopped], [0, 1]);
+});
+
+test("التاجر: ظاهر بالإدارة وبالطلب بس، وما بيطلع للزبون ولا للبوت", async () => {
+  const mine = await owner("POST", "/products", { name: "سلك محلي", sell_price: 10, quantity: 5, supplier: "أبو علي" });
+  const row = async (id) => (await owner("GET", "/products?limit=-1")).find((p) => p.id === id);
+  assert.equal((await row(mine.id)).supplier, "أبو علي");
+  const imported = await row(product("atoz-2").id);
+  assert.deepEqual([imported.supplier, imported.choices >= 2], ["A to Z", true]);
+  await owner("PATCH", `/products/${mine.id}`, { supplier: "" });
+  assert.equal((await row(mine.id)).supplier, null);
+  const orders = await owner("GET", "/customer-orders");
+  assert.ok(orders.some((o) => o.items.some((i) => i.supplier === "A to Z" && i.supplier_code)));
+  for (const url of ["/catalog", "/public/catalog"]) assert.ok(!/A to Z|أبو علي|supplier/.test(await (await fetch(base + url)).text()), url);
+});

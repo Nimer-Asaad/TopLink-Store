@@ -1,7 +1,7 @@
 // المتجر العام: الزبون بيتصفح وبيطلب بدون حساب. ممنوع يطلع منه سعر التكلفة أو الكمية.
 import { createHash, timingSafeEqual } from "node:crypto";
 import express from "express";
-import { all, one } from "./db.js";
+import { all, one, run } from "./db.js";
 import { config } from "./config.js";
 import { createCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
@@ -35,7 +35,7 @@ export function readCatalog(shopId) {
     `SELECT p.id, p.name, p.category, p.brand, p.sell_price, p.tag,
        CASE WHEN p.image_url LIKE '/api/product-photo/%' THEN replace(p.image_url, '/api/product-photo/', '/api/public/photo/')
          WHEN p.image_url LIKE 'https://%' OR p.image_url LIKE '/api/images/%' THEN p.image_url END AS image,
-       (p.quantity > 0 OR IFNULL(s.listed AND s.available, 0)) AS available,
+       (p.stopped = 0 AND (p.quantity > 0 OR IFNULL(s.listed AND s.available, 0))) AS available,
        s.code, s.card_id, s.card_name, s.card_image, s.category AS card_category, s.subcategory, s.options, s.choice, s.description, s.keywords
      FROM products p LEFT JOIN store_items s ON s.product_id = p.id
      WHERE p.shop_id = ? AND p.active = 1 AND p.online = 1 AND (s.listed IS NULL OR s.listed = 1 OR p.quantity > 0)
@@ -86,11 +86,12 @@ export function placeWebOrder(shop, body) {
   let total = 0;
   for (const [id, qty] of wanted) {
     const p = one(
-      `SELECT p.id, p.sell_price, p.quantity, IFNULL(s.listed AND s.available, 0) AS supplied
+      `SELECT p.id, p.sell_price, p.quantity, p.stopped, IFNULL(s.listed AND s.available, 0) AS supplied
        FROM products p LEFT JOIN store_items s ON s.product_id = p.id
        WHERE p.shop_id = ? AND p.active = 1 AND p.online = 1 AND p.sell_price > 0 AND (s.code = ? OR (s.code IS NULL AND 'p' || p.id = ?))`,
       shopId, id, id);
     if (!p) throw fail(409, "منتج بالسلة ما عاد متوفر");
+    if (p.stopped) throw fail(409, "منتج بالسلة صار غير متوفر");
     if (!p.supplied && p.quantity < qty) throw fail(409, "الكمية المطلوبة مش متوفرة كلها");
     lines.push({ product_id: p.id, quantity: qty });
     total += agorot(p.sell_price) * qty;
@@ -180,6 +181,21 @@ export function storeRoutes(router) {
       if (!e.status) console.error(e);
       res.status(e.status || 500).json({ error: e.status ? e.message : "server" });
     }
+  });
+  // صاحب المتجر بيعلّم المنتج غير متوفر من الواتساب: نفس العلامة اللي بصفحة الإدارة
+  router.post("/bot-availability", botOnly, express.json({ limit: "64kb" }), (req, res) => {
+    const shop = openShop();
+    if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
+    const { ids, available } = req.body ?? {};
+    if (!Array.isArray(ids) || !ids.length || ids.length > 500 || ids.some((i) => typeof i !== "string") || typeof available !== "boolean") {
+      return res.status(400).json({ error: "ids, available" });
+    }
+    const updated = ids.filter((id) => run(
+      `UPDATE products SET stopped = ?, updated_at = datetime('now') WHERE id IN (
+         SELECT p.id FROM products p LEFT JOIN store_items s ON s.product_id = p.id
+         WHERE p.shop_id = ? AND (s.code = ? OR (s.code IS NULL AND 'p' || p.id = ?)))`,
+      available ? 0 : 1, shop.id, id, id).changes > 0);
+    res.json({ updated });
   });
   router.get("/public/catalog", catalog);
   router.get("/public/catalog/:id", catalog);
