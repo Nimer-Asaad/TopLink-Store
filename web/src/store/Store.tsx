@@ -1,6 +1,7 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Clock, MessageCircle, Search, ShoppingCart, SlidersHorizontal, Store as StoreIcon } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import { api, getKey, sessionLogin } from "../api";
 import { Picture } from "../Media";
 import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
@@ -9,6 +10,9 @@ import { call, canBuy, money, plain, priceRange, searchText, TAGS, useBasket, ty
 import { ProductDialog } from "./ProductDialog";
 
 const STEP = 40;
+type Account = { to: string; label: string } | null;
+const SIGN_IN = { to: "/login", label: "تسجيل الدخول" };
+const ADMIN = { to: "/", label: "صفحة الإدارة" };
 const NO_FILTERS = { brand: "", min: "", max: "", stock: false, sort: "" };
 
 const CardView = memo(function CardView({ card, currency, open }: { card: Card; currency: string; open: (c: Card) => void }) {
@@ -31,7 +35,7 @@ const CardView = memo(function CardView({ card, currency, open }: { card: Card; 
   );
 });
 
-function Shop({ data, reload, signIn }: { data: Catalog; reload: () => Promise<void>; signIn: boolean }) {
+function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<void>; account: Account }) {
   const { shop, cards } = data;
   const basket = useBasket(shop.id);
   const [q, setQ] = useState("");
@@ -98,7 +102,7 @@ function Shop({ data, reload, signIn }: { data: Catalog; reload: () => Promise<v
         <div className="bar">
           <StoreIcon className="logo" /><b className="name">{shop.name}</b>
           <span className="spacer" />
-          {signIn && <Link to="/login">تسجيل الدخول</Link>}
+          {account && <Link to={account.to}>{account.label}</Link>}
           <button className="basket" aria-label={`السلة، ${pieces} قطعة`} onClick={() => setShowBasket(true)}>
             <ShoppingCart />{pieces > 0 && <span className="count">{pieces}</span>}
           </button>
@@ -154,7 +158,7 @@ function Shop({ data, reload, signIn }: { data: Catalog; reload: () => Promise<v
 }
 
 /** closed = شو بينعرض إذا المحل مش ناشر متجره */
-export function StoreFront({ id, closed, signIn = true }: { id?: string; closed?: ReactNode; signIn?: boolean }) {
+export function StoreFront({ id, closed, account = SIGN_IN }: { id?: string; closed?: ReactNode; account?: Account }) {
   const [data, setData] = useState<Catalog | null>(null);
   const [error, setError] = useState<StoreError | null>(null);
   const reload = async () => {
@@ -166,12 +170,17 @@ export function StoreFront({ id, closed, signIn = true }: { id?: string; closed?
     }
   };
   useEffect(() => { void reload(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (data) return <Shop data={data} reload={reload} signIn={signIn} />;
+  if (data) return <Shop data={data} reload={reload} account={account} />;
   if (error?.status === 404 && closed) return closed;
   if (error) return <main><ErrorBox error={error.status ? error.message : "تعذّر تحميل المنتجات. تأكد من الاتصال."} /><button onClick={() => void reload()}>حاول مرة ثانية</button></main>;
   return <main><Skeleton /></main>;
 }
 
 export function StorePage() {
-  return <StoreFront id={useParams().id} signIn={false} />;
+  const [owner, setOwner] = useState(false);
+  // صاحب المتجر بيرجع لصفحته من هون، والزبون ما بيشوف الزر
+  useEffect(() => {
+    if (sessionLogin || getKey()) api.get("/me").then(() => setOwner(true), () => {});
+  }, []);
+  return <StoreFront id={useParams().id} account={owner ? ADMIN : null} />;
 }

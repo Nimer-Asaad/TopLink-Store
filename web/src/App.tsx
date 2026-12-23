@@ -56,6 +56,7 @@ export default function App() {
   const [dark,change]=useState(localStorage.getItem("theme")==="dark");
   // الوضع العاتم لصفحة الإدارة بس، والمتجر وتسجيل الدخول فاتحين دايماً
   useLayoutEffect(()=>{document.documentElement.dataset.theme=me&&dark?"dark":"light"},[me,dark]);
+  useLayoutEffect(()=>()=>{document.documentElement.dataset.theme="light"},[]);
   if (!loaded) return <Skeleton/>;
   // الزائر بيشوف المتجر على الصفحة الرئيسية، وأي صفحة ثانية بتطلب تسجيل دخول
   if (!me) return location.pathname === "/" ? <StoreFront closed={<Login />} /> : <Login />;
