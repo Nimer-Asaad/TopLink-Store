@@ -7,6 +7,7 @@ import { api } from "../api";
 import type { Product, Supplier } from "../types";
 import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
 
+const LIMIT = 200;
 const EMPTY = { brand:"", name: "", category: "", barcode: "", cost_price: "", sell_price: "", quantity: "", min_quantity: "", supplier_id: "", notes: "" };
 
 function ProductForm({ product, suppliers, onDone }: { product?: Product; suppliers: Supplier[]; onDone: () => void }) {
@@ -91,7 +92,7 @@ export default function Inventory() {
         <table>
           <thead><tr><th>الاسم</th><th>التصنيف</th><th>الباركود</th><th>الكمية</th><th>التكلفة</th><th>البيع</th><th>التاجر</th><th></th></tr></thead>
           <tbody>
-            {rows.map((p) => (
+            {rows.slice(0, LIMIT).map((p) => (
               <tr key={p.id} className="clickable" onClick={() => setEdit(p)}>
                 <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<small>خاص</small>}</td><td>{p.category}</td><td dir="ltr">{p.barcode}</td>
                 <td>{p.min_quantity > 0 && p.quantity <= p.min_quantity ? <span className="badge bad">{p.quantity}</span> : p.quantity}</td>
@@ -107,6 +108,7 @@ export default function Inventory() {
           </tbody>
         </table>
       </div>
+      {rows.length > LIMIT && <p className="muted">ظاهر {LIMIT} من {rows.length}. اكتب بالبحث لتلاقي الباقي.</p>}
       {edit && (
         <Modal title={edit === "new" ? "منتج جديد" : `تعديل: ${edit.name}`} onClose={() => setEdit(null)}>
           <ProductForm product={edit === "new" ? undefined : edit} suppliers={suppliers || []} onDone={() => { setEdit(null); reload(); }} />

@@ -13,6 +13,7 @@
     "create-shop": "npm run create-shop --prefix server --",
     "chat": "npm run chat --prefix server",
     "import-flutter": "npm run import-flutter --prefix server --",
+    "import-atoz": "npm run import-atoz --prefix server --",
     "seed-almajd": "npm run seed-almajd --prefix server"
   }
 }

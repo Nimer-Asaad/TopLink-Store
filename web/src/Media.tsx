@@ -66,7 +66,7 @@ function PrivatePicture({ url }: { url: string }) {
 }
 function Thumbnail({ url }: { url?: string | null }) {
   const [failed, setFailed] = useState("");
-  return url && failed !== url && /^(blob:|https:\/\/|\/api\/public\/photo\/|data:image\/jpeg;base64,)/i.test(url) ? (
+  return url && failed !== url && /^(blob:|https:\/\/|\/api\/public\/photo\/|\/api\/images\/|data:image\/jpeg;base64,)/i.test(url) ? (
     <img
       className="picture"
       alt=""

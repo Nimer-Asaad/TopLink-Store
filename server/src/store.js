@@ -1,0 +1,207 @@
+// المتجر العام: الزبون بيتصفح وبيطلب بدون حساب. ممنوع يطلع منه سعر التكلفة أو الكمية.
+import { createHash, timingSafeEqual } from "node:crypto";
+import express from "express";
+import { all, one } from "./db.js";
+import { config } from "./config.js";
+import { createCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
+import { getShop } from "./business/shops.js";
+import { botReport } from "./business/reports.js";
+import { notifyOrder } from "./notifications.js";
+import { forwardOrders } from "./order-webhook.js";
+import { customerPhone } from "./util.js";
+
+const MAX_LINES = 100;
+const MAX_QTY = 999;
+const ORDERS = 10; // لكل عنوان إنترنت
+const WINDOW = 15 * 60_000;
+
+const agorot = (price) => Math.round(price * 100);
+
+/** المحل المنشور: رقم محدد، أو محل السيرفر، أو أول محل ناشر متجره */
+function openShop(id) {
+  const shop = one(
+    `SELECT id, name, currency, COALESCE(NULLIF(store_whatsapp,''), receipt_phone) AS whatsapp, store_contact AS contact,
+       store_hours AS hours, delivery_areas FROM shops
+     WHERE catalog_enabled = 1 AND (? IS NULL OR id = ?) ORDER BY id = ? DESC, id LIMIT 1`,
+    id ?? null, id ?? null, Number(process.env.POS_SHOP_ID || 0));
+  if (!shop) return null;
+  const { delivery_areas, ...rest } = shop;
+  return { ...rest, areas: parseAreas(delivery_areas).map((a) => ({ name: a.name, fee: agorot(a.fee) })) };
+}
+
+/** كل كرت = منتج مع ألوانه وموديلاته. الأسعار بالأغورة مشان الجمع يطلع مزبوط. */
+export function readCatalog(shopId) {
+  const rows = all(
+    `SELECT p.id, p.name, p.category, p.brand, p.sell_price,
+       CASE WHEN p.image_url LIKE '/api/product-photo/%' THEN replace(p.image_url, '/api/product-photo/', '/api/public/photo/')
+         WHEN p.image_url LIKE 'https://%' OR p.image_url LIKE '/api/images/%' THEN p.image_url END AS image,
+       (p.quantity > 0 OR IFNULL(s.listed AND s.available, 0)) AS available,
+       s.code, s.card_id, s.card_name, s.card_image, s.category AS card_category, s.subcategory, s.options, s.choice, s.description, s.keywords
+     FROM products p LEFT JOIN store_items s ON s.product_id = p.id
+     WHERE p.shop_id = ? AND p.active = 1 AND p.online = 1 AND (s.listed IS NULL OR s.listed = 1 OR p.quantity > 0)
+     ORDER BY s.position IS NOT NULL, s.position, p.id DESC`, shopId);
+  const cards = new Map();
+  for (const r of rows) {
+    const id = r.card_id || `p${r.id}`;
+    let card = cards.get(id);
+    if (!card) {
+      const category = r.card_category || r.category || "متنوع";
+      card = {
+        id, name: r.card_name || r.name, brand: r.brand, category, subcategory: r.subcategory || category,
+        description: r.description || "", keywords: r.keywords || "", image: r.card_image || r.image, options: r.options ? JSON.parse(r.options) : [], items: [],
+      };
+      cards.set(id, card);
+    }
+    card.items.push({
+      id: r.code || `p${r.id}`, price: r.sell_price > 0 ? agorot(r.sell_price) : null, image: r.image,
+      available: !!r.available, choice: r.choice ? JSON.parse(r.choice) : [],
+    });
+  }
+  return [...cards.values()];
+}
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const text = (v, max) => (typeof v === "string" && v.trim().length <= max ? v.trim() : null);
+
+/** السعر من عنا دايماً. 409 إذا اللي شافه الزبون تغيّر. */
+export function placeWebOrder(shop, body) {
+  const shopId = shop.id;
+  const name = text(body?.name, 100);
+  const phone = customerPhone(text(body?.phone, 40));
+  const address = text(body?.address, 300);
+  const note = text(body?.note ?? "", 500);
+  const { key, items } = body ?? {};
+  const wanted = new Map();
+  for (const i of Array.isArray(items) ? items.slice(0, MAX_LINES + 1) : []) {
+    if (typeof i?.id !== "string" || !Number.isInteger(i.qty) || i.qty < 1 || i.qty > MAX_QTY || wanted.has(i.id)) throw fail(400, "الطلب مش مزبوط");
+    wanted.set(i.id, i.qty);
+  }
+  if (!name || !phone || !address || note === null || !wanted.size || wanted.size > MAX_LINES ||
+      typeof key !== "string" || !/^[0-9a-f-]{36}$/i.test(key)) throw fail(400, "تأكد من الاسم والعنوان ورقم التلفون");
+  const again = one("SELECT id, total FROM customer_orders WHERE shop_id = ? AND client_key = ?", shopId, key);
+  if (again) return { id: again.id, total: agorot(again.total) };
+
+  const lines = [];
+  let total = 0;
+  for (const [id, qty] of wanted) {
+    const p = one(
+      `SELECT p.id, p.sell_price, p.quantity, IFNULL(s.listed AND s.available, 0) AS supplied
+       FROM products p LEFT JOIN store_items s ON s.product_id = p.id
+       WHERE p.shop_id = ? AND p.active = 1 AND p.online = 1 AND p.sell_price > 0 AND (s.code = ? OR (s.code IS NULL AND 'p' || p.id = ?))`,
+      shopId, id, id);
+    if (!p) throw fail(409, "منتج بالسلة ما عاد متوفر");
+    if (!p.supplied && p.quantity < qty) throw fail(409, "الكمية المطلوبة مش متوفرة كلها");
+    lines.push({ product_id: p.id, quantity: qty });
+    total += agorot(p.sell_price) * qty;
+  }
+  const area = shop.areas.find((a) => a.name === body.area);
+  if (shop.areas.length && !area) throw fail(body.area ? 409 : 400, "اختر منطقة التوصيل");
+  total += area?.fee ?? 0;
+  if (total !== body.total) throw fail(409, "تغيّر سعر منتج أو سعر التوصيل");
+  const order = createCustomerOrder(shopId, {
+    items: lines, customer_name: name, customer_phone: phone, address, note, fulfillment: "delivery", source: "website", client_key: key,
+    area: area?.name, delivery_fee: (area?.fee ?? 0) / 100,
+  });
+  return { id: order.id, total, order };
+}
+
+/** طلب أكده الزبون مع بوت الواتساب: الأسعار زي ما اتفقوا عليها، حتى لو المنتج راح من المتجر */
+export function placeBotOrder(shopId, body) {
+  const bad = (what) => { throw fail(400, what); };
+  const { key, items, delivery, total } = body ?? {};
+  const name = text(body?.name, 100) || bad("name");
+  const phone = customerPhone(text(body?.phone, 40)) || bad("phone");
+  const address = text(body?.address, 300) || bad("address");
+  const area = text(body?.area ?? "", 100) ?? bad("area");
+  const note = text(body?.note ?? "", 1000) ?? bad("note");
+  const whole = (n, min) => Number.isSafeInteger(n) && n >= min;
+  if (typeof key !== "string" || !/^[\w-]{1,64}$/.test(key)) bad("key");
+  if (!whole(delivery, 0)) bad("delivery");
+  if (!Array.isArray(items) || !items.length || items.length > MAX_LINES) bad("items");
+  const lines = items.map((i) => {
+    const label = text(i?.name ?? "", 300) ?? bad("items.name");
+    if (typeof i?.id !== "string" || i.id.length > 64 || !whole(i.qty, 1) || i.qty > MAX_QTY || !whole(i.price, 0)) bad("items");
+    const p = one(
+      `SELECT p.id, p.name FROM products p LEFT JOIN store_items s ON s.product_id = p.id
+       WHERE p.shop_id = ? AND (s.code = ? OR (s.code IS NULL AND 'p' || p.id = ?))`, shopId, i.id, i.id);
+    return { product_id: p?.id ?? null, name: p?.name || label || i.id, quantity: i.qty, unit_price: i.price / 100 };
+  });
+  if (items.reduce((n, i) => n + i.qty * i.price, delivery) !== total) bad("total");
+  const again = one("SELECT id FROM customer_orders WHERE shop_id = ? AND client_key = ?", shopId, key);
+  return again?.id ?? saveCustomerOrder(shopId, {
+    items: lines, customer_name: name, customer_phone: phone, address, area, note, delivery_fee: delivery / 100,
+    fulfillment: "delivery", source: "whatsapp", client_key: key,
+  }).id;
+}
+
+const digest = (s) => createHash("sha256").update(s).digest();
+const isBot = (req) => !!config.storeBotKey && timingSafeEqual(digest(req.get("authorization") || ""), digest("Bearer " + config.storeBotKey));
+
+export function storeRoutes(router) {
+  const tries = new Map();
+  const addressOf = (req) => String(req.headers["x-forwarded-for"] || "").split(",").at(-1).trim() || req.socket.remoteAddress;
+  const closed = (res) => res.status(404).json({ error: "المتجر غير متاح" });
+  const fresh = (res) => res.set("Cache-Control", "no-cache");
+
+  // نفس الشكل اللي بيقرأه بوت الواتساب: قائمة كروت، والأسعار بالأغورة
+  router.get("/catalog", (_req, res) => {
+    const shop = openShop();
+    if (!shop) return closed(res);
+    fresh(res).json(readCatalog(shop.id));
+  });
+  const catalog = (req, res) => {
+    const shop = openShop(req.params.id);
+    if (!shop) return closed(res);
+    fresh(res).json({ shop, cards: readCatalog(shop.id) });
+  };
+  router.get("/public/shop", (_req, res) => {
+    const shop = openShop();
+    if (!shop) return closed(res);
+    fresh(res).json(shop);
+  });
+  const botOnly = (req, res, next) => (isBot(req) ? next() : res.sendStatus(401));
+  // فيه أرباح المحل: البوت بيعرضه لصاحب المحل بس
+  router.get("/bot-report", botOnly, (req, res) => {
+    const shop = openShop();
+    if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
+    try {
+      res.set("Cache-Control", "no-store").json(botReport(shop.id, req.query.from, req.query.to));
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+  router.post("/bot-orders", botOnly, express.json({ limit: "64kb" }), (req, res) => {
+    const shop = openShop();
+    if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
+    try {
+      res.json({ id: placeBotOrder(shop.id, req.body) });
+    } catch (e) {
+      if (!e.status) console.error(e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "server" });
+    }
+  });
+  router.get("/public/catalog", catalog);
+  router.get("/public/catalog/:id", catalog);
+
+  router.post("/public/orders/:id", express.json({ limit: "64kb" }), (req, res) => {
+    const shop = openShop(req.params.id);
+    if (!shop) return closed(res);
+    const now = Date.now();
+    for (const [k, t] of tries) if (t.until < now) tries.delete(k);
+    const address = addressOf(req);
+    const seen = tries.get(address) || { count: 0, until: now + WINDOW };
+    if (seen.count >= ORDERS) return res.status(429).json({ error: "طلبات كثيرة. انتظر ربع ساعة وحاول مرة ثانية." });
+    try {
+      const { order, ...answer } = placeWebOrder(shop, req.body);
+      if (order) {
+        tries.set(address, { ...seen, count: seen.count + 1 });
+        void forwardOrders();
+        notifyOrder(getShop(shop.id), order).catch((e) => console.error("notifyOrder:", e.message));
+      }
+      res.json(answer);
+    } catch (e) {
+      if (!e.status) console.error(e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "ما انبعت الطلب، حاول مرة ثانية" });
+    }
+  });
+}

@@ -2,6 +2,7 @@ import { all, one, run, tx } from "./db.js";
 import { REPAIR_STATUS } from "./business/repairs.js";
 
 import { randomUUID } from "node:crypto";
+import { storeRoutes } from "./store.js";
 
 export function saveProduct(shopId, data, save) {
   return tx(() => {
@@ -21,6 +22,7 @@ export function publicRoutes(router) {
     res.set("Cache-Control", "private, no-store");
     next();
   });
+  storeRoutes(router);
   router.get("/public/photo/:key", (req, res) => {
     const image = one(
       `SELECT i.bytes FROM product_images i JOIN shops s ON s.id=i.shop_id
@@ -30,20 +32,6 @@ export function publicRoutes(router) {
     );
     if (!image) return res.sendStatus(404);
     res.set("X-Content-Type-Options", "nosniff").type("jpeg").send(Buffer.from(image.bytes));
-  });
-  router.get("/public/catalog/:id", (req, res) => {
-    const shop = one(
-      "SELECT id,name,currency,receipt_phone FROM shops WHERE id=? AND catalog_enabled=1",
-      req.params.id,
-    );
-    if (!shop) return res.status(404).json({ error: "المتجر غير متاح" });
-    const items = all(
-      `SELECT id,name,category,brand,sell_price,quantity>0 AS available,
-      CASE WHEN image_url LIKE 'https://%' THEN image_url WHEN image_url LIKE '/api/product-photo/%' THEN replace(image_url,'/api/product-photo/','/api/public/photo/') END AS image_url
-      FROM products WHERE shop_id=? AND active=1 AND online=1 ORDER BY id DESC`,
-      shop.id,
-    );
-    res.json({ shop, items });
   });
   router.get("/public/track/:token", (req, res) => {
     const row = one(

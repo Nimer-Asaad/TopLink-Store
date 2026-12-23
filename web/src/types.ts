@@ -1,5 +1,5 @@
 export interface Shop {
-  catalog_enabled: number;
+  catalog_enabled: number; store_whatsapp: string | null; store_contact: string | null; store_hours: string | null; delivery_areas: string | null;
   id: number; name: string; owner_name: string | null; owner_phone: string; currency: string; timezone: string;
   info: string; morning_time: string; report_time: string; telegram_chat_id: string | null;
   wa_phone_number_id: string | null; has_whatsapp_token: boolean; wa_template_name: string | null; wa_template_lang: string | null;
@@ -48,6 +48,11 @@ export interface Daily {
 }
 export interface DayPoint { date: string; count: number; revenue: number; profit: number; services_profit: number }
 export interface Outbox { id: number; to_phone: string; text: string; channel: string; status: string; error: string | null; created_at: string }
+export interface CustomerOrder {
+  id: number; customer_name: string | null; customer_phone: string; address: string | null; note: string | null; total: number; area: string | null; delivery_fee: number;
+  fulfillment: string; status: "pending" | "confirmed" | "completed" | "cancelled"; status_label: string; source: string; created_at: string;
+  items: { product_id: number | null; name: string; quantity: number; unit_price: number }[];
+}
 export interface SupplierOrder { id: number; supplier_id: number; supplier_name: string; item_name: string; quantity: number; unit_cost: number | null; status: string; eta: string | null; repair_id: number | null }
 export interface Inquiry { id: number; supplier_name: string; part_name: string; status: string; price: number | null; eta: string | null; repair_id: number | null; reply_note: string | null }
 export interface CashMovement { id: number; kind: "in" | "out"; amount: number; reason: string | null; created_at: string }
