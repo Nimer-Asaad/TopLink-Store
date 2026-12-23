@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -216,19 +217,27 @@ export async function save(shopId, entries, { imagesDir, galleryDir, saveSupplie
   return { ...count, pictures: pictures.size, missing };
 }
 
-/** كلمة السر ما بتظهر وهي بتنكتب */
-async function ask() {
-  const lines = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
-  const email = clean(await lines.question("Ovi email: "));
-  const show = lines._writeToOutput;
-  process.stdout.write("Ovi password (hidden while typing): ");
-  lines._writeToOutput = () => {};
-  const password = await lines.question("");
-  lines._writeToOutput = show;
-  process.stdout.write("\n");
-  lines.close();
-  if (!email || !password) throw new Error("لازم الإيميل وكلمة السر");
-  return [email, password];
+/** كلمة السر ما بتظهر وهي بتنكتب: readline بيكتب على مخرج منّا، وبنسكّره وقتها */
+export async function ask(input = process.stdin, screen = process.stdout) {
+  let hidden = false;
+  const output = new Writable({
+    write(chunk, _encoding, done) {
+      if (!hidden) screen.write(chunk);
+      done();
+    },
+  });
+  const lines = createInterface({ input, output, terminal: input.isTTY });
+  try {
+    const email = clean(await lines.question("Ovi email: "));
+    screen.write("Ovi password (hidden while typing): ");
+    hidden = true;
+    const password = await lines.question("");
+    screen.write("\n");
+    if (!email || !password) throw new Error("لازم الإيميل وكلمة السر");
+    return [email, password];
+  } finally {
+    lines.close();
+  }
 }
 
 async function main() {

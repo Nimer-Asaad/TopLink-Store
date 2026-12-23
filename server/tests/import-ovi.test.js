@@ -1,7 +1,8 @@
 // قراءة ovimobile.net (بدون إنترنت)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { combine, readList, readProduct } from "../scripts/import-ovi.js";
+import { PassThrough } from "node:stream";
+import { ask, combine, readList, readProduct } from "../scripts/import-ovi.js";
 
 const wrap = (text) => `<script>self.__next_f.push([1,${JSON.stringify(text.slice(0, 40))}])</script><script>self.__next_f.push([1,${JSON.stringify(text.slice(40))}])</script>`;
 const model = (id, brand, name, color, stock = 5) => ({ id, stock, brand: { name: brand }, model: { name }, color: { name: color } });
@@ -33,4 +34,19 @@ test("سعر الزائر للبيع، سعر الجملة للتكلفة، ور
   assert.deepEqual(combine([branded], [branded]), [], "اللي عليه علبة ماركة ثانية ما بينزل");
   const mixed = { ...branded, sku: "OVI36", images: ["zqmwdic11u99gm9addhd", "x"].map((n) => `https://res.cloudinary.com/x/image/upload/v1/${n}.webp`) };
   assert.deepEqual(combine([mixed], [mixed])[0].images, [mixed.images[0]], "بالرسمة اللي بدون ماركة بس");
+});
+
+test("كلمة السر ما بتظهر وهي بتنكتب", async () => {
+  const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode() {} });
+  const screen = new PassThrough();
+  let shown = "";
+  screen.on("data", (d) => (shown += d));
+  const answer = ask(input, screen);
+  input.write("shop@example.com\r");
+  await new Promise((r) => setTimeout(r, 50));
+  for (const c of "S3cret") input.write(c);
+  input.write("\r");
+  assert.deepEqual(await answer, ["shop@example.com", "S3cret"]);
+  assert.match(shown, /shop@example\.com/);
+  for (const part of ["S3", "cr", "et"]) assert.ok(!shown.split("typing): ")[1].includes(part));
 });
