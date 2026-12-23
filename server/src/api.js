@@ -1,6 +1,6 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
-import {connect,dashboard,saveRules,sync} from "./commerce.js";
+import {connect,dashboard,moderate,saveRules,sync} from "./commerce.js";
 import { publicRoutes, saveProduct } from "./storefront.js";
 import { priceHistory, savePrice } from "./business/prices.js";
 import { profitShare } from "./business/share.js";
@@ -84,6 +84,7 @@ export function apiRouter() {
   })));
   r.get("/commerce",wrap(req=>dashboard(req.shop.id)));
   r.post("/commerce",wrap(req=>{saveRules(req.shop.id,req.body);return dashboard(req.shop.id)}));
+  r.post("/commerce/reviews",wrap(req=>{moderate(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.post("/commerce/connect",wrap(async req=>{await connect(req.shop.id,req.body.mobile,req.body.password);return dashboard(req.shop.id)}));
   r.post("/commerce/sync",wrap(req=>{if(!dashboard(req.shop.id).rules.sync)throw Error("فعّل المزامنة أولاً");void sync(req.shop.id);return dashboard(req.shop.id)}));
   r.patch("/shop", wrap((req) => {
@@ -102,7 +103,11 @@ export function apiRouter() {
     const month = localDate(req.shop.timezone, new Date(Date.now() - 29 * 86400000));
     return { ...report, today: today(req.shop), days: salesByDay(req.shop.id, month, today(req.shop)) };
   }));
-  r.get("/admin/bot/summary", wrap((req) => askBot("summary", { from: req.query.from, to: req.query.to })));
+  r.get("/admin/bot/summary", wrap((req) => {
+    // بدون تاريخ = اليوم، والبوت لازمه التاريخ
+    const today = localDate(req.shop.timezone);
+    return askBot("summary", { from: req.query.from || today, to: req.query.to || today });
+  }));
   r.get("/admin/bot/conversations", wrap(() => askBot("conversations", { limit: 100 })));
   r.get("/admin/bot/conversations/:id", wrap((req) => askBot("conversations/" + encodeURIComponent(req.params.id))));
 

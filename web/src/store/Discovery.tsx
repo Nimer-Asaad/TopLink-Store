@@ -304,7 +304,7 @@ export function Ratings({ shop, card }: { shop: Shop; card: Card }) {
                 stars: Number(data.get("stars")),
                 body: data.get("body"),
               });
-              say("شكراً لتقييمك");
+              say("شكراً لتقييمك. رح يظهر بعد الموافقة عليه.");
               void load();
             } catch (e) {
               say((e as Error).message);

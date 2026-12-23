@@ -157,3 +157,8 @@
     gap: 10px;
   }
 }
+.review-row {
+  border-top: 1px solid var(--line);
+  padding: 6px 0 12px;
+  overflow-wrap: anywhere;
+}
