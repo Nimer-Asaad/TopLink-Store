@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Field, toast } from "../ui";
 import { call, type Catalog } from "../store/catalog";
+import { OviSync, type OviState } from "./OviSync";
 
 type Rules = {
   free: number;
@@ -28,6 +29,7 @@ type Stats = {
   reviews: { order_id: number; card: string; stars: number; body: string; approved: 0 | 1; customer_name: string | null }[];
   alerts: { name: string; previous: number; current: number; changed: string }[];
   losses: { name: string; cost_price: number; sell_price: number }[];
+  ovi: OviState;
 };
 export function Commerce({ id }: { id: number }) {
   const [stats, set] = useState<Stats>(),
@@ -50,12 +52,12 @@ export function Commerce({ id }: { id: number }) {
       .catch(() => {});
   }, [id]);
   useEffect(() => {
-    if (stats && ["#atoz", "#reviews"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    if (stats && ["#atoz", "#ovi", "#reviews"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
   }, [!!stats]);
   useEffect(() => {
-    const t = setInterval(load, stats?.running ? 5000 : 60000);
+    const t = setInterval(load, stats?.running || stats?.ovi.running ? 5000 : 60000);
     return () => clearInterval(t);
-  }, [stats?.running]);
+  }, [stats?.running, stats?.ovi.running]);
   if (!r || !stats) return <p>{err || "تحميل إعدادات المتجر…"}</p>;
   const post = async (path: string, body?: unknown) => {
     wait(true);
@@ -171,6 +173,7 @@ export function Commerce({ id }: { id: number }) {
           ))}
         </details>
       </div>
+      <OviSync<Stats> state={stats.ovi} onChange={set} />
       <div className="card">
         <h2>عروض المتجر والتسعير</h2>
         <p>

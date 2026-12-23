@@ -162,3 +162,25 @@
   padding: 6px 0 12px;
   overflow-wrap: anywhere;
 }
+.ovi-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ovi-photos button {
+  width: 84px;
+  height: 84px;
+  padding: 2px;
+  overflow: hidden;
+  opacity: 0.35;
+}
+.ovi-photos button[aria-pressed="true"] {
+  opacity: 1;
+  border: 2px solid var(--primary, #1d6bff);
+}
+.ovi-photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

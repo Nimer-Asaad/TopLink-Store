@@ -2,7 +2,7 @@
 // الرقم = رقم المنتج عندهم بدون OVI. الأسعار والصور والموديلات والتوفر بتيجي من موقعهم وقت النقل.
 // صاحب المتجر حكى إنه بضاعة Ovi "كوبي ون". فالشرح بيحكي هيك، والقدرة بتنكتب "المكتوب على العلبة".
 // اللي عليه اسم أو شعار ماركة ثانية (Apple وXiaomi وSamsung وGear4 وLV وBMW وDisney...) ما بينزل عالمتجر،
-// ومنتج جديد مش مكتوب هون ما بينزل كمان؛ أمر النقل بيطبع أرقامهم.
+// ومنتج جديد مش مكتوب هون بيستنى صاحب المتجر يشوفه ويوافق عليه من الإعدادات (server/src/ovi-sync.js).
 
 const PHONE = "حمايات هاتف", ACC = "اكسسوارات", AUDIO = "صوتيات";
 const MODEL = "إذا لم تجد موديل جوالك في القائمة، اكتبه في ملاحظة الطلب.";
@@ -146,4 +146,23 @@ export function describe(number) {
   const [kind, name, description, how] = row;
   const [category, subcategory, usual] = KINDS[kind];
   return { category, subcategory, name, description: `${COPY} ${description}`, how: how ?? usual, only: ONLY[number] };
+}
+
+/** عليهم اسم أو شعار ماركة ثانية: ما بينزلوا وما بنسأل عنهم */
+export const REFUSED = new Set([1, 2, 3, 10, 12, 13, 25, 39, 40, 46, 47, 48, 49, 50, 51, 66, 67, 69, 74, 86, 103, 120, 129, 130, 132]);
+
+/** أسماء ماركات أو كلمات بيستعملوها للتقليد اللي عليه شعار. الاسم هاد ما بينزل من صفحة الإعدادات. */
+const BRAND = /لوجو|شعار|ماركات|سترس|مختوم|مبكت|نورث|north ?face|gear ?4|air ?pods|apple|(?<![\u0621-\u064a])[اأ]بل(?![\u0621-\u064a])|samsun|سامسون|xiaomi|شاومي|\bmi\b|huawei|هواوي|disney|ديزني|gucci|غوتشي|جوتشي|louis|\blv\b|bmw|mercedes|مرسيدس|nike|نايك|adidas|اديداس|chanel|شانيل|dior|ديور|versace|beats|\bjbl\b|sony|anker/i;
+export const hasBrand = (title) => BRAND.test(title);
+
+/** أنواع المنتج الجديد بصفحة الإعدادات */
+export const KIND_NAMES = {
+  case: "كفر", magnet: "كفر ماك سيف", book: "كفر دفتر", glass: "لاصق شاشة", lens: "حماية كاميرا", cable: "كيبل", charger: "شاحن",
+  wired: "سماعة سلكية", headset: "سماعة بلوتوث", watch: "إكسسوار ساعة", car: "إكسسوار سيارة", tablet: "كفر آيباد أو تابلت",
+  tabletGlass: "لاصق آيباد أو تابلت", light: "رينج لايت", stick: "لاصق أو قطعة تلصق", other: "إشي ثاني",
+};
+/** منتج وافق عليه صاحب المتجر، بالصور اللي اختارها */
+export function describeAs(kind, name, only) {
+  const [category, subcategory, how] = KINDS[kind];
+  return { category, subcategory, name, description: `${COPY} ${LOOK}`, how, only };
 }

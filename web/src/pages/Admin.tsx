@@ -22,7 +22,7 @@ export default function Admin() {
     setToday(r.today);
     return r;
   }, [range]);
-  const {data:sync}=useLoad(()=>api.get<{message:string;alerts:unknown[];reviews:{approved:0|1}[];rules:{sync:boolean}}>("/commerce"),[]);
+  const {data:sync}=useLoad(()=>api.get<{message:string;alerts:unknown[];reviews:{approved:0|1}[];rules:{sync:boolean};ovi:{failed:boolean;message:string;waiting:{brand:boolean}[]}}>("/commerce"),[]);
   const { data: bot, error: botError } = useLoad(() => api.get<BotSummary>("/admin/bot/summary" + range), [range]);
   const list = (rows: { name: string; qty: number }[], none: string) => rows.length ? (
     <table><tbody>{rows.map((p) => <tr key={p.name}><td>{p.name}</td><td>{p.qty}</td></tr>)}</tbody></table>
@@ -31,6 +31,8 @@ export default function Admin() {
     <>
       <div className="toolbar welcome"><h1>نظرة عامة</h1></div>
       {sync?.rules.sync&&sync.message?.includes("فشلت")&&<Link className="notice" to="/settings#atoz">{sync.message} ← الإعدادات</Link>}
+      {sync?.ovi.failed&&<Link className="notice" to="/settings#ovi">{sync.ovi.message} ← الإعدادات</Link>}
+      {sync?.ovi.waiting.some(p=>!p.brand)&&<Link className="notice" to="/settings#ovi">منتجات جديدة من Ovi بانتظار موافقتك ←</Link>}
       {sync?.reviews.some(r=>!r.approved)&&<Link className="notice" to="/settings#reviews">في تقييمات بانتظار موافقتك ←</Link>}
       {!!sync?.alerts.length&&<Link className="notice" to="/settings#atoz">تغييرات في أسعار الجملة · عرض آخر {sync.alerts.length} ←</Link>}
       {pending > 0 && <Link className="notice" to="/orders"><ShoppingBag size={20} /> عندك {pending === 1 ? "طلب جديد" : `${pending} طلبات جديدة`} بانتظار التأكيد ←</Link>}
