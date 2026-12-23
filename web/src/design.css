@@ -1213,3 +1213,27 @@ td .badge {
     font-size: 13px;
   }
 }
+
+.pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin: 24px 0 8px;
+}
+.pager button {
+  min-width: 42px;
+  height: 42px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+}
+@media (max-width: 480px) {
+  .pager {
+    gap: 3px;
+  }
+  .pager button {
+    min-width: 36px;
+    padding: 0 3px;
+  }
+}
