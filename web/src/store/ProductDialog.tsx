@@ -21,7 +21,7 @@ export function ProductDialog({ card, code, shop, onClose, onAdd, tools,extra }:
   const [chosen, setChosen] = useState(() => card.items.find((i) => i.id === code)?.choice ?? []);
   const [qty, setQty] = useState(1);
   const { item, values } = pick(card, chosen);
-  const info = useProductInfo(card.id);
+  const info = useProductInfo(card.id, card.name);
   const choose = (i: number, value: string) => setChosen(item.choice.map((old, j) => (j === i ? value : old)));
   return (
     <Modal title={card.name} onClose={onClose} wide>
