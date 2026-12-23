@@ -106,21 +106,15 @@ export function Commerce({ id }: { id: number }) {
         <h2>مزامنة AtoZ</h2>
         <p>
           {stats.linked ? "جلسة محفوظة" : "الحساب غير مربوط"} ·{" "}
-          {stats.running ? "المزامنة جارية…" : stats.rules.sync ? "فحص تلقائي كل ١٥ دقيقة" : "المزامنة متوقفة"}
+          {stats.running ? "المزامنة جارية…" : stats.rules.sync ? "تحديث تلقائي كل يوم الساعة 12 بالليل" : "المزامنة متوقفة"}
         </p>
         <p>آخر نجاح {stats.synced ? new Date(stats.synced).toLocaleString("ar-EG") : "—"}</p>
-        {stats.synced > 0 && stats.rules.sync && !stats.running && !stats.message?.includes("فشلت") && (
-          <p>
-            الفحص القادم تقريباً{" "}
-            {new Date(stats.synced + 900000).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}
-          </p>
-        )}
         <p role="status" className={stats.message?.includes("فشلت") ? "error" : "muted"}>
           {stats.message}
         </p>
         <p className="muted">
-          تتحدث الأسعار والتوفر والمنتجات الجديدة تلقائياً. الأسعار المعدّلة يدوياً محفوظة. الصور الإضافية والتفاصيل تتحدث
-          يومياً.
+          تتحدث الأسعار والتوفر والمنتجات الجديدة تلقائياً. الأسعار المعدّلة يدوياً محفوظة. لتحديثها قبل
+          الليل اضغط «مزامنة الآن».
         </p>
         <details key={String(stats.message?.includes("جدّد"))} open={!!stats.message?.includes("جدّد")}>
           <summary>{stats.linked ? "تجديد جلسة AtoZ" : "ربط حساب الجملة"}</summary>

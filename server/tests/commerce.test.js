@@ -111,7 +111,6 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
   const { scheduledSync } = await import("../src/commerce.js");
   const beforeFetch = global.fetch;
   const beforeTime = Date.now;
-  const now = Date.now();
   fs.mkdirSync(path.join(dir, "gallery"), { recursive: true });
   fs.writeFileSync(path.join(dir, "gallery/0.json"), "{}");
   let change = false,
@@ -157,7 +156,15 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
     assert.equal(item(1).sell_price, 20);
     run("UPDATE products SET sell_price=30 WHERE id=(SELECT product_id FROM store_items WHERE code='atoz-1')");
     change = true;
-    Date.now = () => now + 901000;
+    // آخر نجاح الظهر: ما في إشي لحد الساعة 12 بالليل بتوقيت المتجر
+    run("UPDATE shops SET timezone='Asia/Hebron' WHERE id=?", id);
+    run("UPDATE store_rules SET synced=? WHERE shop=?", Date.parse("2030-01-10T10:00:00Z"), id);
+    Date.now = () => Date.parse("2030-01-10T21:59:00Z");
+    scheduledSync();
+    assert.equal(dashboard(id).running, false);
+    Date.now = () => Date.parse("2030-01-10T22:00:00Z");
+    // المعرض جديد، مشان ما ينزل من موقعهم الحقيقي وقت الفحص
+    fs.utimesSync(path.join(dir, "gallery/0.json"), Date.now() / 1000, Date.now() / 1000);
     scheduledSync();
     assert.equal(dashboard(id).running, true);
     await wait();
@@ -168,6 +175,7 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
     assert.equal(item(10).listed, 1);
     assert.equal(item(11).cost_price, 12);
     assert.equal(dashboard(id).alerts.length, 9);
+    Date.now = () => Date.parse("2030-01-11T15:00:00Z");
     scheduledSync();
     assert.equal(dashboard(id).running, false);
   } finally {

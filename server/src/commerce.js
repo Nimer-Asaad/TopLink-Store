@@ -1,6 +1,7 @@
 import { refreshGallery } from "./gallery-refresh.js";
 import { db, all, one, run, tx } from "./db.js";
 import { config } from "./config.js";
+import { localDate } from "./util.js";
 import fs from "node:fs";
 import path from "node:path";
 import { signIn, downloadCatalog, checkWholesale } from "../scripts/import-atoz.js";
@@ -323,7 +324,10 @@ export async function sync(id) {
     running.delete(id);
   }
 }
-export function scheduledSync() {
-  for (const { shop } of all("SELECT shop FROM store_rules WHERE synced<?", Date.now() - 900000))
-    if (rules(shop).sync && Date.now() - (attempts.get(shop) || 0) >= 900000) void sync(shop);
+/** كل دقيقة: يوم جديد بلّش (الساعة 12 بتوقيت المتجر) ولسا ما نجحت فيه مزامنة. الفاشلة بتنعاد كل ربع ساعة. */
+export function scheduledSync(now = Date.now()) {
+  for (const { shop, synced, timezone } of all("SELECT r.shop,r.synced,s.timezone FROM store_rules r JOIN shops s ON s.id=r.shop")) {
+    const done = localDate(timezone, new Date(synced)) === localDate(timezone, new Date(now));
+    if (!done && rules(shop).sync && now - (attempts.get(shop) || 0) >= 900000) void sync(shop);
+  }
 }

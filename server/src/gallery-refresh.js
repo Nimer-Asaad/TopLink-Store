@@ -13,7 +13,8 @@ export async function refreshGallery() {
   let dir;
   try {
     const last = await fs.stat(path.join(liveGallery, "0.json")).catch(() => null);
-    if (last && Date.now() - last.mtimeMs < 86400000) return;
+    // أقل من يوم كامل: المزامنة كل يوم بنفس الساعة، والصور بتخلص بعدها بدقايق
+    if (last && Date.now() - last.mtimeMs < 20 * 3600000) return;
     dir = await fs.mkdtemp(path.join(path.dirname(config.imagesDir), "gallery-stage-"));
     const script = (name, ...args) =>
       run(process.execPath, [fileURLToPath(new URL("../scripts/" + name + ".mjs", import.meta.url)), ...args], {
