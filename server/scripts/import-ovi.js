@@ -95,8 +95,8 @@ export function combine(seen, mine) {
   const used = new Set();
   return seen.flatMap((p) => {
     const n = number(p.sku), own = cost.get(p.sku);
-    if (!n || !own?.wholesale || !(p.price > 0) || !(own.price > 0)) return [];
-    const about = describe(n) ?? { category: "متنوع", subcategory: "متنوع", name: p.title, description: p.description, how: [] };
+    const about = describe(n);
+    if (!about || !own?.wholesale || !(p.price > 0) || !(own.price > 0)) return [];
     const card = {
       card: `${PREFIX}-${n}`, cardName: about.name, category: about.category, subcategory: about.subcategory, how: about.how,
       description: about.description, keywords: clean(`${p.title} ${p.sku} Ovi`), sell: p.price, cost: own.price, images: p.images,
@@ -240,7 +240,10 @@ async function main() {
   if (!shop) throw new Error(`حدد المحل: --shop <رقم>. الموجود: ${shops.map((s) => `${s.id} (${s.name})`).join("، ") || "ولا محل"}`);
   const cookie = await signIn(...await ask());
   console.log("Signed in. Reading public prices...");
-  const seen = await readAll();
+  const all = await readAll();
+  const seen = all.filter((p) => describe(number(p.sku)));
+  const skipped = all.filter((p) => !seen.includes(p)).map((p) => p.sku);
+  if (skipped.length) console.log(`Not for the shop (another brand's logo, or not described yet): ${skipped.join(", ")}`);
   console.log("Reading wholesale prices...");
   const mine = await readAll(cookie, seen.map((p) => p.sku));
   if (!mine.some((p) => p.wholesale)) throw new Error("هاد الحساب ما بيشوف أسعار جملة. ما تغيّر إشي.");

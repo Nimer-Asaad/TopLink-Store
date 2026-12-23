@@ -28,4 +28,7 @@ test("سعر الزائر للبيع، سعر الجملة للتكلفة، ور
   assert.deepEqual(items.map((i) => i.choice.join("/")), ["آيفون/iPhone 17 pro", "آيفون/iPhone Xs Max", "سامسونج/S25"]);
   assert.deepEqual(items.map((i) => i.available), [true, true, false]);
   assert.deepEqual(combine(seen, mine).map((i) => i.id), items.map((i) => i.id));
+  assert.match(items[0].description, /كوبي ون، مش أصلي/);
+  const branded = readProduct(pageOf("OVI50", { isWholesale: true }), "OVI50");
+  assert.deepEqual(combine([branded], [branded]), [], "اللي عليه علبة ماركة ثانية ما بينزل");
 });

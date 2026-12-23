@@ -6,7 +6,10 @@ export const TAGS = { new: "جديد", sale: "عرض" } as const;
 export type Tag = keyof typeof TAGS;
 export interface Card {
   id: string; name: string; brand: string | null; category: string; subcategory: string; description: string; keywords: string; image: string | null; tag: Tag | null; options: string[]; items: Item[];
+  /** false: لازم الزبون يشوف COPY مع الاسم */
+  original?: false;
 }
+export const COPY = "كوبي ون، مش أصلي";
 export interface Offers {best:string[];free:number;category:string;sale:number;expires:number;pairA:string;pairB:string;bundle:number;coupon:boolean}
 export interface Shop {
   offers?: Offers;

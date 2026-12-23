@@ -8,7 +8,7 @@ import { Picture } from "../Media";
 import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
 import { appear, Banner, Brands, flyToBasket, WhatsappButton } from "./Highlights";
-import { call, canBuy, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
+import { call, canBuy, COPY, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
 import { Pager } from "./Pager";
 import { ProductDialog } from "./ProductDialog";
 
@@ -34,6 +34,7 @@ const CardView = memo(function CardView({ card, currency, open }: { card: Card; 
         {out && <span className="stamp">غير متوفر</span>}
       </span>
       <b className="title">{card.name}</b>
+      {card.original === false && <small className="muted">{COPY}</small>}
       <small className="muted">{card.subcategory}</small>
       <span className={out ? "cost gone" : "cost"}>
         {price && <strong className="price">{price.more && "من "}{money(price.from, currency)}</strong>}

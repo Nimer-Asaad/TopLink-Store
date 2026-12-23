@@ -52,6 +52,8 @@ export function readCatalog(shopId) {
         id, name: r.card_name || r.name, brand: r.brand, category, subcategory: r.subcategory || category,
         description: r.description || "", keywords: r.keywords || "", image: r.card_image || r.image, tag: null, options: r.options ? JSON.parse(r.options) : [], items: [],
       };
+      // بضاعة Ovi كوبي ون: المتجر بيكتبها تحت الاسم، والبوت بيحكيها للزبون
+      if (id.startsWith("ovi-")) card.original = false;
       cards.set(id, card);
     }
     card.tag ??= r.tag;
