@@ -1,6 +1,6 @@
 // المتجر العام: الزبون بيتصفح وبيطلب بدون حساب. ممنوع يطلع منه سعر التكلفة أو الكمية.
 import { createHash, timingSafeEqual } from "node:crypto";
-import {offers,quote,record,review} from "./commerce.js";
+import {couponWorks,offers,publicReviews,quote,record,review,withSale} from "./commerce.js";
 import express from "express";
 import { all, one, run } from "./db.js";
 import { config } from "./config.js";
@@ -149,7 +149,7 @@ export function storeRoutes(router) {
   router.get("/catalog", (_req, res) => {
     const shop = openShop();
     if (!shop) return closed(res);
-    fresh(res).json(readCatalog(shop.id).map(({ tag: _tag, ...card }) => card));
+    fresh(res).json(withSale(shop.id, readCatalog(shop.id)).map(({ tag: _tag, ...card }) => card));
   });
   const catalog = (req, res) => {
     const shop = openShop(req.params.id);
@@ -159,7 +159,8 @@ export function storeRoutes(router) {
   router.get("/public/shop", (_req, res) => {
     const shop = openShop();
     if (!shop) return closed(res);
-    fresh(res).json(shop);
+    const { free, best: _best, ...rest } = offers(shop.id);
+    fresh(res).json({ ...shop, free_delivery_over: free || null, offers: rest });
   });
   const botOnly = (req, res, next) => (isBot(req) ? next() : res.sendStatus(401));
   // فيه أرباح المحل: البوت بيعرضه لصاحب المحل بس
@@ -170,6 +171,23 @@ export function storeRoutes(router) {
       res.set("Cache-Control", "no-store").json(storeReport(shop.id, req.query.from, req.query.to));
     } catch (e) {
       res.status(400).json({ error: e.message });
+    }
+  });
+  // نفس حساب سلة الموقع. ما بيحفظ إشي.
+  router.post("/bot-quote", botOnly, express.json({ limit: "64kb" }), (req, res) => {
+    const shop = openShop();
+    if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
+    const { items, area, coupon } = req.body ?? {};
+    try {
+      const works = coupon ? couponWorks(shop.id, coupon) : null;
+      const { priced, ...sum } = quote(shop, items, works ? coupon : "", area);
+      res.json({
+        items: priced.map((p, n) => ({ id: items[n].id, qty: p.quantity, price: agorot(p.unit_price) })),
+        ...sum, coupon: works === null ? null : works ? "ok" : "invalid",
+      });
+    } catch (e) {
+      if (!e.status) console.error(e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "server" });
     }
   });
   router.post("/bot-orders", botOnly, express.json({ limit: "64kb" }), (req, res) => {
@@ -224,7 +242,7 @@ export function storeRoutes(router) {
         case "quote": {const {priced,...result}=quote(shop,b.items,b.coupon,b.area);return res.json(result)}
         case "track": record(shop.id,b.kind,b.label);break;
         case "review": review(shop.id,b);break;
-        case "reviews": return res.json(all("SELECT stars,body FROM store_reviews WHERE shop=? AND card=? ORDER BY rowid DESC LIMIT 100",shop.id,String(b.card)));
+        case "reviews": return res.json(publicReviews(shop.id,b.card));
         default:return res.sendStatus(404);
       }
       res.json({ok:true});

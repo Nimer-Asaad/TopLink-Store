@@ -10,7 +10,7 @@ process.env.IMAGES_DIR = path.join(dir, "images");
 process.env.SIMULATE = "true";
 const { createShop } = await import("../src/business/shops.js");
 const { run, one } = await import("../src/db.js");
-const { connect, quote, rules, saveRules, review, offers, sync, dashboard } = await import("../src/commerce.js");
+const { connect, quote, rules, saveRules, review, offers, sync, dashboard, moderate, publicReviews, withSale } = await import("../src/commerce.js");
 const { placeWebOrder } = await import("../src/store.js");
 const { id } = createShop({ name: "Test", owner_phone: "970599000009" });
 const shop = { id, areas: [{ name: "A", fee: 2000 }] };
@@ -35,6 +35,7 @@ test("discounts use highest rate, enforce cost, free delivery on net, no coupon 
     bundle: 20,
     pairA: a,
     pairB: b,
+    margin: 0,
   });
   assert.equal(quote(shop, items, "", "A").total, 16000);
   assert.equal(quote(shop, items, "test", "A").total, 16000);
@@ -57,6 +58,38 @@ test("checkout rejects tampering, records paid prices, requires completed purcha
   review(id, r);
   assert.throws(() => review(id, { ...r, card: "p9999" }));
   assert.equal(one("SELECT count(*) n FROM store_reviews").n, 1);
+});
+test("review shows only after approval, editing hides it again, owner can delete", () => {
+  const { order_id } = one("SELECT order_id FROM store_reviews");
+  assert.deepEqual(publicReviews(id, a), []);
+  moderate(id, { order_id, card: a, action: "approve" });
+  assert.deepEqual(publicReviews(id, a).map((r) => ({ ...r })), [{ stars: 5, body: "great" }]);
+  const { client_key: key } = one("SELECT client_key FROM customer_orders WHERE id=?", order_id);
+  review(id, { key, card: a, stars: 1, body: "edited" });
+  assert.deepEqual(publicReviews(id, a), []);
+  assert.throws(() => moderate(id, { order_id, card: a, action: "other" }));
+  assert.throws(() => moderate(id + 1, { order_id, card: a, action: "delete" }));
+  moderate(id, { order_id, card: a, action: "delete" });
+  assert.equal(dashboard(id).reviews.length, 0);
+});
+test("minimum profit hides the cost, bot catalogue carries the sale", () => {
+  const before = rules(id);
+  run("UPDATE products SET cost_price=70.3 WHERE name='first'");
+  saveRules(id, { ...before, coupon: 0, bundle: 0, free: 0, sale: 50, expires: Date.now() + 50000, margin: 10 });
+  assert.equal(quote(shop, [items[0]], "", "A").net, 7800);
+  assert.deepEqual(quote(shop, items, "", "A").offers, ["عرض مؤقت"]);
+  const cards = [{ category: "x", items: [{ id: a, price: 10000 }, { id: b, price: null }] }];
+  const [first, second] = withSale(id, cards)[0].items;
+  assert.deepEqual([first.price, first.regular_price, typeof first.sale_ends], [7800, 10000, "string"]);
+  assert.equal(second.price, null);
+  saveRules(id, { ...rules(id), margin: 100 });
+  assert.equal(quote(shop, [items[0]], "", "A").discount, 0);
+  assert.equal(withSale(id, cards)[0].items[0].regular_price, undefined);
+  saveRules(id, { ...rules(id), category: "other" });
+  assert.equal(withSale(id, cards)[0], cards[0]);
+  assert.throws(() => saveRules(id, { ...rules(id), margin: -1 }));
+  run("UPDATE products SET cost_price=70 WHERE name='first'");
+  saveRules(id, before);
 });
 test("failed login preserves session, failed sync preserves products", async () => {
   const before = global.fetch;

@@ -156,6 +156,15 @@ test("التوصيل حسب المنطقة: بينضاف للمجموع وما �
   const info = await (await fetch(base + "/public/shop")).json();
   assert.deepEqual([info.areas, info.hours], [[{ name: "الضفة", fee: 2000, when: "ثاني يوم" }, { name: "القدس", fee: 3000, when: null }], "5 لـ 10"]);
   assert.equal(info.api_key, undefined);
+  assert.deepEqual([info.free_delivery_over, info.offers.coupon, info.offers.best], [null, false, undefined]);
+  const ask = (body, token = "bot-secret") => fetch(base + "/bot-quote", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body),
+  });
+  assert.equal((await ask({ items }, "x")).status, 401);
+  assert.equal((await ask({ items: [{ id: "atoz-999", qty: 1 }] })).status, 409);
+  assert.deepEqual(await (await ask({ items, area: "القدس", coupon: "NO" })).json(), {
+    items: [{ id: "atoz-4", qty: 1, price: 1999 }], subtotal: 1999, net: 1999, fee: 3000, total: 4999, discount: 0, offers: [], coupon: "invalid",
+  });
   assert.equal((await order({ items, total: 1999 })).status, 400, "بدون منطقة");
   assert.equal((await order({ items, area: "القدس", total: 3999 })).status, 409, "سعر منطقة ثانية");
   const { id, total } = await (await order({ items, area: "القدس", total: 4999 })).json();

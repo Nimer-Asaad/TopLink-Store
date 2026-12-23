@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS store_metrics(shop INTEGER, kind TEXT, label TEXT, hi
 CREATE TABLE IF NOT EXISTS store_reviews(shop INTEGER, order_id INTEGER, card TEXT, stars INTEGER, body TEXT, PRIMARY KEY(shop,order_id,card));
 CREATE TABLE IF NOT EXISTS cost_alerts(shop INTEGER, name TEXT, previous REAL, current REAL, changed TEXT DEFAULT CURRENT_TIMESTAMP);
 `);
+// التقييم بينعرض للزباين بعد موافقة صاحب المتجر
+if (!all("PRAGMA table_info(store_reviews)").some((c) => c.name === "approved"))
+  db.exec("ALTER TABLE store_reviews ADD COLUMN approved INTEGER NOT NULL DEFAULT 0");
 const defaults = {
   free: 0,
   code: "",
@@ -25,6 +28,7 @@ const defaults = {
   markups: {},
   sync: false,
   guard: true,
+  margin: 10,
 };
 export function rules(id) {
   return { ...defaults, ...JSON.parse(one("SELECT rules FROM store_rules WHERE shop=?", id)?.rules || "{}") };
@@ -37,6 +41,9 @@ export function saveRules(id, b) {
       throw Error("قيمة غير صالحة");
     next[k] = b[k];
   }
+  const margin = b.margin ?? defaults.margin;
+  if (!Number.isSafeInteger(margin) || margin < 0 || margin > 1000) throw Error("أقل ربح لازم يكون رقم صحيح");
+  next.margin = margin;
   for (const k of ["category", "code", "pairA", "pairB"])
     next[k] = String(b[k] || "")
       .trim()
@@ -70,6 +77,40 @@ export function offers(id) {
   ).map((r) => r.id);
   return { best, free, category, sale, expires, pairA, pairB, bundle, coupon: !!coupon };
 }
+/** الخصم ما بينزل تحت التكلفة وأقل ربح. مقرّب لفوق لأقرب شيكل، مشان سعر الجملة ما ينعرف من السعر. */
+function discounted(price, cost, percent, cfg) {
+  const floor = cfg.guard ? Math.min(price, Math.ceil((cost * (100 + cfg.margin)) / 10000 - 1e-7) * 100) : 0;
+  return Math.max(floor, Math.round((price * (100 - percent)) / 100));
+}
+const saleOn = (cfg) => cfg.sale > 0 && cfg.expires > Date.now();
+/** قائمة البوت: وقت العرض المؤقت، price هو سعر العرض ومعه السعر العادي ومتى بيخلص */
+export function withSale(id, cards) {
+  const cfg = rules(id);
+  if (!saleOn(cfg)) return cards;
+  const costs = new Map(
+    all(
+      "SELECT coalesce(s.code,'p'||p.id) code,p.cost_price FROM products p LEFT JOIN store_items s ON p.id=s.product_id WHERE p.shop_id=?",
+      id,
+    ).map((r) => [r.code, r.cost_price * 100]),
+  );
+  return cards.map((card) =>
+    cfg.category && cfg.category !== card.category
+      ? card
+      : {
+          ...card,
+          items: card.items.map((i) => {
+            const price = i.price === null ? null : discounted(i.price, costs.get(i.id) ?? 0, cfg.sale, cfg);
+            return price === null || price >= i.price
+              ? i
+              : { ...i, price, regular_price: i.price, sale_ends: new Date(cfg.expires).toISOString() };
+          }),
+        },
+  );
+}
+export const couponWorks = (id, code) => {
+  const cfg = rules(id);
+  return cfg.coupon > 0 && String(code).trim().toUpperCase() === cfg.code;
+};
 const fail = (s) => {
   throw Object.assign(Error(s), { status: 409 });
 };
@@ -96,21 +137,24 @@ export function quote(shop, items, code, area) {
   const paired = cfg.bundle && [cfg.pairA, cfg.pairB].every((id) => lines.some((l) => l.card === id));
   let subtotal = 0,
     net = 0;
+  const applied = new Set();
   const priced = lines.map((l) => {
-    const percent = Math.max(
-      typed ? cfg.coupon : 0,
-      cfg.expires > Date.now() && (!cfg.category || cfg.category === l.category) ? cfg.sale : 0,
-      paired && [cfg.pairA, cfg.pairB].includes(l.card) ? cfg.bundle : 0,
-    );
+    const [percent, reason] = [
+      [typed ? cfg.coupon : 0, "خصم الكوبون"],
+      [saleOn(cfg) && (!cfg.category || cfg.category === l.category) ? cfg.sale : 0, "عرض مؤقت"],
+      [paired && [cfg.pairA, cfg.pairB].includes(l.card) ? cfg.bundle : 0, "خصم الباقة"],
+    ].reduce((best, next) => (next[0] > best[0] ? next : best));
     const cost = Math.ceil(l.cost_price * 100 - 1e-7);
     if (cfg.guard && cost > l.price) fail("السعر قيد المراجعة للمنتج " + l.name);
-    const price = Math.max(cfg.guard ? cost : 0, Math.round((l.price * (100 - percent)) / 100));
+    const price = discounted(l.price, l.cost_price * 100, percent, cfg);
+    if (price < l.price) applied.add(reason);
     subtotal += l.price * l.qty;
     net += price * l.qty;
     return { product_id: l.product_id, name: l.name, quantity: l.qty, unit_price: price / 100 };
   });
   const fee = cfg.free && net >= cfg.free ? 0 : (shop.areas.find((a) => a.name === area)?.fee ?? 0);
-  return { priced, subtotal, net, fee, total: net + fee, discount: subtotal - net };
+  if (cfg.free && net >= cfg.free) applied.add("توصيل مجاني");
+  return { priced, subtotal, net, fee, total: net + fee, discount: subtotal - net, offers: [...applied] };
 }
 export function record(id, kind, label) {
   if (!["view", "add", "miss"].includes(kind) || typeof label !== "string" || !label.trim() || label.length > 70)
@@ -152,13 +196,26 @@ export function review(shop, { card, key, stars, body }) {
   )
     fail("التقييم متاح بعد تسليم الطلب");
   run(
-    "INSERT INTO store_reviews VALUES(?,?,?,?,?) ON CONFLICT(shop,order_id,card) DO UPDATE SET stars=excluded.stars,body=excluded.body",
+    "INSERT INTO store_reviews(shop,order_id,card,stars,body) VALUES(?,?,?,?,?) ON CONFLICT(shop,order_id,card) DO UPDATE SET stars=excluded.stars,body=excluded.body,approved=0",
     shop,
     order.id,
     card,
     stars,
     body.trim(),
   );
+}
+export const publicReviews = (shop, card) =>
+  all("SELECT stars,body FROM store_reviews WHERE shop=? AND card=? AND approved=1 ORDER BY rowid DESC LIMIT 100", shop, String(card));
+/** موافقة أو حذف من صفحة الإدارة */
+export function moderate(shop, { order_id, card, action }) {
+  const key = [shop, Number(order_id) || 0, String(card)];
+  const where = "WHERE shop=? AND order_id=? AND card=?";
+  if (action !== "approve" && action !== "delete") throw Error("العملية غير معروفة");
+  const { changes } = run(
+    action === "approve" ? "UPDATE store_reviews SET approved=1 " + where : "DELETE FROM store_reviews " + where,
+    ...key,
+  );
+  if (!changes) throw Error("التقييم غير موجود");
 }
 const running = new Set(),
   attempts = new Map();
@@ -174,6 +231,10 @@ export function dashboard(id) {
         k,
         all("SELECT label,hits FROM store_metrics WHERE shop=? AND kind=? ORDER BY hits DESC LIMIT 12", id, k),
       ]),
+    ),
+    reviews: all(
+      "SELECT r.order_id,r.card,r.stars,r.body,r.approved,o.customer_name FROM store_reviews r LEFT JOIN customer_orders o ON o.id=r.order_id WHERE r.shop=? ORDER BY r.approved,r.rowid DESC LIMIT 100",
+      id,
     ),
     alerts: all("SELECT * FROM cost_alerts WHERE shop=? ORDER BY rowid DESC LIMIT 30", id),
     losses: all(

@@ -16,6 +16,7 @@ type Rules = {
   markups: Record<string, number>;
   sync: boolean;
   guard: boolean;
+  margin: number;
 };
 type Stats = {
   linked: boolean;
@@ -24,6 +25,7 @@ type Stats = {
   message: string;
   rules: Rules;
   metrics: Record<string, { label: string; hits: number }[]>;
+  reviews: { order_id: number; card: string; stars: number; body: string; approved: 0 | 1; customer_name: string | null }[];
   alerts: { name: string; previous: number; current: number; changed: string }[];
   losses: { name: string; cost_price: number; sell_price: number }[];
 };
@@ -48,7 +50,7 @@ export function Commerce({ id }: { id: number }) {
       .catch(() => {});
   }, [id]);
   useEffect(() => {
-    if (stats && location.hash === "#atoz") document.getElementById("atoz")?.scrollIntoView({ block: "start" });
+    if (stats && ["#atoz", "#reviews"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
   }, [!!stats]);
   useEffect(() => {
     const t = setInterval(load, stats?.running ? 5000 : 60000);
@@ -62,7 +64,15 @@ export function Commerce({ id }: { id: number }) {
       const s = await api.post<Stats>("/commerce" + path, body);
       set(s);
       if (!path) edit(s.rules);
-      toast(path === "/connect" ? "تم تجديد جلسة AtoZ" : path ? "بدأت المزامنة" : "تم حفظ إعدادات المتجر");
+      toast(
+        path === "/connect"
+          ? "تم تجديد جلسة AtoZ"
+          : path === "/reviews"
+            ? "تم"
+            : path
+              ? "بدأت المزامنة"
+              : "تم حفظ إعدادات المتجر",
+      );
     } catch (e) {
       error((e as Error).message);
     } finally {
@@ -71,7 +81,7 @@ export function Commerce({ id }: { id: number }) {
   };
   const cards = catalog?.cards || [],
     categories = [...new Set(cards.map((c) => c.category))];
-  const number = (k: "sale" | "coupon" | "bundle" | "free", label: string, factor = 1) => (
+  const number = (k: "sale" | "coupon" | "bundle" | "free" | "margin", label: string, factor = 1) => (
     <Field label={label}>
       <input
         type="number"
@@ -210,6 +220,15 @@ export function Commerce({ id }: { id: number }) {
           <input type="checkbox" checked={r.guard} onChange={(e) => edit({ ...r, guard: e.target.checked })} /> منع بيع
           منتجات الموقع تحت التكلفة حتى بعد الخصم
         </label>
+        {r.guard && (
+          <>
+            <div className="form">{number("margin", "أقل ربح يبقى بعد الخصم % من التكلفة")}</div>
+            <p className="muted">
+              الخصم يتوقف عند هذا الحد، مقرّباً لأعلى لأقرب شيكل، فلا يظهر سعر الجملة للزبون. مثال: التكلفة 50 والنسبة 10،
+              أقل سعر بعد الخصم 55.
+            </p>
+          </>
+        )}
         <details>
           <summary>نسبة الربح المضافة على التكلفة حسب التصنيف</summary>
           <p>تطبّق عند المزامنة القادمة. اترك الحقل فارغاً لاعتماد سعر المورّد.</p>
@@ -233,6 +252,43 @@ export function Commerce({ id }: { id: number }) {
         </details>
         {err && <p className="error">{err}</p>}
         {save}
+      </div>
+      <div className="card" id="reviews">
+        <h2>تقييمات الزبائن</h2>
+        <p className="muted">التقييم الجديد يظهر في المتجر بعد موافقتك.</p>
+        {!stats.reviews.length && <p>لا توجد تقييمات بعد</p>}
+        {stats.reviews.map((v) => {
+          const { order_id, card } = v;
+          return (
+            <div key={order_id + card} className="review-row">
+              <p>
+                <b>
+                  ★ {v.stars}/5 · {cards.find((c) => c.id === card)?.name || card}
+                </b>
+                <br />
+                {v.body}
+                <br />
+                <small className="muted">
+                  {v.customer_name} · الطلب #{order_id} · {v.approved ? "ظاهر في المتجر" : "بانتظار موافقتك"}
+                </small>
+              </p>
+              <div className="actions">
+                {!v.approved && (
+                  <button className="primary" disabled={busy} onClick={() => post("/reviews", { order_id, card, action: "approve" })}>
+                    موافقة
+                  </button>
+                )}
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => confirm("حذف التقييم نهائياً؟") && post("/reviews", { order_id, card, action: "delete" })}
+                >
+                  حذف
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
       <div className="card">
         <h2>نشاط الزبائن منذ التفعيل</h2>
