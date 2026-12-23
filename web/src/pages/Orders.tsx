@@ -6,8 +6,8 @@ import type { CustomerOrder, Told } from "../types";
 import { ErrorBox, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
 
 type Status = CustomerOrder["status"];
-const COLUMNS = [["pending", "جديدة"], ["confirmed", "انطلبت من التاجر"], ["arrived", "وصلت المحل"], ["shipped", "طلعت توصيل"], ["completed", "تسلّمت"]] as const;
-const ACTIONS: Partial<Record<Status, string>> = { confirmed: "طلبته من التاجر", arrived: "وصل المحل", shipped: "طلع توصيل", completed: "تم التسليم والدفع" };
+const COLUMNS = [["pending", "جديدة"], ["confirmed", "انطلبت من مستودع الشركة"], ["arrived", "وصلت المحل"], ["shipped", "طلعت توصيل"], ["completed", "تسلّمت"]] as const;
+const ACTIONS: Partial<Record<Status, string>> = { confirmed: "طلبته من مستودع الشركة", arrived: "وصل المحل", shipped: "طلع توصيل", completed: "تم التسليم والدفع" };
 /** رسالة جاهزة إذا صاحب المتجر بدو يحكي مع الزبون بنفسه */
 const NEWS: Partial<Record<Status, string>> = { confirmed: "تأكد وطلبناه", arrived: "وصل المحل", shipped: "طلع للتوصيل", completed: "تسلّم، شكراً إلك", cancelled: "انلغى" };
 /** أقل من مهلة السيرفر (10 ثواني) */

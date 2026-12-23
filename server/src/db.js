@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS customer_orders (
   fulfillment TEXT NOT NULL DEFAULT 'pickup', -- pickup | delivery
   address TEXT,
   note TEXT,
-  status TEXT NOT NULL DEFAULT 'pending', -- pending | confirmed (انطلب من التاجر) | arrived | shipped | completed | cancelled
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | confirmed (انطلب من مستودع الشركة) | arrived | shipped | completed | cancelled
   sale_id INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))

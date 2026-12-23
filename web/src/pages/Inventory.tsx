@@ -108,7 +108,7 @@ export default function Inventory() {
             {rows.slice(0, LIMIT).map((p) => (
               <tr key={p.id} className="clickable" onClick={() => setEdit(p)}>
                 <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<span className="badge warn">مخفي</span>}{p.tag&&<span className="badge good">{TAGS[p.tag]}</span>}<small className="muted from">{p.supplier ? `من: ${p.supplier}` : "ما كتبت من مين"}</small></td><td>{p.category}</td>
-                <td>{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.supplied ? <span className="badge">عند التاجر</span> : <span className="badge bad">غير متوفر</span>}</td>
+                <td>{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
                 <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}</td>
                 <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
                 <td className="acts"><button onClick={(e) => {
