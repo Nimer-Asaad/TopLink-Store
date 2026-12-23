@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Home, ShoppingBag, Package, Smartphone, ExternalLink, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, NavLink, Navigate, Route, Routes } from "react-router-dom";
@@ -53,7 +53,9 @@ export default function App() {
   const [open, setOpen] = useState(false);
   const pending=usePendingOrders(!!me);
   const location=useLocation();
-  const [dark,change]=useState(document.documentElement.dataset.theme==="dark");
+  const [dark,change]=useState(localStorage.getItem("theme")==="dark");
+  // الوضع العاتم لصفحة الإدارة بس، والمتجر وتسجيل الدخول فاتحين دايماً
+  useLayoutEffect(()=>{document.documentElement.dataset.theme=me&&dark?"dark":"light"},[me,dark]);
   if (!loaded) return <Skeleton/>;
   // الزائر بيشوف المتجر على الصفحة الرئيسية، وأي صفحة ثانية بتطلب تسجيل دخول
   if (!me) return location.pathname === "/" ? <StoreFront closed={<Login />} /> : <Login />;
@@ -77,8 +79,7 @@ export default function App() {
           <button className="menu-btn ghost" onClick={() => setOpen(!open)}><Menu/></button>
           <span className="spacer"/>
           <button aria-label="تغيير المظهر" onClick={()=>{
-            const theme=dark?"light":"dark";
-            localStorage.setItem("theme",theme);document.documentElement.dataset.theme=theme;change(!dark)
+            localStorage.setItem("theme",dark?"light":"dark");change(!dark)
           }}>{dark?<Sun/>:<Moon/>}</button>
         </div>
         <div key={location.pathname} className="page">
