@@ -8,7 +8,7 @@ import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
 import "./styles.css";
 import "./design.css";
 import { StorePage } from "./store/Store";
-document.documentElement.dataset.theme=localStorage.getItem("theme")||"light";
+document.documentElement.dataset.theme="light";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
