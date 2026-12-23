@@ -82,3 +82,18 @@ npm run import-atoz
 ## من قبل
 
 المشروع كان اسمه `pos-ai`، وفيه شاشات للمحل: كاشير، صيانة، صندوق، خدمات، موردين وديون. انشالت من الواجهة، والسيرفر وقاعدة البيانات لسا بيعرفوها. آخر نسخة فيها الشاشات: [`dcb3d98`](../../tree/dcb3d98).
+
+## تحديث تفاصيل وصور AtoZ بدون تغيير الأسعار
+
+من جذر المشروع على جهاز عنده وصول لمجلد الصور المشترك، عيّن IMAGES لمسار المجلد. استخدم مجلدًا مؤقتًا خارج ملفات الويب لبيانات المصدر.
+
+```sh
+WORK=$(mktemp -d)
+node server/scripts/fetch-gallery.mjs "$WORK"
+node server/scripts/cache-gallery.mjs "$WORK/raw.json" "$IMAGES"
+ls -1 "$IMAGES" > "$WORK/inventory.txt"
+node server/scripts/build-gallery.mjs "$WORK/raw.json" "$WORK/inventory.txt" web/public/gallery
+npm run build --prefix web
+```
+
+الصور بتنحفظ بمجلد الصور الدائم للسيرفر. ملفات JSON بتنشر مع الواجهة. التقييمات من AtoZ وبتتحدث عند إعادة الاستيراد. الصور والأسعار اليدوية والمخزون والطلبات ما بتتغير.

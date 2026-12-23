@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MessageCircle, ShoppingCart } from "lucide-react";
-import { Picture } from "../Media";
+import { Gallery, ProductTabs, useProductInfo } from "./Gallery";
 import { Modal } from "../ui";
 import { canBuy, MAX_QTY, money, pick, whatsappLink, type Card, type Item, type Shop } from "./catalog";
 
@@ -21,14 +21,12 @@ export function ProductDialog({ card, code, shop, onClose, onAdd }: { card: Card
   const [chosen, setChosen] = useState(() => card.items.find((i) => i.id === code)?.choice ?? []);
   const [qty, setQty] = useState(1);
   const { item, values } = pick(card, chosen);
+  const info = useProductInfo(card.id);
   const choose = (i: number, value: string) => setChosen(item.choice.map((old, j) => (j === i ? value : old)));
   return (
     <Modal title={card.name} onClose={onClose} wide>
       <div className="details">
-        <div className={canBuy(item) ? "photo" : "photo gone"}>
-          <Picture name={card.name} url={item.image || card.image} />
-          {!canBuy(item) && <span className="stamp">غير متوفر</span>}
-        </div>
+        <Gallery key={item.id} card={card} item={item} info={info} />
         <div>
           <span className="muted">{card.subcategory}</span>
           <span className={canBuy(item) ? "cost" : "cost gone"}>
@@ -36,6 +34,7 @@ export function ProductDialog({ card, code, shop, onClose, onAdd }: { card: Card
             {!canBuy(item) && <span className="state">غير متوفر</span>}
           </span>
           {card.description && <p className="about">{card.description}</p>}
+          {info && <ProductTabs info={info} />}
           {card.options.map((name, i) => values[i].length > BUTTONS ? (
             <label key={name} className="field"><span>{name}</span>
               <select value={item.choice[i]} onChange={(e) => choose(i, e.target.value)}>{values[i].map((v) => <option key={v}>{v}</option>)}</select>
