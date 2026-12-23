@@ -20,6 +20,10 @@ export function saveSupplierCatalog(shopId, { name, prefix }, entries) {
       ?? addSupplier(shopId, { name }).id;
     // اللي ما رجع بالقائمة بيضل على السيرفر بس ما بينعرض
     const before = new Set(mine.filter((r) => r.listed).map((r) => r.code));
+    // منتج صاحب المتجر علّمه كله غير متوفر: اللون الجديد منه بينزل غير متوفر كمان
+    const stopped = new Set(all(
+      `SELECT s.card_id FROM store_items s JOIN products p ON p.id = s.product_id WHERE s.shop_id = ?
+       GROUP BY s.card_id HAVING MIN(p.stopped) = 1`, shopId).map((r) => r.card_id));
     entries.forEach((e, position) => {
       before.delete(e.id);
       const sell = e.sell / 100, cost = e.cost / 100;
@@ -30,8 +34,8 @@ export function saveSupplierCatalog(shopId, { name, prefix }, entries) {
       if (!old) {
         count.added++;
         id = Number(run(
-          `INSERT INTO products (shop_id, name, category, cost_price, sell_price, supplier_id, barcode, image_url) VALUES (?,?,?,?,?,?,?,?)`,
-          shopId, e.name, e.subcategory, cost, sell, supplierId, e.sku, e.image).lastInsertRowid);
+          `INSERT INTO products (shop_id, name, category, cost_price, sell_price, supplier_id, barcode, image_url, stopped) VALUES (?,?,?,?,?,?,?,?,?)`,
+          shopId, e.name, e.subcategory, cost, sell, supplierId, e.sku, e.image, stopped.has(e.card) ? 1 : 0).lastInsertRowid);
       } else {
         const next = {
           sell_price: old.sell_price === old.list_price ? sell : old.sell_price,

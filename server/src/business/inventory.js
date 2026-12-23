@@ -57,9 +57,42 @@ const TAGS = [null, "new", "sale"];
 /** الشارة للكرت كامل: كل ألوان وموديلات المنتج مع بعض */
 function setTag(shopId, id, tag) {
   if (!TAGS.includes(tag)) throw new Error("الشارة لازم تكون جديد أو عرض");
-  run(`UPDATE products SET tag = ? WHERE shop_id = ? AND (id = ? OR id IN (
+  updateCard(shopId, id, "tag", tag);
+}
+
+/** نفس التغيير لكل ألوان وموديلات المنتج */
+function updateCard(shopId, id, column, value) {
+  run(`UPDATE products SET ${column} = ?, updated_at = datetime('now') WHERE shop_id = ? AND (id = ? OR id IN (
          SELECT product_id FROM store_items WHERE shop_id = ? AND card_id = (SELECT card_id FROM store_items WHERE product_id = ?)))`,
-    tag, shopId, id, shopId, id);
+    value, shopId, id, shopId, id);
+}
+
+/** صاحب المتجر بيعلّمه غير متوفر أو بيرجّعه: الصنف لحاله، أو المنتج بكل ألوانه وموديلاته. بيضل ظاهر بس ما بينطلب. */
+export function setStopped(shopId, id, stopped, wholeCard = false) {
+  if (!getProduct(shopId, id)) throw new Error(`ما في منتج رقم ${id}`);
+  if (wholeCard) updateCard(shopId, id, "stopped", stopped ? 1 : 0);
+  else run("UPDATE products SET stopped = ?, updated_at = datetime('now') WHERE shop_id = ? AND id = ?", stopped ? 1 : 0, shopId, id);
+  return getProduct(shopId, id);
+}
+
+const supplierNames = (shopId) => new Map(all("SELECT id, name FROM suppliers WHERE shop_id = ?", shopId).map((s) => [s.id, s.name]));
+
+/** لصفحة الإدارة بس: مع اسم التاجر، وكم لون وموديل للمنتج */
+export function adminProducts(shopId, query, options) {
+  const names = supplierNames(shopId);
+  const cards = new Map(all(
+    `SELECT s.product_id, c.n FROM store_items s JOIN (SELECT card_id, COUNT(*) AS n FROM store_items WHERE shop_id = ? GROUP BY card_id) c
+     ON c.card_id = s.card_id WHERE s.shop_id = ?`, shopId, shopId).map((r) => [r.product_id, r.n]));
+  return searchProducts(shopId, query, options).map((p) => ({ ...p, supplier: names.get(p.supplier_id) ?? null, choices: cards.get(p.id) ?? 1 }));
+}
+
+/** لصفحة الإدارة بس: من مين نطلب كل قطعة بالطلب، ورقمها عنده */
+export function withSuppliers(shopId, orders) {
+  const names = supplierNames(shopId);
+  return orders.map((o) => ({ ...o, items: o.items.map((i) => {
+    const p = i.product_id && getProduct(shopId, i.product_id);
+    return { ...i, supplier: (p && names.get(p.supplier_id)) || null, supplier_code: (p && p.barcode) || null };
+  }) }));
 }
 
 /** بحث بالباركود (للكاشير) */

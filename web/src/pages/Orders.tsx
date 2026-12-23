@@ -53,7 +53,7 @@ export default function Orders() {
             {o.note && <p>📝 {o.note}</p>}
             <table>
               <tbody>
-                {o.items.map((i, n) => <tr key={n}><td>{i.name}</td><td>{i.quantity} ×</td><td>{m(i.unit_price)}</td></tr>)}
+                {o.items.map((i, n) => <tr key={n}><td>{i.name}<small className="muted from">{i.supplier ? `من: ${i.supplier}` : "ما كتبت من مين"}{i.supplier && i.supplier_code && <> · رقمه عندهم <bdi>{i.supplier_code}</bdi></>}</small></td><td>{i.quantity} ×</td><td>{m(i.unit_price)}</td></tr>)}
                 {o.delivery_fee > 0 && <tr><td colSpan={2}>التوصيل</td><td>{m(o.delivery_fee)}</td></tr>}
                 <tr><td colSpan={2}><b>المجموع</b></td><td><b>{m(o.total)}</b></td></tr>
               </tbody>

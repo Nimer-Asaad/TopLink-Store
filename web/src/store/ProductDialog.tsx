@@ -25,10 +25,16 @@ export function ProductDialog({ card, shop, onClose, onAdd }: { card: Card; shop
   return (
     <Modal title={card.name} onClose={onClose} wide>
       <div className="details">
-        <Picture name={card.name} url={item.image || card.image} />
+        <div className={canBuy(item) ? "photo" : "photo gone"}>
+          <Picture name={card.name} url={item.image || card.image} />
+          {!canBuy(item) && <span className="stamp">غير متوفر</span>}
+        </div>
         <div>
           <span className="muted">{card.subcategory}</span>
-          <strong className="price">{canBuy(item) ? money(item.price, shop.currency) : "غير متوفر حالياً"}</strong>
+          <span className={canBuy(item) ? "cost" : "cost gone"}>
+            {item.price !== null && <strong className="price">{money(item.price, shop.currency)}</strong>}
+            {!canBuy(item) && <span className="state">غير متوفر</span>}
+          </span>
           {card.description && <p className="about">{card.description}</p>}
           {card.options.map((name, i) => values[i].length > BUTTONS ? (
             <label key={name} className="field"><span>{name}</span>
@@ -43,7 +49,7 @@ export function ProductDialog({ card, shop, onClose, onAdd }: { card: Card; shop
           ))}
           <div className="field"><span>العدد</span><Stepper qty={qty} onChange={setQty} /></div>
           <div className="buy">
-            <button className="primary" disabled={!canBuy(item)} onClick={() => onAdd(item, qty)}><ShoppingCart size={19} /> أضف للسلة</button>
+            <button className="primary" disabled={!canBuy(item)} onClick={() => onAdd(item, qty)}>{canBuy(item) ? <><ShoppingCart size={19} /> أضف للسلة</> : "غير متوفر"}</button>
             {shop.whatsapp && (
               <a className="ask" target="_blank" rel="noopener noreferrer" href={whatsappLink(shop.whatsapp, card, item, qty)}><MessageCircle size={19} /> اسأل عنه بالواتساب</a>
             )}

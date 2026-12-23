@@ -685,7 +685,7 @@ aside .count {
   gap: 14px;
   align-content: start;
 }
-.details > .picture {
+.details .picture {
   height: auto;
   aspect-ratio: 1;
 }
@@ -789,7 +789,7 @@ aside .count {
   .details {
     grid-template-columns: minmax(0, 1fr);
   }
-  .details > .picture {
+  .details .picture {
     aspect-ratio: auto;
     height: 38vh;
   }
@@ -1120,4 +1120,66 @@ td .badge {
     opacity: 0;
     transform: scale(1.65);
   }
+}
+
+.from {
+  display: block;
+  font-size: 13px;
+}
+.acts {
+  white-space: nowrap;
+}
+.acts button + button {
+  margin-right: 6px;
+}
+
+/* غير متوفر: بيضل ظاهر مع سعره، رمادي وما بينطلب */
+.gone .picture {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.gone .price {
+  color: var(--muted);
+}
+.photo {
+  position: relative;
+}
+.stamp {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 14px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: white;
+  background: #4d5468;
+}
+.cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.state {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.state::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #9aa1b3;
+}
+.buy .primary:disabled {
+  color: #5b6275;
+  background: #e3e6ee;
+  border-color: #e3e6ee;
+  opacity: 1;
 }

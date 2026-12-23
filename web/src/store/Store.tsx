@@ -16,21 +16,26 @@ const ADMIN = { to: "/", label: "حسابي" };
 const NO_FILTERS = { brand: "", min: "", max: "", stock: false, sort: "" };
 
 const CardView = memo(function CardView({ card, currency, open }: { card: Card; currency: string; open: (c: Card) => void }) {
-  const price = priceRange(card);
+  const out = !card.items.some(canBuy);
+  const price = priceRange(card, out);
   const ref = useRef<HTMLButtonElement>(null);
   const [near, setNear] = useState(false);
   const second = card.items.find((i) => i.image && i.image !== card.image)?.image;
   useEffect(() => appear(ref.current!), []);
   return (
     <button ref={ref} className="pcard" onClick={() => open(card)} onPointerEnter={(e) => e.pointerType === "mouse" && setNear(true)}>
-      <span className="shot">
+      <span className={out ? "shot gone" : "shot"}>
         <Picture name={card.name} url={card.image} />
         {near && second && <span className="second"><Picture url={second} /></span>}
         {card.tag && <span className={"tag " + card.tag}>{TAGS[card.tag]}</span>}
+        {out && <span className="stamp">غير متوفر</span>}
       </span>
       <b className="title">{card.name}</b>
       <small className="muted">{card.subcategory}</small>
-      {price ? <strong className="price">{price.more && "من "}{money(price.from, currency)}</strong> : <span className="badge bad">غير متوفر حالياً</span>}
+      <span className={out ? "cost gone" : "cost"}>
+        {price && <strong className="price">{price.more && "من "}{money(price.from, currency)}</strong>}
+        {out && <span className="state">غير متوفر</span>}
+      </span>
     </button>
   );
 });
