@@ -7,6 +7,8 @@ export interface Shop {
 }
 export interface Me { shop: Shop }
 export interface Product {
+  /** card = المنتج اللي الصنف منه، وchoices كم صنف فيه، وmodel اللون أو الموديل */
+  card: string; card_name: string; model: string;
   supplier: string | null; choices: number; stopped: number; supplied: number | null; image_url: string | null; online: number; tag: "new" | "sale" | null; brand: string | null;
   id: number; name: string; category: string | null; barcode: string | null; cost_price: number; sell_price: number;
   quantity: number; min_quantity: number; supplier_id: number | null; notes: string | null; track_imei: number;

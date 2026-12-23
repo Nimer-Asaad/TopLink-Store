@@ -9,7 +9,7 @@ import express from "express";
 import { all, one } from "./db.js";
 import { getShopByApiKey, updateShop, publicShop, getShop } from "./business/shops.js";
 import {
-  searchProducts, adminProducts, setStopped, withSuppliers, getProduct, getProductByBarcode, addProduct, updateProduct, lowStock, inventoryValue,
+  searchProducts, adminProducts, deleteCard, setStopped, withSuppliers, getProduct, getProductByBarcode, addProduct, updateProduct, lowStock, inventoryValue,
   cancelSale, getSale, salesOn, addExpense,
 } from "./business/inventory.js";
 import {
@@ -165,7 +165,10 @@ export function apiRouter() {
   r.post("/products", wrap((req) => saveProduct(req.shop.id, supplierOf(req), p => addProduct(req.shop.id, p))));
   r.patch("/products/:id", wrap((req) => saveProduct(req.shop.id, supplierOf(req), p => updateProduct(req.shop.id, Number(req.params.id), p))));
   r.post("/products/:id/availability", wrap((req) => setStopped(req.shop.id, Number(req.params.id), !req.body.available, !!req.body.whole)));
-  r.delete("/products/:id", wrap((req) => updateProduct(req.shop.id, Number(req.params.id), { active: 0 })));
+  r.delete("/products/:id", wrap((req) => {
+    if (req.query.whole === "1") return deleteCard(req.shop.id, Number(req.params.id));
+    return updateProduct(req.shop.id, Number(req.params.id), { active: 0 });
+  }));
 
   // ----- المبيعات -----
   r.get("/sales", wrap((req) => salesOn(req.shop.id, req.query.date || today(req.shop))));

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Skeleton } from "../ui";
 import { Upload, Picture } from "../Media";
 import { useShop } from "../shop";
@@ -73,10 +74,7 @@ export default function Inventory() {
   const [mine, setMine] = useState(false);
   const { data, error, reload } = useLoad(() => api.get<Product[]>(`/products?limit=-1&q=${encodeURIComponent(q)}`), [q]);
   const [out, setOut] = useState(false);
-  const [marking, setMarking] = useState<Product | null>(null);
-  const mark = async (p: Product, whole: boolean) => {
-    const available = !!p.stopped;
-    setMarking(null);
+  const mark = async (p: Product, whole = false, available = !!p.stopped) => {
     try {
       await api.post(`/products/${p.id}/availability`, { available, whole });
       toast(available ? "✅ شلت علامة غير متوفر" : "صار غير متوفر بالمتجر");
@@ -87,19 +85,96 @@ export default function Inventory() {
   const [pick, setPick] = useState(ALL);
   // بضاعة Ovi تقليد، فما بتنحسب على الشركة اللي اسمها مكتوب عليها
   const facts = useMemo(() => (data || []).map((p) => ({
-    p, supplier: p.supplier || NOBODY, brand: p.supplier === "Ovi Mobile" ? "" : brandOf(p), category: p.category || "", kind: kindOf(p.name),
+    p, supplier: p.supplier || NOBODY, brand: p.supplier === "Ovi Mobile" ? "" : brandOf(p), category: p.category || "", kind: kindOf(p.card_name),
     state: p.stopped ? "إنت علّمتها غير متوفرة" : p.quantity > 0 ? "موجودة عندك" : p.supplied ? "بمستودع الشركة" : "خلصانة",
   })), [data]);
   const keys = Object.keys(ALL) as (keyof typeof ALL)[];
   const fits = (f: (typeof facts)[number], skip?: keyof typeof ALL) => (!mine || f.p.supplied === null) && (!out || f.p.stopped === 1) && keys.every((k) => k === skip || !pick[k] || f[k] === pick[k]);
-  const rows = facts.filter((f) => fits(f)).map((f) => f.p);
+  // كل منتج مرة وحدة، ومعه أصنافه اللي بتناسب البحث والفلتر
+  const groups = useMemo(() => {
+    const byCard = new Map<string, Product[]>();
+    for (const f of facts) if (fits(f)) byCard.set(f.p.card, [...(byCard.get(f.p.card) ?? []), f.p]);
+    return [...byCard.values()];
+  }, [facts, mine, out, pick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const count = groups.reduce((n, g) => n + g.length, 0);
+  /** كم منتج (مش صنف) لكل قيمة */
+  const cardsBy = (k: keyof typeof ALL) => tally([...new Map(facts.filter((f) => fits(f, k)).map((f) => [f.p.card + "|" + f[k], f[k]])).values()]);
+  const bySource = new Map(cardsBy("supplier"));
   // كل التجار بضلوا ظاهرين حتى لو عددهم صفر مع باقي الفلاتر
-  const sources = tally(facts.map((f) => f.supplier)).map(([v]): [string, number] => [v, facts.filter((f) => f.supplier === v && fits(f, "supplier")).length]);
+  const sources = tally(facts.map((f) => f.supplier)).map(([v]): [string, number] => [v, bySource.get(v) ?? 0]);
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  // البحث اللي بيلاقي موديل أو كم موديل من المنتج بيفتحه لحاله
+  const isOpen = (g: Product[]) => opened[g[0].card] ?? (g.length < g[0].choices && g.length <= 5);
+  const range = (values: number[]) => {
+    const real = values.filter((v) => v > 0);
+    if (!real.length) return "";
+    const low = Math.min(...real), high = Math.max(...real);
+    return low === high ? m(low) : `${m(low)} - ${m(high)}`;
+  };
+  const profits = (g: Product[]) => {
+    const list = g.filter((p) => p.sell_price > 0 && p.cost_price > 0).map((p) => p.sell_price - p.cost_price);
+    if (!list.length) return "—";
+    const low = Math.min(...list), high = Math.max(...list);
+    return low === high ? m(low) : `${m(low)} - ${m(high)}`;
+  };
+  const remove = async (p: Product, whole = false) => {
+    if (!confirm(whole ? `حذف "${p.card_name}" كله من المتجر، بكل موديلاته الـ${p.choices}؟` : `حذف "${p.name}" من المتجر؟`)) return;
+    try {
+      await api.del(`/products/${p.id}${whole ? "?whole=1" : ""}`);
+      reload();
+    } catch (e) { toast((e as Error).message); }
+  };
+  const label = (p: Product) => <>{p.online === 0 && <span className="badge warn">مخفي</span>}{p.tag && <span className="badge good">{TAGS[p.tag]}</span>}</>;
+  const from = (p: Product) => <small className="muted from">{p.supplier ? `من: ${p.supplier}` : NOBODY}</small>;
+  const photo = (url: string | null, name: string) => url && <div className="mini"><Picture name={name} url={url} /></div>;
+  const single = (p: Product, inside = false) => (
+    <tr key={p.id} className={inside ? "clickable model" : "clickable"} onClick={() => setEdit(p)}>
+      <td>{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} {label(p)}{!inside && from(p)}</td><td>{!inside && p.category}</td>
+      <td>{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
+      <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}</td>
+      <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
+      <td className="acts">
+        <button onClick={(e) => { e.stopPropagation(); void mark(p); }}>{p.stopped ? "رجّعه متوفر" : "غير متوفر"}</button>
+        <button className="danger" onClick={(e) => { e.stopPropagation(); void remove(p); }}>حذف</button>
+      </td>
+    </tr>
+  );
+  const grouped = (g: Product[]) => {
+    const p = g[0], open = isOpen(g), stopped = g.every((x) => x.stopped), ready = g.filter((x) => !x.stopped && (x.quantity > 0 || x.supplied)).length;
+    const toggle = () => setOpened({ ...opened, [p.card]: !open });
+    const part = g.length < p.choices;
+    return (
+      <Fragment key={p.card}>
+        <tr className="clickable" onClick={toggle}>
+          <td>
+            {photo(g.find((x) => x.image_url)?.image_url ?? null, p.card_name)}{p.card_name}{" "}
+            <button className="models" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle(); }}>
+              {part ? `${g.length} من ${p.choices} موديل` : `${p.choices} موديل`} {open ? <ChevronDown size={15} /> : <ChevronLeft size={15} />}
+            </button>
+            {p.tag && <span className="badge good">{TAGS[p.tag]}</span>}{g.every((x) => x.online === 0) && <span className="badge warn">مخفي</span>}{from(p)}
+          </td>
+          <td>{p.category}</td>
+          <td>{stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : ready === g.length ? <span className="badge good">كله متوفر</span> : ready ? <span className="badge">متوفر {ready} من {g.length}</span> : <span className="badge bad">غير متوفر</span>}</td>
+          <td>{range(g.map((x) => x.cost_price)) || "—"}</td><td>{range(g.map((x) => x.sell_price)) || <span className="badge warn">بدون سعر</span>}</td>
+          <td>{profits(g)}</td>
+          <td className="acts">
+            <button onClick={(e) => {
+              e.stopPropagation();
+              if (part && !confirm(`التغيير على كل موديلات "${p.card_name}" الـ${p.choices}، مش بس الظاهر هون. تمام؟`)) return;
+              void mark(p, true, stopped);
+            }}>{stopped ? "رجّعه كله متوفر" : "كله غير متوفر"}</button>
+            <button className="danger" onClick={(e) => { e.stopPropagation(); void remove(p, true); }}>حذف الكل</button>
+          </td>
+        </tr>
+        {open && g.map((x) => single(x, true))}
+      </Fragment>
+    );
+  };
   const facet = (k: keyof typeof ALL, label: string, all: string) => (
     <select aria-label={label} value={pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.value })}>
       <option value="">{all}</option>
       {pick[k] && !facts.some((f) => f[k] === pick[k] && fits(f)) && <option value={pick[k]}>{pick[k]} (0)</option>}
-      {tally(facts.filter((f) => fits(f, k)).map((f) => f[k])).map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
+      {cardsBy(k).map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
     </select>
   );
   return (
@@ -120,7 +195,7 @@ export default function Inventory() {
       </div>
       <div className="chips sources" role="group" aria-label="من وين البضاعة">
         <b>من وين:</b>
-        {[["", facts.filter((f) => fits(f, "supplier")).length] as [string, number], ...sources].map(([v, n]) => (
+        {[["", new Set(facts.filter((f) => fits(f, "supplier")).map((f) => f.p.card)).size] as [string, number], ...sources].map(([v, n]) => (
           <button key={v} aria-pressed={pick.supplier === v} className={pick.supplier === v ? "primary" : ""} onClick={() => setPick({ ...pick, supplier: v })}>{v || "الكل"} ({n})</button>
         ))}
       </div>
@@ -131,43 +206,18 @@ export default function Inventory() {
         {facet("state", "التوفر", "التوفر: الكل")}
         {Object.values(pick).some(Boolean) && <button onClick={() => setPick(ALL)}>مسح الفلتر</button>}
       </div>
-      <p className="muted">{rows.length} صنف. كل لون أو موديل محسوب صنف لحاله.</p>
+      <p className="muted">{groups.length} منتج، فيهم {count} موديل ولون. اكبس على المنتج لتشوف موديلاته.</p>
       <ErrorBox error={error} />
       {!data&&!error&&<Skeleton/>}
       <div className="table-wrap goods">
         <table>
           <thead><tr><th>الاسم</th><th>التصنيف</th><th>التوفر</th><th>التكلفة</th><th>البيع</th><th>الربح</th><th></th></tr></thead>
           <tbody>
-            {rows.slice(0, LIMIT).map((p) => (
-              <tr key={p.id} className="clickable" onClick={() => setEdit(p)}>
-                <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<span className="badge warn">مخفي</span>}{p.tag&&<span className="badge good">{TAGS[p.tag]}</span>}<small className="muted from">{p.supplier ? `من: ${p.supplier}` : NOBODY}</small></td><td>{p.category}</td>
-                <td>{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
-                <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}</td>
-                <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
-                <td className="acts"><button onClick={(e) => {
-                  e.stopPropagation();
-                  if (p.choices > 1) setMarking(p); else void mark(p, false);
-                }}>{p.stopped ? "رجّعه متوفر" : "غير متوفر"}</button><button className="danger" onClick={async (e) => {
-                  e.stopPropagation();
-                  if (!confirm(`حذف "${p.name}" من المتجر؟`)) return;
-                  await api.del(`/products/${p.id}`); reload();
-                }}>حذف</button></td>
-              </tr>
-            ))}
+            {groups.slice(0, LIMIT).map((g) => g[0].choices > 1 ? grouped(g) : single(g[0]))}
           </tbody>
         </table>
       </div>
-      {rows.length > LIMIT && <p className="muted">ظاهر {LIMIT} من {rows.length}. اكتب بالبحث لتلاقي الباقي.</p>}
-      {marking && (
-        <Modal title={marking.stopped ? "رجّعه متوفر" : "غير متوفر بالمتجر"} onClose={() => setMarking(null)}>
-          <p>{marking.name}</p>
-          <p className="muted">هاد المنتج إله {marking.choices} ألوان أو موديلات. على مين التغيير؟</p>
-          <div className="actions">
-            <button className="primary" onClick={() => mark(marking, false)}>هاد الصنف بس</button>
-            <button onClick={() => mark(marking, true)}>كل الألوان والموديلات</button>
-          </div>
-        </Modal>
-      )}
+      {groups.length > LIMIT && <p className="muted">ظاهر {LIMIT} منتج من {groups.length}. اكتب بالبحث لتلاقي الباقي.</p>}
       {edit && (
         <Modal title={edit === "new" ? "منتج جديد" : `تعديل: ${edit.name}`} onClose={() => setEdit(null)}>
           <ProductForm product={edit === "new" ? undefined : edit} onDone={() => { setEdit(null); reload(); }} />

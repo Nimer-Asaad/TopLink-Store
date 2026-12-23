@@ -77,13 +77,26 @@ export function setStopped(shopId, id, stopped, wholeCard = false) {
 
 const supplierNames = (shopId) => new Map(all("SELECT id, name FROM suppliers WHERE shop_id = ?", shopId).map((s) => [s.id, s.name]));
 
-/** لصفحة الإدارة بس: مع اسم التاجر، وكم لون وموديل للمنتج */
+/** بيحذف المنتج بكل ألوانه وموديلاته */
+export function deleteCard(shopId, id) {
+  if (!getProduct(shopId, id)) throw new Error(`ما في منتج رقم ${id}`);
+  updateCard(shopId, id, "active", 0);
+}
+
+/** لصفحة الإدارة بس: مع اسم التاجر، والمنتج اللي الصنف منه (card)، واسم الموديل، وكم لون وموديل للمنتج */
 export function adminProducts(shopId, query, options) {
   const names = supplierNames(shopId);
   const cards = new Map(all(
-    `SELECT s.product_id, c.n FROM store_items s JOIN (SELECT card_id, COUNT(*) AS n FROM store_items WHERE shop_id = ? GROUP BY card_id) c
-     ON c.card_id = s.card_id WHERE s.shop_id = ?`, shopId, shopId).map((r) => [r.product_id, r.n]));
-  return searchProducts(shopId, query, options).map((p) => ({ ...p, supplier: names.get(p.supplier_id) ?? null, choices: cards.get(p.id) ?? 1 }));
+    `SELECT s.product_id, s.card_id, s.card_name, s.choice, c.n FROM store_items s
+     LEFT JOIN (SELECT i.card_id, COUNT(*) AS n FROM store_items i JOIN products p ON p.id = i.product_id WHERE i.shop_id = ? AND p.active = 1 GROUP BY i.card_id) c
+     ON c.card_id = s.card_id WHERE s.shop_id = ?`, shopId, shopId).map((r) => [r.product_id, r]));
+  return searchProducts(shopId, query, options).map((p) => {
+    const c = cards.get(p.id);
+    return {
+      ...p, supplier: names.get(p.supplier_id) ?? null, choices: c?.n ?? 1,
+      card: c?.card_id ?? `p${p.id}`, card_name: c?.card_name ?? p.name, model: c?.choice ? JSON.parse(c.choice).join(" · ") : "",
+    };
+  });
 }
 
 /** لصفحة الإدارة بس: من مين نطلب كل قطعة بالطلب، ورقمها عنده */
