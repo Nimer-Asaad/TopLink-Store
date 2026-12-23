@@ -80,6 +80,9 @@
   padding: 0;
   border-bottom: 1px solid var(--line);
 }
+.info-switch button {
+  flex: none;
+}
 .info-switch button,
 .info-more {
   background: transparent;
@@ -116,4 +119,19 @@
 }
 .product-info strong {
   color: var(--primary);
+}
+.web-ratings {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.web-ratings a {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: inherit;
+  padding: 8px 12px;
+  text-decoration: none;
+}
+.web-ratings small {
+  display: block;
 }

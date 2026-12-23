@@ -14,6 +14,7 @@
     "chat": "npm run chat --prefix server",
     "import-flutter": "npm run import-flutter --prefix server --",
     "import-atoz": "npm run import-atoz --prefix server --",
+    "import-ovi": "npm run import-ovi --prefix server --",
     "seed-almajd": "npm run seed-almajd --prefix server"
   }
 }

@@ -17,6 +17,7 @@
     "check": "node scripts/check-syntax.js",
     "import-flutter": "node --disable-warning=ExperimentalWarning scripts/import-flutter.js",
     "import-atoz": "node --disable-warning=ExperimentalWarning scripts/import-atoz.js",
+    "import-ovi": "node --disable-warning=ExperimentalWarning scripts/import-ovi.js",
     "seed-almajd": "node --disable-warning=ExperimentalWarning scripts/seed-almajd.js"
   },
   "dependencies": {
