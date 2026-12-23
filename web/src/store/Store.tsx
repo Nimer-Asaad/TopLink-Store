@@ -1,5 +1,5 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Clock, MessageCircle, Search, ShoppingCart, SlidersHorizontal, Store as StoreIcon } from "lucide-react";
+import { Clock, MessageCircle, Search, ShoppingCart, SlidersHorizontal } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, getKey, sessionLogin } from "../api";
 import { Picture } from "../Media";
@@ -116,7 +116,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
     <div className="store">
       <header>
         <div className="bar">
-          <StoreIcon className="logo" /><b className="name">{shop.name}</b>
+          <img className="logo" src="/mark.png" alt="" /><b className="name">{shop.name}</b>
           <span className="spacer" />
           {account && <Link to={account.to}>{account.label}</Link>}
           <button className="basket" aria-label={`السلة، ${pieces} قطعة`} onClick={() => setShowBasket(true)}>
