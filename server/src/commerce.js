@@ -159,7 +159,7 @@ export function quote(shop, items, code, area) {
 export function record(id, kind, label) {
   if (!["view", "add", "miss"].includes(kind) || typeof label !== "string" || !label.trim() || label.length > 70)
     return;
-  if (kind === "miss" ? /[\d٠-٩]{7}|[@/:]/.test(label) : !/^(atoz-|p)\d+$/.test(label)) return;
+  if (kind === "miss" ? /[\d٠-٩]{7}|[@/:]/.test(label) : !/^(atoz-|ovi-|p)\d+$/.test(label)) return;
   run(
     "INSERT INTO store_metrics VALUES(?,?,?,1) ON CONFLICT(shop,kind,label) DO UPDATE SET hits=hits+1",
     id,

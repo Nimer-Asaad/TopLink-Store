@@ -7,24 +7,38 @@ import "./gallery.css";
 type ProductInfo = {
   images: string[];
   tabs: { title: string; lines: string[] }[];
-  count: number;
-  stars: number;
-  comments: { title: string; body: string; stars: number }[];
+  /** تقييمات A to Z؛ مش موجودة لمنتجات Ovi */
+  count?: number;
+  stars?: number;
+  comments?: { title: string; body: string; stars: number }[];
+  ratings?: Rating[];
 };
+/** تقييم من موقع ثاني، بينعرض مع اسم الموقع ورابطه */
+type Rating = { source: string; stars: number; count?: number; date: string; note?: string; url: string };
+type Extra = { images?: string[]; how?: string[]; ratings?: Rating[] };
+
+const load = <T,>(file: string, signal: AbortSignal): Promise<Record<string, T> | null> =>
+  fetch("/gallery/" + file + ".json", { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 export function useProductInfo(id: string) {
   const [info, setInfo] = useState<ProductInfo>();
   useEffect(() => {
     setInfo(undefined);
-    if (!/^atoz-\d+$/.test(id)) return;
+    const file = /^atoz-\d+$/.test(id) ? String(Number(id.slice(5)) % 50) : /^ovi-\d+$/.test(id) ? "ovi" : "";
+    if (!file) return;
     const controller = new AbortController();
-    const bucket = Number(id.slice(5)) % 50;
-    fetch("/gallery/" + bucket + ".json", { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!controller.signal.aborted) setInfo(data?.[id]);
-      })
-      .catch(() => {}); // Keep the original card usable if the extra details are offline.
+    // web.json = صور وشرح وتقييمات من النت. الكرت بيضل شغال لو ما وصل ولا ملف.
+    Promise.all([load<ProductInfo>(file, controller.signal), load<Extra>("web", controller.signal)]).then(([own, web]) => {
+      if (controller.signal.aborted) return;
+      const base = own?.[id], more = web?.[id];
+      if (!base && !more) return;
+      setInfo({
+        ...base,
+        images: [...(base?.images ?? []), ...(more?.images ?? [])],
+        tabs: [...(base?.tabs ?? []), ...(more?.how ? [{ title: "كيف تستعمله", lines: more.how }] : [])],
+        ratings: more?.ratings,
+      });
+    });
     return () => controller.abort();
   }, [id]);
   return info;
@@ -72,14 +86,34 @@ export function Gallery({ card, item, info }: { card: Card; item: Item; info?: P
   );
 }
 
+function WebRatings({ ratings }: { ratings: Rating[] }) {
+  return (
+    <div className="web-ratings">
+      <b>تقييمه على مواقع ثانية</b>
+      {ratings.map((r) => (
+        <a key={r.url} href={r.url} target="_blank" rel="noopener noreferrer">
+          <strong dir="ltr">★ {r.stars} / 5</strong> على <bdi>{r.source}</bdi>
+          {r.count ? ` من ${r.count.toLocaleString("en-US")} تقييم` : ""}
+          {r.note && <small>{r.note}</small>}
+          <small className="muted">
+            كما كان في <bdi>{r.date.split("-").reverse().join("/")}</bdi>
+          </small>
+        </a>
+      ))}
+    </div>
+  );
+}
+
 export function ProductTabs({ info }: { info: ProductInfo }) {
   const [active, setActive] = useState(0);
   const [expanded, expand] = useState(false);
   const lines = info.tabs[active]?.lines;
+  const titles = [...info.tabs.map((t) => t.title), ...(info.count === undefined ? [] : ["تقييمات AtoZ (" + info.count + ")"])];
   return (
     <div className="product-info">
+      {info.ratings && <WebRatings ratings={info.ratings} />}
       <div className="info-switch">
-        {[...info.tabs.map((t) => t.title), "تقييمات AtoZ (" + info.count + ")"].map((title, i) => (
+        {titles.map((title, i) => (
           <button
             key={i}
             aria-pressed={active === i}
@@ -120,13 +154,13 @@ export function ProductTabs({ info }: { info: ProductInfo }) {
             </button>
           )}
         </>
-      ) : (
+      ) : info.count === undefined ? null : (
         <>
           <p>
             {info.count ? "تقييمات AtoZ" : "لا توجد تقييمات على AtoZ حتى الآن."}
             {!!info.count && <strong dir="ltr"> ★ {info.stars} / 5</strong>}
           </p>
-          {info.comments.map((r, i) => (
+          {info.comments?.map((r, i) => (
             <div key={i} className="review">
               <strong dir="ltr">★ {r.stars} / 5</strong> <bdi>{r.title}</bdi>
               {r.body && r.body !== r.title && <div dir="auto">{r.body}</div>}
