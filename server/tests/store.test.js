@@ -1,0 +1,231 @@
+// المتجر العام وطلباته وبضاعة التاجر (بدون إنترنت).
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "store-"));
+process.env.DB_PATH = path.join(dir, "store.db");
+process.env.SIMULATE = "true";
+process.env.TELEGRAM_BOT_TOKEN = "";
+process.env.STORE_BOT_KEY = "bot-secret";
+fs.mkdirSync(path.join(dir, "images"));
+fs.writeFileSync(path.join(dir, "images", "atoz-a.webp"), "picture");
+
+const { app } = await import("../src/server.js");
+const { all, one, run } = await import("../src/db.js");
+const { createShop } = await import("../src/business/shops.js");
+const { saveSupplierCatalog } = await import("../src/business/supplier-catalog.js");
+const { combine, detailsOf } = await import("../scripts/import-atoz.js");
+
+const shop = createShop({ name: "محل المتجر", owner_phone: "970599000009" });
+const H = { Authorization: `Bearer ${shop.api_key}`, "Content-Type": "application/json" };
+let server, base;
+before(async () => { server = app.listen(0); await new Promise((r) => server.once("listening", r)); base = `http://127.0.0.1:${server.address().port}/api`; });
+after(() => server.close());
+
+const from = { name: "A to Z", prefix: "atoz" };
+const entry = (n, more = {}) => ({
+  id: `atoz-${n}`, name: `كفر - لون ${n}`, sku: `S${n}`, sell: 2000, cost: 1455, available: true, image: "/api/images/atoz-a.webp",
+  card: "atoz-1", cardName: "كفر", cardImage: null, category: "حمايات", subcategory: "كفرات", options: ["اللون"], choice: [`لون ${n}`], ...more,
+});
+const list = () => [entry(2), entry(3, { available: false }), entry(4, { card: "atoz-4", cardName: "شاحن", options: [], choice: [], sell: 1999 })];
+const load = (entries) => saveSupplierCatalog(shop.id, from, entries);
+const product = (code) => one("SELECT p.*, s.listed FROM products p JOIN store_items s ON s.product_id = p.id WHERE s.code = ?", code);
+const catalog = async () => (await fetch(base + "/catalog")).json();
+const order = (body, ip = randomUUID()) => fetch(base + "/public/orders/" + shop.id, {
+  method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": ip },
+  body: JSON.stringify({ key: randomUUID(), name: "سامي", phone: "٠٥٩٩ 123-456", address: "نابلس", note: "", ...body }),
+});
+const owner = async (method, url, body) => {
+  const res = await fetch(base + url, { method, headers: H, body: body && JSON.stringify(body) });
+  assert.ok(res.ok, `${url}: ${res.status}`);
+  return res.json();
+};
+
+test("قراءة موقع التاجر: كل لون سطر لحاله وسعر الجملة جنب سعر الزبون", () => {
+  const item = (n, price, more = {}) => ({
+    uid: `${Buffer.from(`${n}`).toString("base64")}?store=ar`, sku: `S${n}`, name: `raw ${n}`, stock_status: "IN_STOCK",
+    price_range: { minimum_price: { final_price: { value: price, currency: "ILS" } } }, small_image: { url: `https://site/${n}.jpg?store=ar` }, categories: null, ...more,
+  });
+  const site = (part) => [
+    item(1, 80 * part, { name: " Battery  AA ", categories: [{ name: "Mobile", url_path: "b/m", level: 3 }, { name: " Devices", url_path: "d", level: 2 }, { name: "Batteries", url_path: "d/b", level: 3 }] }),
+    item(2, 20 * part, {
+      name: "Case", configurable_options: [{ attribute_code: "color", label: "Colour", position: 1 }, { attribute_code: "model", label: "Model", position: 0 }],
+      variants: [3, 4].map((n) => ({ attributes: [{ code: "color", label: "Red" }, { code: "model", label: ` A${n}` }], product: item(n, 14.55 * part) })),
+    }),
+    item(5, 9),
+  ];
+  const entries = combine(site(1), site(0.5).slice(0, 2));
+  assert.deepEqual(entries.map((e) => [e.id, e.name, e.sell, e.cost, e.card]), [
+    ["atoz-1", "Battery AA", 8000, 4000, "atoz-1"],
+    ["atoz-3", "Case - A3 - Red", 1455, 728, "atoz-2"],
+    ["atoz-4", "Case - A4 - Red", 1455, 728, "atoz-2"],
+  ]);
+  assert.deepEqual([entries[0].category, entries[0].subcategory, entries[0].image], ["Devices", "Batteries", "https://site/1.jpg"]);
+  assert.deepEqual([entries[1].options, entries[1].choice], [["Model", "Colour"], ["A3", "Red"]]);
+});
+
+test("بضاعة التاجر بتنعرض بدون تكلفة ولا كمية، والمتجر مسكّر لحد النشر", async () => {
+  assert.deepEqual(load(list()), { added: 3, changed: 0, gone: 0 });
+  assert.equal((await fetch(base + "/catalog")).status, 404);
+  assert.equal((await order({})).status, 404);
+  await owner("PATCH", "/shop", { catalog_enabled: 1 });
+  const cards = await catalog();
+  assert.deepEqual(cards.map((c) => [c.id, c.name, c.options, c.items]), [
+    ["atoz-1", "كفر", ["اللون"], [
+      { id: "atoz-2", price: 2000, image: "/api/images/atoz-a.webp", available: true, choice: ["لون 2"] },
+      { id: "atoz-3", price: 2000, image: "/api/images/atoz-a.webp", available: false, choice: ["لون 3"] }]],
+    ["atoz-4", "شاحن", [], [{ id: "atoz-4", price: 1999, image: "/api/images/atoz-a.webp", available: true, choice: [] }]],
+  ]);
+  assert.ok(!/cost|quantity|14\.55|1455/.test(JSON.stringify(cards)));
+  assert.deepEqual((await (await fetch(base + "/public/catalog")).json()).cards, cards);
+  const picture = await fetch(base + "/images/atoz-a.webp");
+  assert.equal(picture.status, 200);
+  assert.match(picture.headers.get("cache-control"), /immutable/);
+  assert.equal((await fetch(base + "/images/..%2fstore.db")).status >= 400, true);
+});
+
+test("إعادة النقل: الأسعار بتتحدث، واللي غيّره المحل بيضل، واللي راح بينخفى", async () => {
+  await owner("PATCH", "/products/" + product("atoz-2").id, { sell_price: 25 });
+  assert.deepEqual(load(list()), { added: 0, changed: 0, gone: 0 });
+  assert.deepEqual(load([entry(2, { sell: 2200, cost: 1500 }), entry(3, { sell: 2200 })]), { added: 0, changed: 2, gone: 1 });
+  assert.deepEqual([product("atoz-2").sell_price, product("atoz-2").cost_price, product("atoz-3").sell_price], [25, 15, 22]);
+  assert.deepEqual((await catalog()).map((c) => c.id), ["atoz-1"]);
+  assert.equal(all("SELECT * FROM suppliers WHERE shop_id = ?", shop.id).length, 1);
+  await owner("PATCH", "/products/" + product("atoz-2").id, { sell_price: 22 });
+  load(list());
+  assert.equal((await catalog()).length, 2);
+});
+
+test("طلب من الموقع: السعر من عنا، ومرة وحدة، وبيوصل لصاحب المحل، وبيصير بيعة بربحها", async () => {
+  run("UPDATE products SET sell_price = 20 WHERE id = ?", product("atoz-2").id);
+  const items = [{ id: "atoz-2", qty: 2 }, { id: "atoz-4", qty: 1 }];
+  const key = randomUUID();
+  for (const bad of [{ phone: "12" }, { address: " " }, { items: [] }, { items: [{ id: "atoz-2", qty: 0 }] }, { key: "x" }]) {
+    assert.equal((await order({ items, total: 5999, ...bad })).status, 400);
+  }
+  assert.equal((await order({ items, total: 100 })).status, 409);
+  assert.equal((await order({ items: [{ id: "atoz-3", qty: 1 }], total: 2000 })).status, 409, "مش موجود عند التاجر");
+  const first = await (await order({ key, items, total: 5999 })).json();
+  assert.equal(first.total, 5999);
+  assert.deepEqual(await (await order({ key, items, total: 5999 })).json(), first);
+
+  assert.equal((await fetch(base + "/customer-orders")).status, 401);
+  const orders = await owner("GET", "/customer-orders");
+  assert.equal(orders.length, 1);
+  assert.deepEqual([orders[0].customer_phone, orders[0].address, orders[0].source, orders[0].total], ["970599123456", "نابلس", "website", 59.99]);
+  const sent = all("SELECT text FROM outbox WHERE to_phone = ?", shop.owner_phone);
+  assert.equal(sent.filter((m) => m.text.includes("من الموقع")).length, 1);
+
+  await owner("POST", `/customer-orders/${first.id}/confirm`);
+  const done = await owner("POST", `/customer-orders/${first.id}/complete`);
+  const sale = await owner("GET", "/sales/" + done.sale_id);
+  assert.deepEqual([sale.total, sale.total_cost, sale.source], [59.99, 43.65, "website_order"]);
+  assert.equal(product("atoz-2").quantity, 0, "القطعة إجت من التاجر وطلعت للزبون");
+});
+
+test("بضاعة المحل نفسه بتنطلب بس قد الكمية، والطلبات الكثيرة بتوقف", async () => {
+  const p = await owner("POST", "/products", { name: "سماعة عندي", sell_price: 10, cost_price: 4, quantity: 1 });
+  assert.equal((await catalog())[0].id, "p" + p.id);
+  assert.equal((await order({ items: [{ id: "p" + p.id, qty: 2 }], total: 2000 })).status, 409);
+  const codes = [];
+  for (let i = 0; i < 11; i++) codes.push((await order({ items: [{ id: "p" + p.id, qty: 1 }], total: 1000 }, "10.0.0.1")).status);
+  assert.deepEqual(codes, [...Array(10).fill(200), 429]);
+});
+
+test("التوصيل حسب المنطقة: بينضاف للمجموع وما بينحسب ربح", async () => {
+  const items = [{ id: "atoz-4", qty: 1 }];
+  const bad = await fetch(base + "/shop", { method: "PATCH", headers: H, body: JSON.stringify({ delivery_areas: "القدس ثلاثين" }) });
+  assert.equal(bad.status, 400);
+  await owner("PATCH", "/shop", { delivery_areas: "الضفة = 20\nالقدس=30\n", store_hours: "5 لـ 10", store_contact: "970500000000" });
+  const info = await (await fetch(base + "/public/shop")).json();
+  assert.deepEqual([info.areas, info.hours], [[{ name: "الضفة", fee: 2000 }, { name: "القدس", fee: 3000 }], "5 لـ 10"]);
+  assert.equal(info.api_key, undefined);
+  assert.equal((await order({ items, total: 1999 })).status, 400, "بدون منطقة");
+  assert.equal((await order({ items, area: "القدس", total: 3999 })).status, 409, "سعر منطقة ثانية");
+  const { id, total } = await (await order({ items, area: "القدس", total: 4999 })).json();
+  assert.equal(total, 4999);
+  const done = await owner("POST", `/customer-orders/${id}/complete`);
+  assert.equal(done.profit, 5.44);
+  assert.equal((await owner("GET", "/sales/" + done.sale_id)).total, 49.99);
+});
+
+test("طلب من بوت الواتساب: بالسر بس، وبالأسعار اللي وافق عليها الزبون", async () => {
+  const body = {
+    key: "tigerx-2-15", name: "رنا", phone: "970599000111", address: "رام الله", area: "الضفة", delivery: 2000, note: null,
+    items: [{ id: "atoz-4", qty: 2, price: 1500 }, { id: "atoz-999", name: "منتج راح", qty: 1, price: 1000 }], total: 6000,
+  };
+  const send = (more, token = "bot-secret") => fetch(base + "/bot-orders", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ ...body, ...more }),
+  });
+  assert.equal((await send({}, "x")).status, 401);
+  assert.equal((await send({ total: 1 })).status, 400);
+  assert.equal((await send({ items: [] })).status, 400);
+  const { id } = await (await send({})).json();
+  assert.equal((await (await send({})).json()).id, id);
+  const [o] = await owner("GET", "/customer-orders?status=pending");
+  assert.deepEqual([o.id, o.source, o.total, o.area, o.items.map((i) => [i.name, i.unit_price])],
+    [id, "whatsapp", 60, "الضفة", [["كفر - لون 4", 15], ["منتج راح", 10]]]);
+  await owner("POST", `/customer-orders/${id}/complete`);
+});
+
+test("ملخص المبيعات والأرباح للبوت: بالسر بس", async () => {
+  const report = (q = "", token = "bot-secret") => fetch(base + "/bot-report" + q, { headers: { Authorization: "Bearer " + token } });
+  assert.equal((await report("", "x")).status, 401);
+  assert.equal((await fetch(base + "/bot-report")).status, 401);
+  assert.equal((await report("?from=2026-02-02&to=2026-01-01")).status, 400);
+  const r = await (await report()).json();
+  const sales = await owner("GET", "/sales");
+  assert.equal(r.sales.count, sales.length);
+  assert.equal(r.sales.profit, Math.round(sales.reduce((n, s) => n + s.profit, 0) * 100));
+  assert.equal(r.orders.whatsapp, 1);
+  assert.equal(r.orders.count, r.orders.whatsapp + r.orders.website);
+  assert.ok(r.sold.length && r.sold.every((s) => !s.name.startsWith("توصيل")));
+  assert.ok(r.orders.products.some((p) => p.name === "منتج راح"));
+  const old = await (await report("?from=2020-01-01&to=2020-01-02")).json();
+  assert.deepEqual([old.sales.count, old.sales.revenue, old.orders.count], [0, 0, 0]);
+});
+
+test("وصف المنتج لحاله، وكلمات البحث المخفية لحالها", () => {
+  assert.deepEqual(detailsOf({ short_description: { html: '<p>شاحن&nbsp;20 واط &amp; كيبل.</p><p><span style="font-size: 8px; color: #ffffff;">شواحن ايفون</span></p>' } }),
+    { description: "شاحن 20 واط & كيبل.", keywords: "شواحن ايفون" });
+  assert.deepEqual(detailsOf({}), { description: "", keywords: "" });
+});
+
+test("طلب الموقع بيوصل للبوت موقّع، وبينعاد لحد ما يستلمه، وطلب البوت ما بيرجعله", async () => {
+  const { createServer } = await import("node:http");
+  const { createHmac } = await import("node:crypto");
+  const { config } = await import("../src/config.js");
+  const { forwardOrders } = await import("../src/order-webhook.js");
+  const got = [];
+  let status = 500;
+  const bot = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => (raw += d)).on("end", () => { got.push([raw, req.headers["x-signature-256"]]); res.writeHead(status).end(); });
+  });
+  bot.listen(0, "127.0.0.1");
+  await new Promise((r) => bot.once("listening", r));
+  run("UPDATE customer_orders SET forwarded_at = 'x'");
+  config.storeOrdersUrl = `http://127.0.0.1:${bot.address().port}/store-orders`;
+  try {
+    const { id } = await (await order({ items: [{ id: "atoz-4", qty: 1 }], area: "الضفة", total: 3999 })).json();
+    while (!got.length) await new Promise((r) => setTimeout(r, 10));
+    status = 200;
+    await new Promise((r) => setTimeout(r, 30));
+    await forwardOrders();
+    await forwardOrders();
+    assert.equal(got.length, 2);
+    const [raw, signature] = got[1];
+    assert.equal(signature, "sha256=" + createHmac("sha256", "bot-secret").update(raw).digest("hex"));
+    assert.deepEqual(JSON.parse(raw), {
+      id, name: "سامي", phone: "970599123456", address: "نابلس", area: "الضفة", note: null,
+      items: [{ name: "كفر - لون 4", qty: 1, price: 1999 }], delivery: 2000, total: 3999,
+    });
+  } finally {
+    config.storeOrdersUrl = "";
+    bot.close();
+  }
+});

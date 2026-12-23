@@ -1,5 +1,6 @@
 // السيرفر: webhook واتساب + المحاكي + المجدول + تيليغرام.
 import express from "express";
+import compression from "compression";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
@@ -10,15 +11,21 @@ import { apiRouter } from "./api.js";
 import fs from "node:fs";
 import { startTelegramPolling } from "./channels/telegram.js";
 import { handleIncoming } from "./agent/brain.js";
+import { forwardOrders } from "./order-webhook.js";
 import { startScheduler, tick } from "./scheduler.js";
 import { sendDailySummary, sendMorningBrief } from "./notifications.js";
 import { normPhone } from "./util.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const app = express();
+app.use(compression());
 
 app.get("/health", (_req, res) => res.json({ ok: true, simulate: config.simulate }));
 app.use("/webhook/whatsapp", whatsappRouter());
+app.use("/api/images", express.static(config.imagesDir, {
+  immutable: true, maxAge: "1y", index: false, redirect: false,
+  setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff"),
+}), (_req, res) => res.sendStatus(404));
 app.use("/api", apiRouter());
 
 // ---------- المحاكي ----------
@@ -96,5 +103,7 @@ if (isMain) {
     if (!process.env.ANTHROPIC_API_KEY) console.warn("   ⚠️ ANTHROPIC_API_KEY مش معرّف — البوت ما رح يرد");
   });
   if (config.schedulerEnabled) startScheduler();
+  setInterval(forwardOrders, 60_000);
+  void forwardOrders();
   if (config.telegramPolling) startTelegramPolling();
 }

@@ -53,3 +53,11 @@ export function parseVisitDays(s) {
   return String(s).toLowerCase().split(/[\s,،]+/).map((x) => x.slice(0, 3))
     .filter((x) => WEEKDAYS.includes(x));
 }
+
+/** رقم كتبه الزبون بالموقع -> رقم دولي أرقام بس، أو null إذا مش رقم تلفون */
+export function customerPhone(p) {
+  const s = normPhone(String(p ?? "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  if (/^05[69]\d{7}$/.test(s)) return "970" + s.slice(1);
+  if (/^05\d{8}$/.test(s)) return "972" + s.slice(1);
+  return /^\d{9,15}$/.test(s) ? s : null;
+}

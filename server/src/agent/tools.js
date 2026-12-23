@@ -6,7 +6,7 @@ import { sendText, notifyOwner, emitEvent } from "../messaging.js";
 import { setContactName } from "../business/contacts.js";
 import {
   searchProducts, getProduct, addProduct, updateProduct, recordSale, cancelSale,
-  lowStock, inventoryValue, addExpense, salesOn,
+  lowStock, inventoryValue, addExpense, salesOn, atSupplier,
 } from "../business/inventory.js";
 import {
   addSupplier, updateSupplier, getSupplier, listSuppliers, supplierDebt, supplierStatement,
@@ -22,7 +22,7 @@ import { dailySummary, formatDailyReport, supplierVisitBrief } from "../business
 import { listCustomers, customerProfile, addDebt, payDebt } from "../business/customers.js";
 import { addService, SERVICE_CATEGORIES } from "../business/services.js";
 import { currentShift, shiftSummary, cashMovement } from "../business/cash.js";
-import { afterSale, notifyRepairCustomer, AUTO_NOTIFY_STATUSES } from "../notifications.js";
+import { afterSale, notifyOrder, notifyRepairCustomer, AUTO_NOTIFY_STATUSES } from "../notifications.js";
 
 // ---------- مساعدات ----------
 const S = (description) => ({ type: "string", description });
@@ -41,7 +41,7 @@ const ownerProduct = (p) => ({
 // الزبون ما بيشوف التكلفة ولا التاجر ولا الكمية بالضبط
 const customerProduct = (p) => ({
   id: p.id, name: p.name, category: p.category,
-  available: p.quantity > 0,
+  available: p.quantity > 0 || atSupplier(p.id),
   price: p.sell_price > 0 ? p.sell_price : null,
   price_note: p.sell_price > 0 ? undefined : "السعر مش محدد — لازم نسأل صاحب المحل، لا تخترع سعر",
 });
@@ -543,8 +543,7 @@ export const TOOLS = [
     }, ["items"]),
     run: async ({ shop, phone, contact }, i) => {
       const o = createCustomerOrder(shop.id, { ...i, customer_phone: phone, customer_name: i.customer_name || contact?.name });
-      await notifyOwner(shop, `🛒 طلب جديد #${o.id} من ${o.customer_name || ""} ${o.customer_phone}\n${o.items.map((x) => `• ${x.quantity}× ${x.name}`).join("\n")}\n💰 ${money(o.total, shop.currency)} — ${o.fulfillment === "delivery" ? `توصيل: ${o.address || "?"}` : "استلام من المحل"}`);
-      emitEvent(shop, "order.created", o);
+      await notifyOrder(shop, o);
       return { order_id: o.id, total: o.total, status: o.status_label };
     },
   },

@@ -9,6 +9,7 @@ import { useShop } from "../shop";
 import { printSale } from "../print";
 
 interface Line { product_id?: number; name: string; quantity: number; unit_price: number; max?: number }
+const LIMIT = 200;
 interface SaleResult { sale_id: number; total: number; profit: number; low_stock_now: { name: string; quantity: number }[] }
 
 export default function Pos() {
@@ -38,7 +39,9 @@ export default function Pos() {
     const ids=best?.map(b=>b.product_id)||[];
     const rows=(products||[]).filter(p=>!filter||(filter==="*" ? stars.includes(p.id):filter==="#"?ids.includes(p.id):p.category===filter));
     if(filter==="#")rows.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));
-    return rows.filter((p) => !w || p.name.toLowerCase().includes(w) || (p.category || "").toLowerCase().includes(w) || p.barcode === w);
+    const found=rows.filter((p) => !w || p.name.toLowerCase().includes(w) || (p.category || "").toLowerCase().includes(w) || p.barcode?.toLowerCase() === w);
+    // الموجود بالمحل أول، وبعده بضاعة التجار اللي كميتها صفر
+    return [...found.filter(p=>p.quantity>0),...found.filter(p=>p.quantity<=0)];
   }, [products, q,filter,stars,best]);
 
   const add = (p: Product, source?:HTMLElement) => {
@@ -129,7 +132,7 @@ export default function Pos() {
         {!products&&!error&&<Skeleton/>}
         {products&&!shown.length&&<p>ما في منتجات مطابقة</p>}
         <div className="products-grid">
-          {shown.map((p) => (
+          {shown.slice(0,LIMIT).map((p) => (
             <div className="tile product" key={p.id}>
             <button className="star" aria-label="المفضلة" aria-pressed={stars.includes(p.id)} onClick={()=>{
               const next=stars.includes(p.id)?stars.filter(id=>id!==p.id):[...stars,p.id];save(next);localStorage.setItem(storage,JSON.stringify(next))
@@ -141,6 +144,7 @@ export default function Pos() {
             </button></div>
           ))}
         </div>
+        {shown.length>LIMIT&&<p className="muted">ظاهر {LIMIT} من {shown.length}. اكتب بالبحث لتلاقي الباقي.</p>}
       </section>
       <section ref={cartRef} className="card cart">
         <h2><ShoppingCart/> السلة</h2>

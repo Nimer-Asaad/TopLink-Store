@@ -10,13 +10,13 @@ export default function Settings() {
     name: s.name, owner_name: s.owner_name || "", currency: s.currency, timezone: s.timezone, info: s.info || "",
     morning_time: s.morning_time, report_time: s.report_time, telegram_chat_id: s.telegram_chat_id || "",
     wa_phone_number_id: s.wa_phone_number_id || "", wa_token: "", wa_template_name: s.wa_template_name || "", wa_template_lang: s.wa_template_lang || "",
-    receipt_phone: s.receipt_phone || "", receipt_address: s.receipt_address || "", receipt_footer: s.receipt_footer || "", receipt_format: s.receipt_format || "80mm",
+    store_whatsapp: s.store_whatsapp || "", store_contact: s.store_contact || "", store_hours: s.store_hours || "", delivery_areas: s.delivery_areas || "", receipt_phone: s.receipt_phone || "", receipt_address: s.receipt_address || "", receipt_footer: s.receipt_footer || "", receipt_format: s.receipt_format || "80mm",
   });
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
     const body: Record<string, string | null> = { ...v };
     if (!v.wa_token) delete body.wa_token; // ما منمسح التوكن إذا الخانة فاضية
-    for (const k of ["telegram_chat_id", "wa_phone_number_id", "wa_template_name", "wa_template_lang", "receipt_phone", "receipt_address", "receipt_footer"]) if (body[k] === "") body[k] = null;
+    for (const k of ["telegram_chat_id", "wa_phone_number_id", "wa_template_name", "wa_template_lang", "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "receipt_phone", "receipt_address", "receipt_footer"]) if (body[k] === "") body[k] = null;
     try { await api.patch("/shop", body); await refresh(); toast("✅ انحفظت الإعدادات"); setErr(null); } catch (e) { setErr((e as Error).message); }
   };
   return (
@@ -34,6 +34,15 @@ export default function Settings() {
           <Field label="تقرير آخر اليوم"><input type="time" {...bind("report_time")} /></Field>
         </div>
         <Field label="معلومات للبوت (الدوام، العنوان، سياسات) — البوت بيجاوب الزباين منها"><textarea rows={3} {...bind("info")} /></Field>
+      </div>
+      <div className="card" style={{ marginTop: 12 }}>
+        <h3>🛒 المتجر على الإنترنت</h3>
+        <div className="form">
+          <Field label="واتساب زر «اسأل عن المنتج» (رقم البوت)"><input {...bind("store_whatsapp")} dir="ltr" placeholder="9705XXXXXXXX" /></Field>
+          <Field label="رقم التواصل مع المحل"><input {...bind("store_contact")} dir="ltr" placeholder="9705XXXXXXXX" /></Field>
+          <Field label="الدوام"><input {...bind("store_hours")} placeholder="كل يوم من 5 لـ 10 المسا" /></Field>
+        </div>
+        <Field label="مناطق التوصيل وأسعارها، كل منطقة بسطر"><textarea rows={4} {...bind("delivery_areas")} placeholder={"الضفة الغربية = 20\nالقدس = 30"} /></Field>
       </div>
       <div className="card" style={{ marginTop: 12 }}>
         <h3>🖨️ الفاتورة المطبوعة</h3>

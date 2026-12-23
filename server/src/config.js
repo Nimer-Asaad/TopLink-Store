@@ -1,11 +1,18 @@
 import "dotenv/config";
+import path from "node:path";
 
 const env = (k, d) => (process.env[k] && process.env[k].trim()) || d;
 
 export const config = {
   port: Number(env("PORT", 3000)),
   dbPath: env("DB_PATH", "./data/shop.db"),
+  // صور منتجات التجار (ملفات). الافتراضي: مجلد images جنب قاعدة البيانات
+  imagesDir: path.resolve(env("IMAGES_DIR", path.join(path.dirname(env("DB_PATH", "./data/shop.db")), "images"))),
   adminToken: env("ADMIN_TOKEN", ""),
+  // سر بوت الواتساب الخارجي مشان يسجّل طلبات (POST /api/bot-orders). فاضي = مسكّر
+  storeBotKey: env("STORE_BOT_KEY", ""),
+  // وين منبعت طلبات الموقع مشان البوت يوصّلها لصاحب المحل على الواتساب
+  storeOrdersUrl: env("STORE_ORDERS_URL", ""),
 
   // Claude
   modelOwner: env("MODEL_OWNER", "claude-haiku-5-5"),

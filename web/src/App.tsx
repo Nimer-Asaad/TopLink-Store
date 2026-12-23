@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Home, Store, Wallet, Package, Wrench, Users, Truck, Smartphone, ChartColumn, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
+import { Home, ShoppingBag, Store, Wallet, Package, Wrench, Users, Truck, Smartphone, ChartColumn, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api, sessionLogin, setKey } from "./api";
@@ -15,9 +15,12 @@ import Reports from "./pages/Reports";
 import Bot from "./pages/Bot";
 import Settings from "./pages/Settings";
 import Cash from "./pages/Cash";
+import Orders from "./pages/Orders";
+import { StoreFront } from "./store/Store";
+import { usePendingOrders } from "./orders";
 
 const NAV = [
-  ["/", Home, "الرئيسية"], ["/pos", Store, "نقطة البيع"], ["/repairs", Wrench, "الصيانة"], ["/inventory", Package, "المخزون"],
+  ["/", Home, "الرئيسية"], ["/pos", Store, "نقطة البيع"], ["/orders", ShoppingBag, "الطلبات"], ["/repairs", Wrench, "الصيانة"], ["/inventory", Package, "المخزون"],
   ["/customers", Users, "الزبائن والديون"], ["/suppliers", Truck, "الموردين"], ["/cash", Wallet, "الصندوق"], ["/services", Smartphone, "الخدمات"],
   ["/reports", ChartColumn, "التقارير"], ["/bot", Robot, "البوت"], ["/settings", Gear, "الإعدادات"],
 ] as const;
@@ -57,10 +60,12 @@ function Login() {
 export default function App() {
   const { me, loaded, logout } = useShop();
   const [open, setOpen] = useState(false);
+  const pending=usePendingOrders(!!me);
   const location=useLocation();
   const [dark,change]=useState(document.documentElement.dataset.theme==="dark");
   if (!loaded) return <Skeleton/>;
-  if (!me) return <Login />;
+  // الزائر بيشوف المتجر على الصفحة الرئيسية، وأي صفحة ثانية بتطلب تسجيل دخول
+  if (!me) return location.pathname === "/" ? <StoreFront closed={<Login />} /> : <Login />;
   return (
     <div className="layout">
       <aside className={open ? "open" : ""}>
@@ -68,7 +73,7 @@ export default function App() {
         <nav>
           {NAV.map(([to, Icon, label]) => (
             <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)}>
-              <Icon size={20}/> {label}
+              <Icon size={20}/> {label}{to==="/orders"&&pending>0&&<span className="count">{pending}</span>}
             </NavLink>
           ))}
         </nav>
@@ -88,6 +93,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/pos" element={<Pos />} />
+          <Route path="/orders" element={<Orders />} />
           <Route path="/cash" element={<Cash />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/repairs" element={<Repairs />} />

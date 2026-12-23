@@ -429,3 +429,37 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS supplier_prices_product ON supplier_prices(shop_id,product_id,id);
 `);
+
+// ---------- بضاعة التاجر بالمتجر + طلبات الموقع ----------
+addColumn("shops", "store_whatsapp", "TEXT"); // رقم زر الواتساب بالمتجر
+addColumn("shops", "store_contact", "TEXT"); // رقم المحل للتواصل المباشر
+addColumn("shops", "store_hours", "TEXT");
+addColumn("shops", "delivery_areas", "TEXT"); // سطر لكل منطقة: الاسم = السعر
+addColumn("customer_orders", "area", "TEXT");
+addColumn("customer_orders", "delivery_fee", "REAL NOT NULL DEFAULT 0");
+addColumn("customer_orders", "forwarded_at", "TEXT"); // متى وصل لبوت الواتساب الخارجي
+addColumn("customer_orders", "source", "TEXT NOT NULL DEFAULT 'whatsapp'"); // whatsapp | website
+addColumn("customer_orders", "client_key", "TEXT"); // من صفحة الزبون: نفس الطلب مرتين بينحفظ مرة
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS customer_orders_key ON customer_orders(shop_id, client_key);
+  -- منتجات موجودة عند التاجر: بتنعرض بالمتجر حتى لو كميتها بالمحل صفر
+  CREATE TABLE IF NOT EXISTS store_items (
+    product_id INTEGER PRIMARY KEY REFERENCES products(id),
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    code TEXT NOT NULL,              -- رقمه عند التاجر، مثال: atoz-123
+    card_id TEXT NOT NULL,           -- كل ألوان وموديلات المنتج بنفس الكرت
+    card_name TEXT NOT NULL,
+    card_image TEXT,
+    category TEXT NOT NULL,
+    subcategory TEXT NOT NULL,
+    description TEXT,
+    keywords TEXT,                   -- كلمات بحث من موقع التاجر
+    options TEXT NOT NULL,           -- JSON ["اللون","الموديل"]
+    choice TEXT NOT NULL,            -- JSON ["أحمر","A22"] بنفس ترتيب options
+    position INTEGER NOT NULL,
+    list_price REAL NOT NULL,        -- آخر سعر بيع من موقع التاجر، مشان نعرف إذا المحل غيّر السعر
+    available INTEGER NOT NULL,      -- موجود عند التاجر هلق
+    listed INTEGER NOT NULL DEFAULT 1, -- لسا على موقع التاجر
+    UNIQUE (shop_id, code)
+  );
+`);

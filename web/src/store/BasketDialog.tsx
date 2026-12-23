@@ -1,0 +1,95 @@
+import { useState } from "react";
+import { CircleCheck, Trash2 } from "lucide-react";
+import { Picture } from "../Media";
+import { ErrorBox, Field, Modal, useForm } from "../ui";
+import { call, money, totalOf, type Basket, type Line, type Shop, type StoreError } from "./catalog";
+import { Stepper } from "./ProductDialog";
+
+export function BasketDialog({ shop, lines, basket, reload, onClose }: {
+  shop: Shop; lines: Line[]; basket: Basket; reload: () => Promise<void>; onClose: () => void;
+}) {
+  const [step, setStep] = useState<"basket" | "buyer">("basket");
+  const { v, bind } = useForm({ name: "", phone: "", address: "", note: "", area: "" });
+  // نفس الرقم لكل محاولة، مشان لو ضاع الجواب ما ينحفظ الطلب مرتين
+  const [key] = useState(() => crypto.randomUUID());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<{ id: number; total: number } | null>(null);
+  const goods = totalOf(lines);
+  const area = shop.areas.find((a) => a.name === v.area);
+  const total = goods + (area?.fee ?? 0);
+
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setPlaced(await call(`orders/${shop.id}`, { key, ...v, total, items: lines.map((l) => ({ id: l.item.id, qty: l.qty })) }));
+      basket.clear();
+    } catch (e) {
+      const { status, message } = e as StoreError;
+      if (status === 409) {
+        await reload();
+        setStep("basket");
+      }
+      setError(status === 409 ? message + ". راجع السلة واطلب مرة ثانية." : status ? message : "ما انبعت الطلب. تأكد من الاتصال وحاول مرة ثانية.");
+    }
+    setBusy(false);
+  };
+
+  if (placed) {
+    return (
+      <Modal title="وصلنا طلبك" onClose={onClose}>
+        <CircleCheck className="success" size={64} />
+        <p className="done">رقم الطلب <b>{placed.id}</b>، والمجموع <b>{money(placed.total, shop.currency)}</b><br />رح نتصل فيك لتأكيد الطلب والتوصيل. الدفع كاش عند الاستلام.</p>
+        <div className="actions"><button className="primary" onClick={onClose}>رجوع للمنتجات</button></div>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title={step === "basket" ? "السلة" : "معلومات التوصيل"} onClose={onClose}>
+      <ErrorBox error={error} />
+      {!lines.length ? <p className="muted">السلة فاضية</p> : step === "basket" ? (
+        <>
+          {lines.map(({ card, item, qty }) => (
+            <div key={item.id} className="line">
+              <Picture name={card.name} url={item.image || card.image} />
+              <div>
+                <b>{card.name}</b>
+                {item.choice.length > 0 && <small className="muted">{item.choice.filter(Boolean).join("، ")}</small>}
+                <div className="row">
+                  <Stepper qty={qty} onChange={(n) => basket.set(item.id, n)} />
+                  <b className="price">{money(item.price * qty, shop.currency)}</b>
+                  <button className="ghost" aria-label={"حذف " + card.name} onClick={() => basket.set(item.id, 0)}><Trash2 size={18} /></button>
+                </div>
+              </div>
+            </div>
+          ))}
+          <div className="sum"><span>المجموع{shop.areas.length > 0 && <small className="muted"> بدون التوصيل</small>}</span><b className="price">{money(goods, shop.currency)}</b></div>
+          <button className="primary wide" onClick={() => { setError(null); setStep("buyer"); }}>متابعة الطلب</button>
+        </>
+      ) : (
+        <form className="buyer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <Field label="الاسم"><input required maxLength={100} autoComplete="name" {...bind("name")} /></Field>
+          <Field label="رقم الهاتف"><input required type="tel" dir="ltr" maxLength={40} autoComplete="tel" {...bind("phone")} /></Field>
+          {shop.areas.length > 0 && (
+            <Field label="منطقة التوصيل">
+              <select required {...bind("area")}>
+                <option value="">اختر المنطقة</option>
+                {shop.areas.map((a) => <option key={a.name} value={a.name}>{a.name} — {money(a.fee, shop.currency)}</option>)}
+              </select>
+            </Field>
+          )}
+          <Field label="العنوان: البلد والشارع"><input required maxLength={300} autoComplete="street-address" {...bind("address")} /></Field>
+          <Field label="ملاحظة (اختياري)"><textarea rows={2} maxLength={500} {...bind("note")} /></Field>
+          <p className="muted">الدفع كاش عند الاستلام. رح نتصل فيك لتأكيد الطلب والتوصيل.</p>
+          {area && <div className="muted">المنتجات {money(goods, shop.currency)} + التوصيل {money(area.fee, shop.currency)}</div>}
+          <div className="sum"><span>المجموع</span><b className="price">{money(total, shop.currency)}</b></div>
+          <div className="actions">
+            <button type="button" disabled={busy} onClick={() => setStep("basket")}>رجوع</button>
+            <button className="primary" disabled={busy}>{busy ? "عم ينبعت..." : "إرسال الطلب"}</button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}

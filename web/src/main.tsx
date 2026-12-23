@@ -7,7 +7,8 @@ import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
 import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
 import "./styles.css";
 import "./design.css";
-import { Catalog, Tracking } from "./Public";
+import { Tracking } from "./Public";
+import { StorePage } from "./store/Store";
 document.documentElement.dataset.theme=localStorage.getItem("theme")||"light";
 
 createRoot(document.getElementById("root")!).render(
@@ -15,7 +16,7 @@ createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/track/:token" element={<Tracking/>}/>
-        <Route path="/store/:id" element={<Catalog/>}/>
+        <Route path="/store/:id" element={<StorePage/>}/>
         <Route path="*" element={<ShopProvider><App/></ShopProvider>}/>
       </Routes>
     </BrowserRouter>

@@ -18,7 +18,7 @@ import { listRepairs, getRepair, REPAIR_STATUS } from "./business/repairs.js";
 import { inquiriesForRepair } from "./business/suppliers.js";
 import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./business/customers.js";
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
-import { listCustomerOrders } from "./business/orders.js";
+import { listCustomerOrders, parseAreas } from "./business/orders.js";
 import { dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { runAction } from "./agent/tools.js";
@@ -82,8 +82,10 @@ export function apiRouter() {
   r.patch("/shop", wrap((req) => {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
       "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",
-      "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled"];
+      "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled",
+      "store_whatsapp", "store_contact", "store_hours", "delivery_areas"];
     const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
+    parseAreas(patch.delivery_areas); // بيرفض السطر الغلط قبل الحفظ
     return { shop: publicShop(updateShop(req.shop.id, patch)) };
   }));
 

@@ -10,6 +10,10 @@ export function getProduct(shopId, id) {
   return one("SELECT * FROM products WHERE shop_id = ? AND id = ?", shopId, id);
 }
 
+/** المنتج موجود عند التاجر هلق، فبنقدر نبيعه أونلاين حتى لو كميته بالمحل صفر */
+export const atSupplier = (productId) =>
+  !!one("SELECT 1 FROM store_items WHERE product_id = ? AND listed = 1 AND available = 1", productId);
+
 /** بحث مرن: كل كلمة لازم تكون موجودة بالاسم أو التصنيف أو الملاحظات */
 export function searchProducts(shopId, query = "", { limit = 25, inStockOnly = false } = {}) {
   const words = String(query).trim().split(/\s+/).filter(Boolean).slice(0, 6);

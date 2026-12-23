@@ -149,3 +149,43 @@ export function salesByDay(shopId, from, to) {
   for (const {date} of services) if(!dates.has(date))sales.push({date,count:0,revenue:0,profit:0});
   return sales.sort((a,b)=>a.date.localeCompare(b.date)).map((x) => ({ ...x, revenue: round2(x.revenue), profit: round2(x.profit), services_profit: round2(sp[x.date] || 0) }));
 }
+
+/** ملخص لصاحب المحل عن طريق بوت الواتساب الخارجي. المبالغ بالأغورة، زي باقي كلامه معنا. */
+export function botReport(shopId, from, to) {
+  const shop = getShop(shopId);
+  const today = localDate(shop.timezone);
+  from ||= today;
+  to ||= from > today ? from : today;
+  if (![from, to].every((s) => /^\d{4}-\d\d-\d\d$/.test(s)) || from > to) throw new Error("تأكد من فترة التقرير");
+  const agorot = (n) => Math.round((n || 0) * 100);
+  const days = salesByDay(shopId, from, to);
+  const sum = (key) => agorot(days.reduce((n, d) => n + d[key], 0));
+  const sold = all(
+    `SELECT si.name, SUM(si.quantity) AS qty, SUM(si.quantity * (si.unit_price - si.unit_cost)) AS profit
+     FROM sale_items si JOIN sales s ON s.id = si.sale_id
+     WHERE s.shop_id = ? AND s.local_date BETWEEN ? AND ? AND NOT (si.product_id IS NULL AND si.name LIKE 'توصيل%')
+     GROUP BY si.name ORDER BY qty DESC LIMIT 10`, shopId, from, to);
+  // created_at بتوقيت غرينتش، فمناخد يوم زيادة من كل جهة وبعدين منحسب اليوم المحلي
+  const orders = all(
+    `SELECT status, source, customer_phone, items, total, created_at FROM customer_orders
+     WHERE shop_id = ? AND created_at >= date(?, '-1 day') AND created_at < date(?, '+2 days')`, shopId, from, to)
+    .filter((o) => {
+      const day = localDate(shop.timezone, new Date(o.created_at.replace(" ", "T") + "Z"));
+      return day >= from && day <= to;
+    });
+  const wanted = new Map();
+  for (const o of orders) for (const i of JSON.parse(o.items)) wanted.set(i.name, (wanted.get(i.name) || 0) + i.quantity);
+  const count = (key, value) => orders.filter((o) => o[key] === value).length;
+  return {
+    from, to,
+    sales: { count: days.reduce((n, d) => n + d.count, 0), revenue: sum("revenue"), profit: sum("profit"), services_profit: sum("services_profit") },
+    sold: sold.map((s) => ({ name: s.name, qty: s.qty, profit: agorot(s.profit) })),
+    orders: {
+      count: orders.length, customers: new Set(orders.map((o) => o.customer_phone)).size,
+      total: orders.filter((o) => o.status !== "cancelled").reduce((n, o) => n + agorot(o.total), 0),
+      website: count("source", "website"), whatsapp: count("source", "whatsapp"),
+      pending: count("status", "pending"), confirmed: count("status", "confirmed"), completed: count("status", "completed"), cancelled: count("status", "cancelled"),
+      products: [...wanted].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty).slice(0, 10),
+    },
+  };
+}

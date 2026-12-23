@@ -28,6 +28,17 @@ export async function notifySale(shop, sale, { by } = {}) {
   emitEvent(shop, "sale.created", sale);
 }
 
+/** طلب جديد من زبون (واتساب أو الموقع) */
+export async function notifyOrder(shop, o) {
+  await notifyOwner(shop, [
+    `🛒 طلب جديد #${o.id}${o.source === "website" ? " من الموقع" : ""} من ${o.customer_name || ""} ${o.customer_phone}`,
+    ...o.items.map((x) => `• ${x.quantity}× ${x.name}`),
+    `💰 ${money(o.total, shop.currency)} — ${o.fulfillment === "delivery" ? `توصيل${o.delivery_fee ? ` ${o.area} (${money(o.delivery_fee, shop.currency)})` : ""}: ${o.address || "?"}` : "استلام من المحل"}`,
+    ...(o.note ? [`📝 ${o.note}`] : []),
+  ].join("\n"));
+  emitEvent(shop, "order.created", o);
+}
+
 /** تنبيه نقص مخزون — مرة وحدة باليوم لكل منتج */
 export async function notifyLowStock(shop, products) {
   const today = localDate(shop.timezone);
