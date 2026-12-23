@@ -1,7 +1,7 @@
 {
-  "name": "pos-ai",
+  "name": "toplink-store",
   "private": true,
-  "description": "نظام نقطة بيع لمحل تلفونات (React + Node) مع بوت واتساب ذكي (Claude)",
+  "description": "متجر TopLink على الإنترنت مع صفحة إدارة (React + Node)",
   "scripts": {
     "setup": "npm ci --prefix server && npm ci --prefix web",
     "build": "npm run build --prefix web",

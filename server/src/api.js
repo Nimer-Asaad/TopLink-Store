@@ -19,8 +19,9 @@ import { inquiriesForRepair } from "./business/suppliers.js";
 import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./business/customers.js";
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
 import { listCustomerOrders, parseAreas } from "./business/orders.js";
-import { dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
+import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
+import { askBot } from "./bot-client.js";
 import { runAction } from "./agent/tools.js";
 import { handleIncoming } from "./agent/brain.js";
 import { localDate } from "./util.js";
@@ -88,6 +89,16 @@ export function apiRouter() {
     parseAreas(patch.delivery_areas); // بيرفض السطر الغلط قبل الحفظ
     return { shop: publicShop(updateShop(req.shop.id, patch)) };
   }));
+
+  // ----- صفحة إدارة المتجر -----
+  r.get("/admin/report", wrap((req) => {
+    const report = storeReport(req.shop.id, req.query.from, req.query.to);
+    const month = localDate(req.shop.timezone, new Date(Date.now() - 29 * 86400000));
+    return { ...report, today: today(req.shop), days: salesByDay(req.shop.id, month, today(req.shop)) };
+  }));
+  r.get("/admin/bot/summary", wrap((req) => askBot("summary", { from: req.query.from, to: req.query.to })));
+  r.get("/admin/bot/conversations", wrap(() => askBot("conversations", { limit: 100 })));
+  r.get("/admin/bot/conversations/:id", wrap((req) => askBot("conversations/" + encodeURIComponent(req.params.id))));
 
   // ----- لوحة التحكم -----
   r.get("/dashboard", wrap((req) => {

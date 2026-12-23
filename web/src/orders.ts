@@ -7,7 +7,7 @@ import { toast } from "./ui";
 export const ordersChanged = () => window.dispatchEvent(new Event("orders"));
 
 /** عدد الطلبات اللي بتستنى تأكيد، مع تنبيه لما يوصل طلب جديد */
-export function usePendingOrders(signedIn: boolean) {
+export function usePendingOrders(signedIn: boolean, quiet = false) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (!signedIn) return;
@@ -16,7 +16,7 @@ export function usePendingOrders(signedIn: boolean) {
       try {
         const orders = await api.get<CustomerOrder[]>("/customer-orders?status=pending");
         const newest = orders[0]?.id ?? 0;
-        if (latest !== null && newest > latest) toast("🛒 وصل طلب جديد");
+        if (!quiet && latest !== null && newest > latest) toast("🛒 وصل طلب جديد");
         latest = Math.max(latest ?? 0, newest);
         setCount(orders.length);
       } catch {
@@ -30,6 +30,6 @@ export function usePendingOrders(signedIn: boolean) {
       clearInterval(timer);
       window.removeEventListener("orders", load);
     };
-  }, [signedIn]);
+  }, [signedIn, quiet]);
   return count;
 }

@@ -5,7 +5,7 @@ import { all, one } from "./db.js";
 import { config } from "./config.js";
 import { createCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
-import { botReport } from "./business/reports.js";
+import { storeReport } from "./business/reports.js";
 import { notifyOrder } from "./notifications.js";
 import { forwardOrders } from "./order-webhook.js";
 import { customerPhone } from "./util.js";
@@ -165,7 +165,7 @@ export function storeRoutes(router) {
     const shop = openShop();
     if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
     try {
-      res.set("Cache-Control", "no-store").json(botReport(shop.id, req.query.from, req.query.to));
+      res.set("Cache-Control", "no-store").json(storeReport(shop.id, req.query.from, req.query.to));
     } catch (e) {
       res.status(400).json({ error: e.message });
     }

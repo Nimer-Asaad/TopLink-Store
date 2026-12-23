@@ -229,3 +229,33 @@ test("طلب الموقع بيوصل للبوت موقّع، وبينعاد لح
     bot.close();
   }
 });
+
+test("صفحة الإدارة: التقرير لصاحب المحل، ومحادثات البوت بتمر من السيرفر بالسر", async () => {
+  const { createServer } = await import("node:http");
+  const { config } = await import("../src/config.js");
+  for (const url of ["/admin/report", "/admin/bot/conversations"]) assert.equal((await fetch(base + url)).status, 401);
+  const report = await owner("GET", "/admin/report");
+  assert.equal(report.sales.count, (await owner("GET", "/sales")).length);
+  assert.equal(report.sales.without_cost, 1, "المنتج اللي راح ما إله تكلفة");
+  assert.equal(report.days.at(-1).date, report.today);
+
+  assert.equal((await fetch(base + "/admin/bot/summary", { headers: H })).status, 503, "مش مربوط");
+  const asked = [];
+  const bot = createServer((req, res) => {
+    asked.push([req.url, req.headers.authorization]);
+    if (req.url.includes("broken")) return res.writeHead(500).end();
+    res.end(JSON.stringify([{ id: 7 }]));
+  });
+  bot.listen(0, "127.0.0.1");
+  await new Promise((r) => bot.once("listening", r));
+  config.storeOrdersUrl = `http://127.0.0.1:${bot.address().port}/store-orders`;
+  try {
+    assert.deepEqual(await owner("GET", "/admin/bot/conversations"), [{ id: 7 }]);
+    await owner("GET", "/admin/bot/conversations/a%2Fb");
+    assert.deepEqual(asked, [["/store-admin/conversations?limit=100", "Bearer bot-secret"], ["/store-admin/conversations/a%2Fb", "Bearer bot-secret"]]);
+    assert.equal((await fetch(base + "/admin/bot/conversations/broken", { headers: H })).status, 503);
+  } finally {
+    config.storeOrdersUrl = "";
+    bot.close();
+  }
+});
