@@ -150,6 +150,7 @@ test("الأخبار بتطلع للبوت من 9 الصبح، وبتنعاد إ
   run("UPDATE owner_notices SET sent=1, tried=0");
   run("INSERT INTO owner_notices(shop,text) VALUES(?,?)", id, "خبر");
   site.notices = [];
+  process.env.PUBLIC_APP_URL = "https://shop.test";
   site.told = false;
   const midnight = night(1, "22:30").getTime(), morning = night(2, "09:30").getTime();
   await sendNotices(midnight);
@@ -157,6 +158,7 @@ test("الأخبار بتطلع للبوت من 9 الصبح، وبتنعاد إ
   await sendNotices(morning);
   await sendNotices(morning + 60000);
   assert.equal(site.notices.length, 1);
+  assert.equal(site.notices[0].text, "خبر\nhttps://shop.test/settings#ovi");
   site.told = true;
   await sendNotices(morning + 31 * 60000);
   await sendNotices(morning + 65 * 60000);

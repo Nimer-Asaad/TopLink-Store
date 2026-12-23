@@ -233,6 +233,13 @@ main {
 .toolbar h3 {
   margin: 0;
 }
+.sources {
+  align-items: center;
+}
+.picks select {
+  flex: 0 1 200px;
+  min-width: 0;
+}
 .metrics {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
@@ -518,6 +525,9 @@ details summary {
   .shelf button,
   .card {
     padding: 11px;
+  }
+  .picks select {
+    flex: 1 1 40%;
   }
   .toolbar input,
   .toolbar select {

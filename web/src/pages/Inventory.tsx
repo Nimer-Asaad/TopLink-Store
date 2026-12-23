@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Skeleton } from "../ui";
 import { Upload, Picture } from "../Media";
 import { useShop } from "../shop";
 import { api } from "../api";
 import type { Product } from "../types";
 import { TAGS } from "../store/catalog";
+import { brandOf, kindOf, tally } from "../store/facets";
 import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
 
 const LIMIT = 200;
+const ALL = { supplier: "", brand: "", category: "", kind: "", state: "" };
+const NOBODY = "ما كتبت من مين";
 const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "" };
 
 function ProductForm({ product, onDone }: { product?: Product; onDone: () => void }) {
@@ -81,7 +84,24 @@ export default function Inventory() {
     } catch (e) { toast((e as Error).message); }
   };
   const [edit, setEdit] = useState<Product | "new" | null>(null);
-  const rows = (data || []).filter((p) => (!mine || p.supplied === null) && (!out || p.stopped === 1));
+  const [pick, setPick] = useState(ALL);
+  // بضاعة Ovi تقليد، فما بتنحسب على الشركة اللي اسمها مكتوب عليها
+  const facts = useMemo(() => (data || []).map((p) => ({
+    p, supplier: p.supplier || NOBODY, brand: p.supplier === "Ovi Mobile" ? "" : brandOf(p), category: p.category || "", kind: kindOf(p.name),
+    state: p.stopped ? "إنت علّمتها غير متوفرة" : p.quantity > 0 ? "موجودة عندك" : p.supplied ? "بمستودع الشركة" : "خلصانة",
+  })), [data]);
+  const keys = Object.keys(ALL) as (keyof typeof ALL)[];
+  const fits = (f: (typeof facts)[number], skip?: keyof typeof ALL) => (!mine || f.p.supplied === null) && (!out || f.p.stopped === 1) && keys.every((k) => k === skip || !pick[k] || f[k] === pick[k]);
+  const rows = facts.filter((f) => fits(f)).map((f) => f.p);
+  // كل التجار بضلوا ظاهرين حتى لو عددهم صفر مع باقي الفلاتر
+  const sources = tally(facts.map((f) => f.supplier)).map(([v]): [string, number] => [v, facts.filter((f) => f.supplier === v && fits(f, "supplier")).length]);
+  const facet = (k: keyof typeof ALL, label: string, all: string) => (
+    <select aria-label={label} value={pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.value })}>
+      <option value="">{all}</option>
+      {pick[k] && !facts.some((f) => f[k] === pick[k] && fits(f)) && <option value={pick[k]}>{pick[k]} (0)</option>}
+      {tally(facts.filter((f) => fits(f, k)).map((f) => f[k])).map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
+    </select>
+  );
   return (
     <>
       <div className="toolbar">
@@ -98,6 +118,19 @@ export default function Inventory() {
         }}>{live?"إغلاق المتجر":"فتح المتجر"}</button>
         {live&&<><a target="_blank" rel="noreferrer" href={"/store/"+me!.shop.id}>افتح المتجر ↗</a><button onClick={()=>navigator.clipboard.writeText(link).then(()=>toast("تم نسخ الرابط")).catch(()=>prompt("انسخ الرابط",link))}>نسخ رابط المتجر</button></>}
       </div>
+      <div className="chips sources" role="group" aria-label="من وين البضاعة">
+        <b>من وين:</b>
+        {[["", facts.filter((f) => fits(f, "supplier")).length] as [string, number], ...sources].map(([v, n]) => (
+          <button key={v} aria-pressed={pick.supplier === v} className={pick.supplier === v ? "primary" : ""} onClick={() => setPick({ ...pick, supplier: v })}>{v || "الكل"} ({n})</button>
+        ))}
+      </div>
+      <div className="toolbar picks">
+        {facet("brand", "الشركة", "كل الشركات")}
+        {facet("category", "التصنيف", "كل التصنيفات")}
+        {facet("kind", "النوع", "كل الأنواع")}
+        {facet("state", "التوفر", "التوفر: الكل")}
+        {Object.values(pick).some(Boolean) && <button onClick={() => setPick(ALL)}>مسح الفلتر</button>}
+      </div>
       <p className="muted">{rows.length} صنف. كل لون أو موديل محسوب صنف لحاله.</p>
       <ErrorBox error={error} />
       {!data&&!error&&<Skeleton/>}
@@ -107,7 +140,7 @@ export default function Inventory() {
           <tbody>
             {rows.slice(0, LIMIT).map((p) => (
               <tr key={p.id} className="clickable" onClick={() => setEdit(p)}>
-                <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<span className="badge warn">مخفي</span>}{p.tag&&<span className="badge good">{TAGS[p.tag]}</span>}<small className="muted from">{p.supplier ? `من: ${p.supplier}` : "ما كتبت من مين"}</small></td><td>{p.category}</td>
+                <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<span className="badge warn">مخفي</span>}{p.tag&&<span className="badge good">{TAGS[p.tag]}</span>}<small className="muted from">{p.supplier ? `من: ${p.supplier}` : NOBODY}</small></td><td>{p.category}</td>
                 <td>{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
                 <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}</td>
                 <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
