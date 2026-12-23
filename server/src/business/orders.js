@@ -3,7 +3,7 @@ import { one, all, run, tx } from "../db.js";
 import { normPhone, round2 } from "../util.js";
 import { atSupplier, getProduct, logMovement, recordSale } from "./inventory.js";
 
-export const ORDER_STATUS = { pending: "بانتظار تأكيد المحل", confirmed: "انطلب من التاجر", arrived: "وصل المحل", shipped: "طلع توصيل", completed: "مكتمل", cancelled: "ملغي" };
+export const ORDER_STATUS = { pending: "بانتظار تأكيد المحل", confirmed: "انطلب من مستودع الشركة", arrived: "وصل المحل", shipped: "طلع توصيل", completed: "مكتمل", cancelled: "ملغي" };
 
 /** "الضفة = 20 = ثاني يوم" بكل سطر -> [{name, fee, when}] بالشيكل. when = متى بيوصل بعد ما يصير المنتج بالمحل، ومش لازم. */
 export function parseAreas(text) {

@@ -55,7 +55,7 @@ export default function Admin() {
               <h3>الطلبات</h3>
               <table><tbody>
                 <tr><td>بانتظار التأكيد</td><td>{data.orders.pending}</td></tr>
-                <tr><td>انطلبت من التاجر</td><td>{data.orders.confirmed}</td></tr>
+                <tr><td>انطلبت من مستودع الشركة</td><td>{data.orders.confirmed}</td></tr>
                 <tr><td>وصلت المحل</td><td>{data.orders.arrived}</td></tr>
                 <tr><td>طلعت توصيل</td><td>{data.orders.shipped}</td></tr>
                 <tr><td>تسلّمت</td><td>{data.orders.completed}</td></tr>
