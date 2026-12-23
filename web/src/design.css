@@ -155,9 +155,16 @@ aside .brand {
   font-size: 23px;
   margin: 8px 0 20px;
 }
-.brand svg {
-  color: var(--primary);
-  transform: rotate(12deg);
+.brand img {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.full-logo {
+  width: 150px;
+  height: 150px;
+  margin: 0 auto;
+  border-radius: 50%;
 }
 aside nav a,
 aside .logout {
@@ -596,9 +603,7 @@ details summary {
   font-size: 22px;
 }
 .store .logo {
-  color: white;
-  background: linear-gradient(140deg, #3992ff, #135aff);
-  padding: 7px;
+  flex: none;
   width: 38px;
   height: 38px;
   border-radius: 12px;
@@ -1399,5 +1404,10 @@ td .badge {
   }
   .board .column:not(.shown) {
     display: none;
+  }
+}
+@media (max-width: 370px) {
+  .store .bar .name {
+    font-size: 15px;
   }
 }

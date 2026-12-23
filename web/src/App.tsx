@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { Home, ShoppingBag, Package, Smartphone, ExternalLink, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
+import { Home, ShoppingBag, Package, ExternalLink, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api, sessionLogin, setKey } from "./api";
@@ -36,7 +36,7 @@ function Login() {
         await refresh();
         setErr(sessionLogin?"تعذّر فتح حساب المحل":"المفتاح غلط — جرّب مرة ثانية");
       }}>
-        <div className="brand"><Smartphone size={40}/> <b>TopLink Store</b></div>
+        <img className="full-logo" src="/logo.webp" alt="TopLink Store"/>
         <h2>تسجيل الدخول</h2>
         {sessionLogin ? <input autoFocus required autoComplete="username" placeholder="اسم المستخدم" value={name} onChange={e=>setName(e.target.value)}/> :
           <p className="muted">ادخل مفتاح المحل (API key)</p>}
@@ -65,7 +65,7 @@ export default function App() {
   return (
     <div className="layout">
       <aside className={open ? "open" : ""}>
-        <div className="brand"><Smartphone size={33}/> {me.shop.name}</div>
+        <div className="brand"><img src="/mark.png" alt=""/> {me.shop.name}</div>
         <nav>
           {NAV.map(([to, Icon, label]) => (
             <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)}>
