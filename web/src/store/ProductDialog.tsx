@@ -17,8 +17,8 @@ export function Stepper({ qty, onChange }: { qty: number; onChange: (n: number) 
   );
 }
 
-export function ProductDialog({ card, shop, onClose, onAdd }: { card: Card; shop: Shop; onClose: () => void; onAdd: (item: Item, qty: number) => void }) {
-  const [chosen, setChosen] = useState<string[]>([]);
+export function ProductDialog({ card, code, shop, onClose, onAdd }: { card: Card; code: string; shop: Shop; onClose: () => void; onAdd: (item: Item, qty: number) => void }) {
+  const [chosen, setChosen] = useState(() => card.items.find((i) => i.id === code)?.choice ?? []);
   const [qty, setQty] = useState(1);
   const { item, values } = pick(card, chosen);
   const choose = (i: number, value: string) => setChosen(item.choice.map((old, j) => (j === i ? value : old)));

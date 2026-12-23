@@ -18,7 +18,7 @@ const WINDOW = 15 * 60_000;
 const agorot = (price) => Math.round(price * 100);
 
 /** المحل المنشور: رقم محدد، أو محل السيرفر، أو أول محل ناشر متجره */
-function openShop(id) {
+export function openShop(id) {
   const shop = one(
     `SELECT id, name, currency, COALESCE(NULLIF(store_whatsapp,''), receipt_phone) AS whatsapp, store_contact AS contact,
        store_hours AS hours, delivery_areas FROM shops

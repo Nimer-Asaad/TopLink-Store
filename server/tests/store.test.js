@@ -18,6 +18,7 @@ const { app } = await import("../src/server.js");
 const { all, one, run } = await import("../src/db.js");
 const { createShop } = await import("../src/business/shops.js");
 const { saveSupplierCatalog } = await import("../src/business/supplier-catalog.js");
+const { productPreview, withPreview } = await import("../src/preview.js");
 const { combine, detailsOf } = await import("../scripts/import-atoz.js");
 
 const shop = createShop({ name: "محل المتجر", owner_phone: "970599000009" });
@@ -86,6 +87,17 @@ test("بضاعة التاجر بتنعرض بدون تكلفة ولا كمية،
   assert.equal(picture.status, 200);
   assert.match(picture.headers.get("cache-control"), /immutable/);
   assert.equal((await fetch(base + "/images/..%2fstore.db")).status >= 400, true);
+});
+
+test("رابط منتج واحد: الاسم والسعر والصورة للواتساب، والرمز الغلط بيفتح المتجر", () => {
+  assert.deepEqual(productPreview(undefined, "atoz-2", "https://shop.test"), {
+    title: "كفر (لون 2)", description: "20 شيكل · محل المتجر", image: "https://shop.test/api/images/atoz-a.webp", url: "https://shop.test/?p=atoz-2",
+  });
+  assert.equal(productPreview(shop.id, "atoz-3", "https://shop.test").description, "غير متوفر · محل المتجر");
+  assert.equal(productPreview(undefined, "atoz-999", "https://shop.test"), null);
+  const html = withPreview("<head><title>TopLink Store</title></head>", { title: 'كيبل "$&" <b>', description: "5", image: null, url: "https://shop.test/" });
+  assert.ok(html.includes('<meta property="og:title" content="كيبل &#34;$&#38;&#34; &#60;b&#62;" />'));
+  assert.ok(!html.includes("<b>") && !html.includes("og:image"));
 });
 
 test("إعادة النقل: الأسعار بتتحدث، واللي غيّره المحل بيضل، واللي راح بينخفى", async () => {

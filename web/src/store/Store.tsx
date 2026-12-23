@@ -1,15 +1,16 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Clock, MessageCircle, Search, ShoppingCart, SlidersHorizontal, Store as StoreIcon } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, getKey, sessionLogin } from "../api";
 import { Picture } from "../Media";
 import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
 import { appear, Banner, Brands, flyToBasket, WhatsappButton } from "./Highlights";
 import { call, canBuy, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
+import { Pager } from "./Pager";
 import { ProductDialog } from "./ProductDialog";
 
-const STEP = 40;
+const PER_PAGE = 24;
 type Account = { to: string; label: string } | null;
 const SIGN_IN = { to: "/login", label: "تسجيل الدخول" };
 const ADMIN = { to: "/", label: "حسابي" };
@@ -45,13 +46,25 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
   const basket = useBasket(shop.id);
   const [q, setQ] = useState("");
   const wanted = useDeferredValue(q);
-  const [category, setCategory] = useState("");
-  const [sub, setSub] = useState("");
+  // القسم والصفحة والمنتج المفتوح بالرابط: زر الرجوع بيرجّع خطوة، والرابط بينبعت لأي حدا
+  const [params] = useSearchParams();
+  const category = params.get("c") ?? "";
+  const sub = params.get("s") ?? "";
+  const code = params.get("p");
+  const inside = !!useLocation().state?.inside;
+  const navigate = useNavigate();
+  const go = useCallback((patch: Record<string, string>, replace = false) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(patch)) if (v) next.set(k, v); else next.delete(k);
+    void navigate({ search: next.toString() }, { replace, state: { inside: "p" in patch } });
+  }, [navigate]);
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [open, setOpen] = useState<Card | null>(null);
   const [showBasket, setShowBasket] = useState(false);
-  const [limit, setLimit] = useState(STEP);
-  const end = useRef<HTMLDivElement>(null);
+  const open = useMemo(() => (code ? cards.find((c) => c.items.some((i) => i.id === code)) : undefined), [cards, code]);
+  const setOpen = useCallback((c: Card) => go({ p: (c.items.find(canBuy) ?? c.items[0]).id }), [go]);
+  useEffect(() => { document.title = open?.name ?? shop.name; }, [open, shop]);
+  // المنتج اللي انفتح من المتجر بيرجع لمكانه، واللي انفتح من رابط بيضل بالمتجر
+  const close = () => { if (inside) void navigate(-1); else go({ p: "" }, true); };
 
   const categories = useMemo(() => [...new Set(cards.map((c) => c.category))], [cards]);
   const subs = useMemo(() => [...new Set(cards.filter((c) => c.category === category).map((c) => c.subcategory))], [cards, category]);
@@ -81,25 +94,23 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
     return list;
   }, [cards, texts, wanted, category, sub, filters]);
 
-  useEffect(() => setLimit(STEP), [shown]);
-  useEffect(() => {
-    if (limit >= shown.length) return;
-    const observer = new IntersectionObserver(([e]) => e.isIntersecting && setLimit((n) => n + STEP), { rootMargin: "800px" });
-    observer.observe(end.current!);
-    return () => observer.disconnect();
-  }, [limit, shown]);
+  const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get("page"))) || 1));
+  const firstPage = () => { if (params.has("page")) go({ page: "" }, true); window.scrollTo(0, 0); };
+  const turn = (n: number) => { go({ page: n > 1 ? String(n) : "" }); window.scrollTo(0, 0); };
 
   const lines = basket.linesIn(cards);
   const pieces = lines.reduce((n, l) => n + l.qty, 0);
-  const update = (patch: Partial<typeof NO_FILTERS>) => setFilters({ ...filters, ...patch });
+  const update = (patch: Partial<typeof NO_FILTERS>) => { setFilters({ ...filters, ...patch }); firstPage(); };
+  const search = (text: string) => { setQ(text); firstPage(); };
   const chips = (list: string[], on: string, choose: (c: string) => void) => (
     <div className="chips">
       {["", ...list].map((c) => <button key={c} aria-pressed={on === c} className={on === c ? "primary" : ""} onClick={() => choose(c)}>{c || "الكل"}</button>)}
     </div>
   );
 
-  const choose = (c: string) => { setCategory(c); setSub(""); };
-  const browsing = !q && !category && filters === NO_FILTERS;
+  const choose = (c: string) => { go({ c, s: "", page: "" }); window.scrollTo(0, 0); };
+  const browsing = !q && !category && filters === NO_FILTERS && page === 1;
 
   return (
     <div className="store">
@@ -112,13 +123,13 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
             <ShoppingCart />{pieces > 0 && <span className="count">{pieces}</span>}
           </button>
         </div>
-        <label className="search"><Search size={20} /><input type="search" placeholder="ابحث عن منتج" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <label className="search"><Search size={20} /><input type="search" placeholder="ابحث عن منتج" value={q} onChange={(e) => search(e.target.value)} /></label>
         {categories.length > 1 && chips(categories, category, choose)}
-        {subs.length > 1 && chips(subs, sub, setSub)}
+        {subs.length > 1 && chips(subs, sub, (s) => { go({ s, page: "" }); window.scrollTo(0, 0); })}
       </header>
       <main>
         {browsing && <Banner cards={cards} categories={categories} shop={shop} open={setOpen} choose={choose} />}
-        {browsing && <Brands cards={cards} choose={setQ} />}
+        {browsing && <Brands cards={cards} choose={search} />}
         <details className="filters">
           <summary><SlidersHorizontal size={17} /> ترتيب وتصفية <span className="muted">· {shown.length} منتج</span></summary>
           <div className="form">
@@ -133,12 +144,12 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
             <input type="number" min="0" placeholder="أقل سعر" value={filters.min} onChange={(e) => update({ min: e.target.value })} />
             <input type="number" min="0" placeholder="أعلى سعر" value={filters.max} onChange={(e) => update({ max: e.target.value })} />
             <label><input type="checkbox" checked={filters.stock} onChange={(e) => update({ stock: e.target.checked })} /> المتوفر فقط</label>
-            <button onClick={() => setFilters(NO_FILTERS)}>مسح</button>
+            <button onClick={() => { setFilters(NO_FILTERS); firstPage(); }}>مسح</button>
           </div>
         </details>
-        <div className="shelf">{shown.slice(0, limit).map((c) => <CardView key={c.id} card={c} currency={shop.currency} open={setOpen} />)}</div>
+        <div className="shelf">{shown.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((c) => <CardView key={c.id} card={c} currency={shop.currency} open={setOpen} />)}</div>
         {!shown.length && <p className="muted">لا توجد منتجات مطابقة</p>}
-        <div ref={end} />
+        <Pager page={page} pages={pages} turn={turn} />
       </main>
       {(shop.hours || shop.contact) && (
         <footer>
@@ -149,10 +160,10 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         </footer>
       )}
       {open && (
-        <ProductDialog card={open} shop={shop} onClose={() => setOpen(null)} onAdd={(item, qty) => {
+        <ProductDialog key={open.id} card={open} code={code!} shop={shop} onClose={close} onAdd={(item, qty) => {
           flyToBasket();
           basket.add(item.id, qty);
-          setOpen(null);
+          close();
           toast("✅ انضاف للسلة");
         }} />
       )}

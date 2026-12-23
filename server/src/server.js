@@ -8,6 +8,7 @@ import { all, one } from "./db.js";
 import { getShop, listShops, publicShop } from "./business/shops.js";
 import { whatsappRouter } from "./channels/whatsapp.js";
 import { apiRouter } from "./api.js";
+import { previewRoute } from "./preview.js";
 import fs from "node:fs";
 import { startTelegramPolling } from "./channels/telegram.js";
 import { handleIncoming } from "./agent/brain.js";
@@ -87,6 +88,7 @@ app.get("/simulator", simGuard, (_req, res) => res.sendFile(path.join(here, ".."
 // واجهة نقطة البيع (React) بعد البناء: web/dist
 const webDist = path.join(here, "..", "..", "web", "dist");
 if (fs.existsSync(webDist)) {
+  app.get(["/", "/store/:id"], previewRoute(path.join(webDist, "index.html")));
   app.use(express.static(webDist));
   app.get(/^\/(?!api\/|sim\/|webhook\/).*/, (_req, res) => res.sendFile(path.join(webDist, "index.html")));
 } else {

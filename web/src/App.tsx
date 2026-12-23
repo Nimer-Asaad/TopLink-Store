@@ -60,6 +60,8 @@ export default function App() {
   if (!loaded) return <Skeleton/>;
   // الزائر بيشوف المتجر على الصفحة الرئيسية، وأي صفحة ثانية بتطلب تسجيل دخول
   if (!me) return location.pathname === "/" ? <StoreFront closed={<Login />} /> : <Login />;
+  // رابط منتج من البوت: بينفتح بالمتجر حتى لصاحبه
+  if (location.pathname === "/" && new URLSearchParams(location.search).has("p")) return <Navigate to={`/store/${me.shop.id}${location.search}`} replace />;
   return (
     <div className="layout">
       <aside className={open ? "open" : ""}>
