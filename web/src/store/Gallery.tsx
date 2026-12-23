@@ -3,6 +3,7 @@ import { Maximize2, X } from "lucide-react";
 import { Picture } from "../Media";
 import { canBuy, type Card, type Item } from "./catalog";
 import "./gallery.css";
+import { howTo } from "./howto";
 
 type ProductInfo = {
   images: string[];
@@ -20,7 +21,7 @@ type Extra = { images?: string[]; how?: string[]; ratings?: Rating[] };
 const load = <T,>(file: string, signal: AbortSignal): Promise<Record<string, T> | null> =>
   fetch("/gallery/" + file + ".json", { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
-export function useProductInfo(id: string) {
+export function useProductInfo(id: string, name = "") {
   const [info, setInfo] = useState<ProductInfo>();
   useEffect(() => {
     setInfo(undefined);
@@ -31,16 +32,17 @@ export function useProductInfo(id: string) {
     Promise.all([load<ProductInfo>(file, controller.signal), load<Extra>("web", controller.signal)]).then(([own, web]) => {
       if (controller.signal.aborted) return;
       const base = own?.[id], more = web?.[id];
-      if (!base && !more) return;
+      const how = more?.how ?? (file === "ovi" ? null : howTo(name));
+      if (!base && !more && !how) return;
       setInfo({
         ...base,
         images: [...(base?.images ?? []), ...(more?.images ?? [])],
-        tabs: [...(base?.tabs ?? []), ...(more?.how ? [{ title: "كيف تستعمله", lines: more.how }] : [])],
+        tabs: [...(base?.tabs ?? []), ...(how ? [{ title: "كيف تستعمله", lines: how }] : [])],
         ratings: more?.ratings,
       });
     });
     return () => controller.abort();
-  }, [id]);
+  }, [id, name]);
   return info;
 }
 

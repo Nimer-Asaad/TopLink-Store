@@ -7,5 +7,18 @@
  "atoz-31833": {
   "how": ["افتح الماسك وثبّت الجوال في الوسط، مع إزالة الكفر السميك إذا لزم.", "صله ببلوتوث الجوال وافتح تطبيق DJI Mimo للتتبع والتصوير.", "افتح الأرجل الثلاث المدمجة إذا أردت تصوير نفسك بدون حمله.", "اسحب عصا التمديد لتصوير أوسع."],
   "ratings": [{ "source": "Digital Camera World", "stars": 4.5, "date": "2026-12", "note": "مراجعة خبراء: تتبع قوي وعصا مدمجة، لكن بعض الأزرار تحتاج أكثر من ضغطة", "url": "https://www.digitalcameraworld.com/cameras/gimbals/dji-osmo-mobile-8-review" }]
- }
+ },
+ "atoz-23740": { "ratings": [{"source":"Best Buy","stars":4.7,"count":1292,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/site/reviews/jbl-xtreme3-portable-bluetooth-speaker-black/6445548"}] },
+ "atoz-21673": { "ratings": [{"source":"Best Buy","stars":4.6,"count":1413,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/site/reviews/jbl-tune-510bt-wireless-on-ear-headphones/6501224"}] },
+ "atoz-31834": { "ratings": [{"source":"Best Buy","stars":4.7,"count":449,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/site/reviews/dji-osmo-mobile-7p-smartphone-3-axis-gimbal-stabilizer-gray/6614503"}] },
+ "atoz-27770": { "ratings": [{"source":"Best Buy","stars":4.4,"count":323,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/site/reviews/jbl-tune-flex-2-true-wireless-noise-cancelling-earbuds-2025-black/6611535"}] },
+ "atoz-30195": { "ratings": [{"source":"Best Buy","stars":4.6,"count":21,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/product/hyperx-cloud-stinger-2-wireless-gaming-headset-for-pc-black/JJG3J6WLRX/sku/6522923/reviews"}] },
+ "atoz-30200": { "ratings": [{"source":"Best Buy","stars":4.6,"count":646,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/product/hyperx-cloud-stinger-2-wired-gaming-headset-for-pc-black/JJG2RWXXJ8/sku/10115871/reviews"}] },
+ "atoz-30203": { "ratings": [{"source":"Best Buy","stars":4.6,"count":301,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/product/hyperx-cloud-iii-s-wireless-gaming-headset-for-pc-ps5-ps4-nintendo-switch-mac-and-mobile-black/JJG9TW94FQ/sku/6626286/reviews"}] },
+ "atoz-32085": { "ratings": [{"source":"Best Buy","stars":4.3,"count":84,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/product/eufy-robot-vacuum-omni-e28-and-roller-mop-with-faster-self-cleaning-detangle-brush-portable-carpet-cleaner-edge-cleaning-black/JJ858RYRGY/sku/6626039/reviews"}] },
+ "atoz-31835": { "ratings": [{"source":"Best Buy","stars":4.9,"count":234,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/site/reviews/dji-mic-3-2-tx-1-rx-charging-case-black/6634935"}] },
+ "atoz-31828": { "ratings": [{"source":"Best Buy","stars":4.6,"count":122,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/site/reviews/dji-rs-4-mini-combo-3-axis-gimbal-stabilizer-gray/6614502"}] },
+ "atoz-30191": { "ratings": [{"source":"Best Buy","stars":4.7,"count":905,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/site/reviews/hyperx-solocast-wired-cardioid-usb-condenser-gaming-microphone-white/6515380"}] },
+ "atoz-16316": { "ratings": [{"source":"Best Buy","stars":4.2,"count":11,"date":"2026-12","note":"المعدل محسوب من توزيع النجوم على الموقع","url":"https://www.bestbuy.com/site/reviews/tp-link-archer-c80-ac1900-mu-mimo-wi-fi-router-black/6423290"}] },
+ "atoz-27749": { "ratings": [{"source":"Walmart","stars":4.5,"count":691,"date":"2026-12","url":"https://www.walmart.com/reviews/product/20032907707"}] }
 }
