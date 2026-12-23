@@ -1,5 +1,5 @@
 {
-  "name": "pos-ai-web",
+  "name": "toplink-store-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -11,9 +11,7 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
-    "@zxing/browser": "^0.2.1",
     "lucide-react": "^1.95.0",
-    "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8"

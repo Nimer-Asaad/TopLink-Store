@@ -150,8 +150,8 @@ export function salesByDay(shopId, from, to) {
   return sales.sort((a,b)=>a.date.localeCompare(b.date)).map((x) => ({ ...x, revenue: round2(x.revenue), profit: round2(x.profit), services_profit: round2(sp[x.date] || 0) }));
 }
 
-/** ملخص لصاحب المحل عن طريق بوت الواتساب الخارجي. المبالغ بالأغورة، زي باقي كلامه معنا. */
-export function botReport(shopId, from, to) {
+/** ملخص المتجر لصفحة الإدارة ولبوت الواتساب الخارجي. المبالغ بالأغورة. */
+export function storeReport(shopId, from, to) {
   const shop = getShop(shopId);
   const today = localDate(shop.timezone);
   from ||= today;
@@ -165,6 +165,9 @@ export function botReport(shopId, from, to) {
      FROM sale_items si JOIN sales s ON s.id = si.sale_id
      WHERE s.shop_id = ? AND s.local_date BETWEEN ? AND ? AND NOT (si.product_id IS NULL AND si.name LIKE 'توصيل%')
      GROUP BY si.name ORDER BY qty DESC LIMIT 10`, shopId, from, to);
+  const unknown = one(
+    `SELECT COUNT(*) AS n FROM sale_items si JOIN sales s ON s.id = si.sale_id
+     WHERE s.shop_id = ? AND s.local_date BETWEEN ? AND ? AND si.unit_cost = 0 AND NOT (si.product_id IS NULL AND si.name LIKE 'توصيل%')`, shopId, from, to).n;
   // created_at بتوقيت غرينتش، فمناخد يوم زيادة من كل جهة وبعدين منحسب اليوم المحلي
   const orders = all(
     `SELECT status, source, customer_phone, items, total, created_at FROM customer_orders
@@ -178,7 +181,7 @@ export function botReport(shopId, from, to) {
   const count = (key, value) => orders.filter((o) => o[key] === value).length;
   return {
     from, to,
-    sales: { count: days.reduce((n, d) => n + d.count, 0), revenue: sum("revenue"), profit: sum("profit"), services_profit: sum("services_profit") },
+    sales: { count: days.reduce((n, d) => n + d.count, 0), revenue: sum("revenue"), profit: sum("profit"), services_profit: sum("services_profit"), without_cost: unknown },
     sold: sold.map((s) => ({ name: s.name, qty: s.qty, profit: agorot(s.profit) })),
     orders: {
       count: orders.length, customers: new Set(orders.map((o) => o.customer_phone)).size,

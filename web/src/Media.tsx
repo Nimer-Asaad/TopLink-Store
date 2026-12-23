@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getKey, sessionLogin } from "./api";
 import { Package, Cable, Headphones, BatteryCharging, Smartphone, PlugZap, Shield } from "lucide-react";
-import { Modal, toast } from "./ui";
+import { toast } from "./ui";
 
 export function Picture({ url, name = "" }: { url?: string | null; name?: string }) {
   if (!url) {
@@ -128,46 +128,5 @@ export function Upload({
         }
       }}
     />
-  );
-}
-
-export function Scanner({ close, scan }: { close: () => void; scan: (value: string) => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [error, setError] = useState("");
-  const listener = useRef(scan);
-  listener.current = scan;
-  useEffect(() => {
-    let ended = false,
-      controls: { stop: () => void } | undefined;
-    async function start() {
-      try {
-        const { BrowserMultiFormatReader } = await import("@zxing/browser");
-        if (ended) return;
-        controls = await new BrowserMultiFormatReader().decodeFromConstraints(
-          { video: { facingMode: { ideal: "environment" } } },
-          video.current!,
-          (result, _, reader) => {
-            if (result && !ended) {
-              ended = true;
-              reader.stop();
-              listener.current(result.getText());
-            }
-          },
-        );
-        if (ended) controls.stop();
-      } catch {
-        if (!ended) setError("تعذّر فتح الكاميرا. تأكّد من إذن الكاميرا واتصال HTTPS.");
-      }
-    }
-    start();
-    return () => {
-      ended = true;
-      controls?.stop();
-    };
-  }, []);
-  return (
-    <Modal title="وجّه الكاميرا نحو الباركود" onClose={close}>
-      {error || <video ref={video} playsInline muted style={{ width: "100%" }} />}
-    </Modal>
   );
 }

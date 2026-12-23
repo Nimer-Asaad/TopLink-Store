@@ -17,7 +17,8 @@ export const atSupplier = (productId) =>
 /** بحث مرن: كل كلمة لازم تكون موجودة بالاسم أو التصنيف أو الملاحظات */
 export function searchProducts(shopId, query = "", { limit = 25, inStockOnly = false } = {}) {
   const words = String(query).trim().split(/\s+/).filter(Boolean).slice(0, 6);
-  let sql = "SELECT * FROM products WHERE shop_id = ? AND active = 1";
+  // supplied: null = بضاعة المحل نفسه، 1/0 = موجود عند التاجر أو لأ
+  let sql = "SELECT *, (SELECT listed AND available FROM store_items WHERE product_id = products.id) AS supplied FROM products WHERE shop_id = ? AND active = 1";
   const params = [shopId];
   for (const w of words) {
     sql += " AND (name LIKE ? OR IFNULL(category,'') LIKE ? OR IFNULL(notes,'') LIKE ? OR IFNULL(barcode,'') = ?)";
