@@ -6,7 +6,7 @@ import { canBuy, money, priceRange, TAGS, type Card, type Shop } from "./catalog
 const TURN = 5000;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-interface Slide { key: string; image?: ReactNode; label?: string; title: string; text: string; action: string; go: () => void }
+interface Slide { key: string; image?: ReactNode; label?: string; title: string; text: string; fees?: Shop["areas"]; action: string; go: () => void }
 
 /** المنتجات اللي عليها شارة أول، وبعدها الأقسام والتوصيل. ما في عروض من عنا: العرض بس اللي حطه صاحب المتجر. */
 export function Banner({ cards, categories, shop, open, choose }: { cards: Card[]; categories: string[]; shop: Shop; open: (c: Card) => void; choose: (category: string) => void }) {
@@ -31,7 +31,7 @@ export function Banner({ cards, categories, shop, open, choose }: { cards: Card[
     }),
     ...(shop.areas.length ? [{
       key: "delivery", image: <div className="picture placeholder"><Truck size={64} strokeWidth={1.4} /></div>, title: "التوصيل لباب بيتك",
-      text: `من ${money(Math.min(...shop.areas.map((a) => a.fee)), shop.currency)}، والدفع كاش عند الاستلام`, action: "ابدأ التسوق", go: () => document.querySelector(".shelf")?.scrollIntoView({ behavior: calm() ? "auto" : "smooth" }),
+      text: "الدفع كاش عند الاستلام", fees: shop.areas, action: "ابدأ التسوق", go: () => document.querySelector(".shelf")?.scrollIntoView({ behavior: calm() ? "auto" : "smooth" }),
     }] : []),
   ];
   const count = slides.length;
@@ -49,11 +49,12 @@ export function Banner({ cards, categories, shop, open, choose }: { cards: Card[
       onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
       onTouchStart={(e) => setTouch(e.touches[0].clientX)}
       onTouchEnd={(e) => { const by = e.changedTouches[0].clientX - touch; if (Math.abs(by) > 45) move(by > 0 ? 1 : -1); }}>
-      <div className="slide" key={slide.key}>
+      <div className={slide.fees ? "slide listed" : "slide"} key={slide.key}>
         <div className="words">
           {slide.label && <span className="label">{slide.label}</span>}
           <h2>{slide.title}</h2>
           <p>{slide.text}</p>
+          {slide.fees && <ul className="fees">{slide.fees.map((a) => <li key={a.name}>{a.name} <b>{money(a.fee, shop.currency)}</b></li>)}</ul>}
           <button onClick={slide.go}>{slide.action}</button>
         </div>
         {slide.image}
