@@ -187,11 +187,13 @@ export function decideOvi(shop, { number: n, action, name, kind, images, checked
  */
 export async function sendNotices(now = Date.now()) {
   if (!config.storeOrdersUrl || !config.storeBotKey) return;
+  // كل الأخبار لهلأ عن Ovi، وحلها من هالصفحة
+  const link = process.env.PUBLIC_APP_URL ? `\n${process.env.PUBLIC_APP_URL.trim().replace(/\/+$/, "")}/settings#ovi` : "";
   for (const { id, shop, text } of all("SELECT * FROM owner_notices WHERE sent=0 AND tried < ? AND created > datetime('now','-1 day') ORDER BY id LIMIT 5", now - PAUSE)) {
     if (localTime(one("SELECT timezone FROM shops WHERE id=?", shop).timezone, new Date(now)) < "09:00") continue;
     run("UPDATE owner_notices SET tried=? WHERE id=?", now, id);
     try {
-      const res = await signedPost(config.storeOrdersUrl.replace(/\/$/, "") + "/notice", { id: `shop-${id}`, text });
+      const res = await signedPost(config.storeOrdersUrl.replace(/\/$/, "") + "/notice", { id: `shop-${id}`, text: text + link });
       if ((await res.json()).told === true) run("UPDATE owner_notices SET sent=1 WHERE id=?", id);
     } catch (e) {
       console.error("خبر لصاحب المتجر ما وصل للبوت:", e.message);
