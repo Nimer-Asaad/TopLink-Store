@@ -1183,3 +1183,33 @@ td .badge {
   border-color: #e3e6ee;
   opacity: 1;
 }
+
+.slide .fees {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.slide .fees li {
+  padding: 3px 12px;
+  border-radius: 20px;
+  background: #ffffff2b;
+}
+@media (max-width: 620px) {
+  .slide.listed .picture {
+    display: none;
+  }
+  .slide.listed p {
+    margin-bottom: 6px;
+  }
+  .slide .fees {
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+  .slide .fees li {
+    padding: 1px 9px;
+    font-size: 13px;
+  }
+}
