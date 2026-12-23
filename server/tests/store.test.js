@@ -406,3 +406,10 @@ test("التاجر: ظاهر بالإدارة وبالطلب بس، وما بي�
   assert.ok(orders.some((o) => o.items.some((i) => i.supplier === "A to Z" && i.supplier_code)));
   for (const url of ["/catalog", "/public/catalog"]) assert.ok(!/A to Z|أبو علي|supplier/.test(await (await fetch(base + url)).text()), url);
 });
+
+test("بضاعة Ovi بس بتطلع بالقائمة مع original: false", async () => {
+  saveSupplierCatalog(shop.id, { name: "Ovi Mobile", prefix: "ovi" }, [entry(9, { id: "ovi-9", card: "ovi-9", cardName: "كفر سادة", options: [], choice: [] })]);
+  const cards = await catalog();
+  assert.ok(cards.length > 1);
+  assert.deepEqual(cards.filter((c) => "original" in c).map((c) => [c.id, c.original]), [["ovi-9", false]]);
+});

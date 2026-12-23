@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { CircleCheck, MessageCircle, Trash2, Truck } from "lucide-react";
 import { Picture } from "../Media";
 import { ErrorBox, Field, Modal, useForm } from "../ui";
-import { call, followLink, money, totalOf, type Basket, type Line, type Shop, type StoreError } from "./catalog";
+import { call, COPY, followLink, money, totalOf, type Basket, type Line, type Shop, type StoreError } from "./catalog";
 import { Stepper } from "./ProductDialog";
 
 export function BasketDialog({
@@ -178,6 +178,7 @@ export function BasketDialog({
               <Picture name={card.name} url={item.image || card.image} />
               <div>
                 <b>{card.name}</b>
+                {card.original === false && <small className="muted">{COPY}</small>}
                 {item.choice.length > 0 && <small className="muted">{item.choice.filter(Boolean).join("، ")}</small>}
                 <div className="row">
                   <Stepper qty={qty} onChange={(n) => basket.set(item.id, n)} />
