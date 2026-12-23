@@ -359,12 +359,17 @@ details summary {
   align-items: center;
 }
 .shelf {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 18px;
+  --columns: 5;
+  --space: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space);
   margin-top: 20px;
 }
 .shelf button {
+  flex: 0 0 calc((100% + var(--space)) / var(--columns) - var(--space));
+  min-width: 0;
   padding: 16px;
   gap: 8px;
   border-radius: 16px;
@@ -460,7 +465,7 @@ details summary {
     padding: 5px;
   }
   .shelf {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --columns: 3;
   }
 }
 @media (max-width: 1000px) {
@@ -496,7 +501,7 @@ details summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .shelf {
-    gap: 9px;
+    --space: 9px;
   }
   .cols-2 {
     grid-template-columns: minmax(0, 1fr);
@@ -508,7 +513,7 @@ details summary {
     font-size: 24px;
   }
   .shelf {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --columns: 2;
   }
   .shelf button,
   .card {
@@ -799,16 +804,6 @@ aside .count {
     height: 38vh;
   }
 }
-.store footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px 28px;
-  padding: 20px 16px;
-  background: var(--card);
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-}
 .about {
   margin: 0;
   line-height: 1.8;
@@ -855,9 +850,6 @@ td .badge {
 }
 
 /* حركات المتجر: كلها transform و opacity مشان تضل خفيفة عالموبايل */
-.store footer {
-  padding-bottom: 90px;
-}
 .banner {
   position: relative;
   overflow: hidden;
@@ -1227,6 +1219,7 @@ td .badge {
   margin: 24px 0 8px;
 }
 .pager button {
+  border-radius: 12px;
   min-width: 42px;
   height: 42px;
   padding: 0 6px;
@@ -1410,4 +1403,96 @@ td .badge {
   .store .bar .name {
     font-size: 15px;
   }
+}
+
+/* أسفل المتجر */
+.store-footer {
+  background: #101c35;
+  color: #cedaf0;
+  font-size: 15px;
+}
+.footer-inner {
+  max-width: 1352px;
+  margin: auto;
+  padding: 32px 16px 16px;
+  display: grid;
+  grid-template-columns: 1fr 2.4fr;
+  gap: 24px 32px;
+}
+.footer-shop { display: grid; gap: 12px; align-content: start; justify-items: start; }
+.footer-shop :is(strong,span,a), .footer-delivery h2, .footer-base :is(span,button) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.footer-shop strong { color: white; font-size: 21px; }
+.footer-shop img { border-radius: 10px; }
+.footer-shop a { color: #c3dbff; }
+.footer-shop a:hover { text-decoration: underline; }
+.store-footer svg { color: #83baff; }
+.footer-shop a svg { color: #61e2a7; }
+.footer-delivery { border-inline-start: 1px solid #31405b; padding-inline-start: 32px; }
+.footer-delivery h2 { margin: 0 0 16px; font-size: 17px; color: white; }
+.footer-delivery dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(126px,1fr));
+  gap: 10px;
+}
+.footer-delivery dl div {
+  background: #1a2a48;
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+.footer-delivery dd { margin: 3px 0 0; font-weight: 700; color: white; font-size: 17px; }
+.footer-base {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-top: 1px solid #31405b;
+  padding-top: 16px;
+}
+.footer-base button {
+  padding: 6px 12px;
+  color: white;
+  background: transparent;
+  border-color: #46597d;
+  border-radius: 20px;
+  font-size: 14px;
+}
+.footer-base button:hover { background: #23385d; }
+@media (max-width: 1500px) {
+  .footer-base { padding-inline-start: 76px; }
+}
+@media (max-width: 1000px) {
+  .footer-inner { grid-template-columns: 1fr; gap: 20px; padding-top: 24px; }
+  .footer-shop { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; }
+  .footer-delivery { border: 0; padding: 0; }
+}
+@media (max-width: 700px) {
+  .footer-inner { padding-bottom: 20px; }
+  .footer-shop { display: grid; }
+  .footer-delivery dl { grid-template-columns: 1fr; gap: 0; }
+  .footer-delivery h2 { margin-bottom: 6px; }
+  .footer-delivery dl div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    border-radius: 0;
+    background: transparent;
+    padding: 7px 0;
+  }
+  .footer-delivery dl div + div { border-top: 1px solid #263652; }
+  .footer-delivery dd { margin: 0; font-size: 15px; white-space: nowrap; }
+  .footer-base { flex-direction: column; align-items: stretch; padding-inline-start: 0; gap: 20px; }
+  .footer-base button { align-self: end; min-height: 40px; }
+}
+@media (max-width: 375px) {
+  .pager button { min-width: 0; flex: 0 1 35px; }
+  .pager span { font-size: 12px; }
 }

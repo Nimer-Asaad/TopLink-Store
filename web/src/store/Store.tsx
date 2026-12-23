@@ -1,5 +1,5 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Clock, MessageCircle, Search, ShoppingCart, SlidersHorizontal } from "lucide-react";
+import { ArrowUp, Banknote, Clock, Truck, MessageCircle, Search, ShoppingCart, SlidersHorizontal } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, getKey, sessionLogin } from "../api";
 import {Modal} from "../ui";
@@ -168,14 +168,33 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         {!shown.length && <p className="muted">لا توجد منتجات مطابقة</p>}
         <Pager page={page} pages={pages} turn={turn} />
       </main>
-      {(shop.hours || shop.contact) && (
-        <footer>
-          {shop.hours && <span><Clock size={17} /> الدوام: {shop.hours}</span>}
-          {shop.contact && <a href={"https://wa.me/" + shop.contact.replace(/\D/g, "")} target="_blank" rel="noopener noreferrer"><MessageCircle size={17} /> تواصل معنا: <bdi dir="ltr">+{shop.contact.replace(/\D/g, "")}</bdi></a>}
-          {shop.areas.length > 0 && <span>التوصيل: {shop.areas.map((a) => `${a.name} ${money(a.fee, shop.currency)}`).join(" · ")}</span>}
-          <span>الدفع كاش عند الاستلام</span>
-        </footer>
-      )}
+      <footer className="store-footer">
+        <div className="footer-inner">
+          <div className="footer-shop">
+            <strong><img src="/mark.png" width="36" height="36" alt="" />{shop.name}</strong>
+            {shop.hours && <span><Clock size={17} />{shop.hours}</span>}
+            {shop.contact && <a href={"https://wa.me/" + shop.contact.replace(/\D/g, "")} target="_blank" rel="noopener noreferrer">
+              <MessageCircle size={18} />تواصل معنا <bdi dir="ltr">+{shop.contact.replace(/\D/g, "")}</bdi>
+            </a>}
+          </div>
+          {shop.areas.length > 0 && <section className="footer-delivery">
+            <h2><Truck size={21} />مناطق التوصيل والأسعار</h2>
+            <dl>{shop.areas.map(a => (
+              <div key={a.name}>
+                <dt>{a.name}</dt>
+                <dd>{a.fee ? money(a.fee, shop.currency) : "مجاناً"}</dd>
+              </div>
+            ))}</dl>
+            {!!shop.offers?.free && <p>توصيل مجاني للطلبات من {money(shop.offers.free, shop.currency)} بعد الخصم</p>}
+          </section>}
+          <div className="footer-base">
+            <span><Banknote size={20} />الدفع نقداً عند الاستلام</span>
+            <button onClick={() => window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})}>
+              العودة للأعلى <ArrowUp size={16}/>
+            </button>
+          </div>
+        </div>
+      </footer>
       {open && (
         <ProductDialog key={open.id} card={open} code={code!} shop={shop} tools={item=><Tools card={open} code={item.id} fav={fav.includes(open.id)} compare={compare.includes(open.id)}
           toggle={()=>favorite(fav.includes(open.id)?fav.filter(x=>x!==open.id):[open.id,...fav])}
