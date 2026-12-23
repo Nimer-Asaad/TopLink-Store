@@ -596,8 +596,9 @@ details summary {
 
 /* ---------- المتجر العام ---------- */
 .store header {
-  background: white;
-  border-bottom: 1px solid var(--line);
+  background: #101c35;
+  border-bottom: 1px solid #243757;
+  box-shadow: 0 3px 10px #101c3515;
   position: sticky;
   top: 0;
   z-index: 10;
@@ -613,6 +614,35 @@ details summary {
   align-items: center;
   gap: 12px;
   margin-bottom: 10px;
+}
+.store header .bar, .store header .bar a { color: white; }
+.store header .logo { outline: 1px solid #415273; }
+.store header .basket { color: white; background: #203353; border-color: #425777; }
+.store header .search { background: white; }
+.store header .search:focus-within { box-shadow: 0 0 0 3px #539aff66; }
+.store header .chips {
+  justify-content: safe center;
+  scrollbar-width: thin;
+  scrollbar-color: #546b91 transparent;
+}
+.store header .chips button:not(.primary) {
+  background: #1b2c4b;
+  border-color: #35496b;
+  color: white;
+}
+.store header :is(.chips button:not(.primary),.basket):hover { background: #304b75; }
+.store header :focus-visible:not(input) { outline: 2px solid #9bcfff; outline-offset: -2px; }
+@media (min-width: 900px) {
+  .store header {
+    display: grid;
+    grid-template-columns: 235px minmax(0, 1fr) 235px;
+    align-items: center;
+    padding-top: 14px;
+  }
+  .store header .bar { grid-area: 1 / 1 / 2 / -1; margin-bottom: 0; }
+  .store header .search { grid-area: 1 / 2; z-index: 1; margin: 0; }
+  .store header .chips { grid-column: 1 / -1; padding: 14px 1px 8px; gap: 10px; }
+  .store header .chips + .chips { padding-top: 2px; }
 }
 .store .bar .name {
   font-size: 22px;
