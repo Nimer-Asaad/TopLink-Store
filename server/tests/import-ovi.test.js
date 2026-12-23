@@ -31,4 +31,6 @@ test("سعر الزائر للبيع، سعر الجملة للتكلفة، ور
   assert.match(items[0].description, /كوبي ون، مش أصلي/);
   const branded = readProduct(pageOf("OVI50", { isWholesale: true }), "OVI50");
   assert.deepEqual(combine([branded], [branded]), [], "اللي عليه علبة ماركة ثانية ما بينزل");
+  const mixed = { ...branded, sku: "OVI36", images: ["zqmwdic11u99gm9addhd", "x"].map((n) => `https://res.cloudinary.com/x/image/upload/v1/${n}.webp`) };
+  assert.deepEqual(combine([mixed], [mixed])[0].images, [mixed.images[0]], "بالرسمة اللي بدون ماركة بس");
 });

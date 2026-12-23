@@ -97,9 +97,11 @@ export function combine(seen, mine) {
     const n = number(p.sku), own = cost.get(p.sku);
     const about = describe(n);
     if (!about || !own?.wholesale || !(p.price > 0) || !(own.price > 0)) return [];
+    const images = about.only ? p.images.filter((url) => about.only.some((name) => url.includes(name))) : p.images;
+    if (about.only && !images.length) return [];
     const card = {
       card: `${PREFIX}-${n}`, cardName: about.name, category: about.category, subcategory: about.subcategory, how: about.how,
-      description: about.description, keywords: clean(`${p.title} ${p.sku} Ovi`), sell: p.price, cost: own.price, images: p.images,
+      description: about.description, keywords: clean(`${p.title} ${p.sku} Ovi`), sell: p.price, cost: own.price, images,
     };
     const { options, rows } = choices(p.models);
     const items = rows.length
