@@ -25,14 +25,14 @@ export function useProductInfo(id: string, name = "") {
   const [info, setInfo] = useState<ProductInfo>();
   useEffect(() => {
     setInfo(undefined);
-    const file = /^atoz-\d+$/.test(id) ? String(Number(id.slice(5)) % 50) : /^ovi-\d+$/.test(id) ? "ovi" : "";
+    const file = /^atoz-\d+$/.test(id) ? String(Number(id.slice(5)) % 50) : /^(ovi|logix)-\d+$/.exec(id)?.[1] ?? "";
     if (!file) return;
     const controller = new AbortController();
     // web.json = صور وشرح وتقييمات من النت. الكرت بيضل شغال لو ما وصل ولا ملف.
     Promise.all([load<ProductInfo>(file, controller.signal), load<Extra>("web", controller.signal)]).then(([own, web]) => {
       if (controller.signal.aborted) return;
       const base = own?.[id], more = web?.[id];
-      const how = more?.how ?? (file === "ovi" ? null : howTo(name));
+      const how = more?.how ?? (/^\d+$/.test(file) ? howTo(name) : null);
       if (!base && !more && !how) return;
       setInfo({
         ...base,
