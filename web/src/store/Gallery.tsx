@@ -15,6 +15,7 @@ type ProductInfo = {
 export function useProductInfo(id: string) {
   const [info, setInfo] = useState<ProductInfo>();
   useEffect(() => {
+    setInfo(undefined);
     if (!/^atoz-\d+$/.test(id)) return;
     const controller = new AbortController();
     const bucket = Number(id.slice(5)) % 50;
@@ -31,6 +32,7 @@ export function useProductInfo(id: string) {
 
 export function Gallery({ card, item, info }: { card: Card; item: Item; info?: ProductInfo }) {
   const [selected, select] = useState("");
+  const start=useRef(0);
   const zoom = useRef<HTMLDialogElement>(null);
   const original = item.image || card.image;
   const photos = [...new Set([original, ...(info?.images ?? [])].filter((s): s is string => !!s))];
@@ -40,7 +42,7 @@ export function Gallery({ card, item, info }: { card: Card; item: Item; info?: P
     <div className="gallery">
       <div className={canBuy(item) ? "photo" : "photo gone"}>
         {current ? (
-          <button className="hero-photo" aria-label="تكبير الصورة" onClick={() => zoom.current?.showModal()}>
+          <button onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const dx=e.changedTouches[0].clientX-start.current;if(Math.abs(dx)>45){const n=(photos.indexOf(current)+(dx>0?1:-1)+photos.length)%photos.length;select(photos[n]);e.currentTarget.closest(".gallery")?.querySelectorAll(".photo-strip button")[n]?.scrollIntoView({block:"nearest",inline:"nearest"})}}} className="hero-photo" aria-label="تكبير الصورة" onClick={() => zoom.current?.showModal()}>
             <Picture name={card.name} url={current} />
             <span dir="ltr">
               <Maximize2 size={14} /> {photos.indexOf(current) + 1} / {photos.length}
@@ -55,7 +57,7 @@ export function Gallery({ card, item, info }: { card: Card; item: Item; info?: P
         <div className="photo-strip">
           {photos.map((url, i) => (
             <button key={url} aria-label={"صورة " + (i + 1)} aria-pressed={current === url} onClick={() => select(url)}>
-              <img loading="lazy" src={url} alt="" />
+              <img decoding="async" loading="lazy" src={url} alt="" />
             </button>
           ))}
         </div>
@@ -77,7 +79,7 @@ export function ProductTabs({ info }: { info: ProductInfo }) {
   return (
     <div className="product-info">
       <div className="info-switch">
-        {[...info.tabs.map((t) => t.title), "التقييمات (" + info.count + ")"].map((title, i) => (
+        {[...info.tabs.map((t) => t.title), "تقييمات AtoZ (" + info.count + ")"].map((title, i) => (
           <button
             key={i}
             aria-pressed={active === i}

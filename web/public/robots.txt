@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /settings
+Disallow: /orders
+Disallow: /bot
+Sitemap: https://toplink.ovimobile.net/sitemap.xml

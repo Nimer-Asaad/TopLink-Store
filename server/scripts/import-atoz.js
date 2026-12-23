@@ -52,7 +52,7 @@ async function ask(query, variables, token) {
   return answer.data;
 }
 
-async function signIn(mobile, password) {
+export async function signIn(mobile, password) {
   const number = `972${mobile.replace(/\D/g, "").replace(/^(00)?972/, "").replace(/^0+/, "")}`;
   const { customLoginCustomer: made } = await retry(() => ask(
     "mutation($input:CustomerLoginInput!){customLoginCustomer(input:$input){customer_token}}",
@@ -74,13 +74,19 @@ async function each(list, atOnce, job) {
   return out;
 }
 
+export async function checkWholesale(token) {
+ const page = async auth => (await ask(QUERY, {page:1}, auth)).products.items;
+ const [publicRows, privateRows] = await Promise.all([page(),page(token)]);
+ if(!combine(publicRows,privateRows).some(row=>row.cost<row.sell)) throw Error("تعذر التحقق من أسعار الجملة");
+}
+
 async function readAll(token) {
   const page = (n) => retry(() => ask(QUERY, { page: n }, token)).then((d) => d.products);
   const first = await page(1);
   const rest = await each([...Array(Math.ceil(first.total_count / PAGE) - 1)].map((_, i) => i + 2), 3, page);
   const products = [first, ...rest].flatMap((p) => p.items);
   // نص قائمة كان بيشيل النص الثاني من المتجر
-  if (products.length < first.total_count) throw new Error(`وصل ${products.length} منتج من ${first.total_count}. ما تغيّر إشي، جرّب مرة ثانية.`);
+  if (products.length !== first.total_count || new Set(products.map(p=>p.uid)).size !== first.total_count) throw new Error(`وصل ${products.length} منتج من ${first.total_count}. ما تغيّر إشي، جرّب مرة ثانية.`);
   return products;
 }
 
@@ -180,7 +186,11 @@ async function readSite(folder) {
   if (!mobile || !password) throw new Error("لازم الرقم وكلمة السر");
 
   const token = await signIn(mobile, password);
-  console.log("Signed in. Reading the products...");
+  return downloadCatalog(folder, token);
+}
+
+export async function downloadCatalog(folder, token) {
+  await mkdir(folder, {recursive:true});
   const seen = await readAll();
   const entries = combine(seen, await readAll(token));
   const total = seen.flatMap(itemsOf).length;

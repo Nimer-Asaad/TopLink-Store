@@ -70,7 +70,7 @@ function Thumbnail({ url }: { url?: string | null }) {
     <img
       className="picture"
       alt=""
-      loading="lazy"
+      decoding="async" loading="lazy"
       referrerPolicy="no-referrer"
       src={url}
       onError={() => setFailed(url)}

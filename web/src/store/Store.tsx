@@ -2,6 +2,8 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { Clock, MessageCircle, Search, ShoppingCart, SlidersHorizontal } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, getKey, sessionLogin } from "../api";
+import {Modal} from "../ui";
+import {Library,Strip,Comparison,Tools,Related,Ratings,Promotions,useIds,track,terms,matches} from "./Discovery";
 import { Picture } from "../Media";
 import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
@@ -44,6 +46,10 @@ const CardView = memo(function CardView({ card, currency, open }: { card: Card; 
 function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<void>; account: Account }) {
   const { shop, cards } = data;
   const basket = useBasket(shop.id);
+  const [fav,favorite]=useIds("favorites:"+shop.id),[recent,remember]=useIds("recent:"+shop.id),[compare,versus]=useIds("compare:"+shop.id);
+  const [panel,show]=useState("");
+  const from=(ids:string[])=>ids.flatMap(id=>cards.find(c=>c.id===id)||[]);
+  const library=from(panel==="المفضلة"?fav:recent);
   const [q, setQ] = useState("");
   const wanted = useDeferredValue(q);
   // القسم والصفحة والمنتج المفتوح بالرابط: زر الرجوع بيرجّع خطوة، والرابط بينبعت لأي حدا
@@ -66,12 +72,18 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
   // المنتج اللي انفتح من المتجر بيرجع لمكانه، واللي انفتح من رابط بيضل بالمتجر
   const close = () => { if (inside) void navigate(-1); else go({ p: "" }, true); };
 
+  useEffect(()=>{
+   if(!open)return;
+   remember(old=>[open.id,...old.filter(id=>id!==open.id)].slice(0,15));
+   const t=setTimeout(()=>track(shop.id,"view",open.id),400);return()=>clearTimeout(t);
+  },[open?.id,shop.id]);
   const categories = useMemo(() => [...new Set(cards.map((c) => c.category))], [cards]);
   const subs = useMemo(() => [...new Set(cards.filter((c) => c.category === category).map((c) => c.subcategory))], [cards, category]);
   const brands = useMemo(() => [...new Set(cards.flatMap((c) => c.brand || []))], [cards]);
   const texts = useMemo(() => new Map(cards.map((c) => [c, searchText(c)])), [cards]);
   const shown = useMemo(() => {
     const words = plain(wanted).split(/\s+/).filter(Boolean);
+    const groups=terms(wanted);
     const { brand, min, max, stock, sort } = filters;
     const list = cards.filter((c) => {
       if ((category && c.category !== category) || (sub && c.subcategory !== sub) || (brand && c.brand !== brand)) return false;
@@ -79,7 +91,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
       const inRange = (p: number | null) => p !== null && (!min || p >= +min * 100) && (!max || p <= +max * 100);
       if ((min || max) && !c.items.some((i) => inRange(i.price))) return false;
       if (!words.length) return true;
-      return words.every((w) => texts.get(c)!.includes(w));
+      return matches(groups,texts.get(c)!,c.name);
     });
     const price = (c: Card) => priceRange(c)?.from ?? Infinity;
     // اللي الكلمة باسمه قبل اللي الكلمة بوصفه
@@ -94,6 +106,8 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
     return list;
   }, [cards, texts, wanted, category, sub, filters]);
 
+  useEffect(()=>{if(wanted.trim().length<2||shown.length||category||filters!==NO_FILTERS)return;
+    const t=setTimeout(()=>track(shop.id,"miss",wanted),1400);return()=>clearTimeout(t)},[wanted,shown,category,filters,shop.id]);
   const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get("page"))) || 1));
   const firstPage = () => { if (params.has("page")) go({ page: "" }, true); window.scrollTo(0, 0); };
@@ -128,8 +142,11 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         {subs.length > 1 && chips(subs, sub, (s) => { go({ s, page: "" }); window.scrollTo(0, 0); })}
       </header>
       <main>
+        <Library fav={fav.length} recent={recent.length} compare={compare.length} show={show}/>
+        {panel==="المقارنة"?<Comparison key={compare.join()} list={from(compare)} shop={shop} open={c=>{show("");setOpen(c)}} onClose={()=>show("")} remove={id=>versus(compare.filter(x=>x!==id))}/>:panel&&<Modal title={panel} onClose={()=>show("")} wide>{library.length?<Strip title="" list={library} shop={shop} open={c=>{show("");setOpen(c)}}/>:<p>{panel==="المفضلة"?"اضغط القلب داخل المنتج لحفظه هنا.":"المنتجات التي تفتحها تظهر هنا."}</p>}</Modal>}
         {browsing && <Banner cards={cards} categories={categories} shop={shop} open={setOpen} choose={choose} />}
         {browsing && <Brands cards={cards} choose={search} />}
+        {browsing&&<Promotions shop={shop} cards={cards} open={setOpen}/>}
         <details className="filters">
           <summary><SlidersHorizontal size={17} /> ترتيب وتصفية <span className="muted">· {shown.length} منتج</span></summary>
           <div className="form">
@@ -160,8 +177,15 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         </footer>
       )}
       {open && (
-        <ProductDialog key={open.id} card={open} code={code!} shop={shop} onClose={close} onAdd={(item, qty) => {
+        <ProductDialog key={open.id} card={open} code={code!} shop={shop} tools={item=><Tools card={open} code={item.id} fav={fav.includes(open.id)} compare={compare.includes(open.id)}
+          toggle={()=>favorite(fav.includes(open.id)?fav.filter(x=>x!==open.id):[open.id,...fav])}
+          versus={()=>{if(compare.includes(open.id)){versus(compare.filter(x=>x!==open.id));return}
+           if(compare.length===2){toast("أزل أحد المنتجين من المقارنة أولاً");return}
+           versus([...compare,open.id]);if(compare.length===1){go({p:""},true);show("المقارنة")}else toast("اختر منتجاً ثانياً للمقارنة")}}/>}
+          extra={<><Ratings shop={shop} card={open}/><Related card={open} cards={cards} shop={shop} open={c=>go({p:(c.items.find(canBuy)??c.items[0]).id},true)}/></>}
+          onClose={close} onAdd={(item, qty) => {
           flyToBasket();
+          track(shop.id,"add",open.id);
           basket.add(item.id, qty);
           close();
           toast("✅ انضاف للسلة");
@@ -186,7 +210,8 @@ export function StoreFront({ id, closed, account = SIGN_IN }: { id?: string; clo
     }
   };
   useEffect(() => { void reload(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (data) return <Shop data={data} reload={reload} account={account} />;
+  useEffect(()=>{const t=setInterval(()=>{if(!document.hidden)void reload()},900000);return()=>clearInterval(t)},[id]);
+  if (data) return <Shop key={data.shop.id} data={data} reload={reload} account={account} />;
   if (error?.status === 404 && closed) return closed;
   if (error) return <main><ErrorBox error={error.status ? error.message : "تعذّر تحميل المنتجات. تأكد من الاتصال."} /><button onClick={() => void reload()}>حاول مرة ثانية</button></main>;
   return <main><Skeleton /></main>;

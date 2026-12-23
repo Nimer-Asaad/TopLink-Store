@@ -22,6 +22,7 @@ export default function Admin() {
     setToday(r.today);
     return r;
   }, [range]);
+  const {data:sync}=useLoad(()=>api.get<{message:string;alerts:unknown[];rules:{sync:boolean}}>("/commerce"),[]);
   const { data: bot, error: botError } = useLoad(() => api.get<BotSummary>("/admin/bot/summary" + range), [range]);
   const list = (rows: { name: string; qty: number }[], none: string) => rows.length ? (
     <table><tbody>{rows.map((p) => <tr key={p.name}><td>{p.name}</td><td>{p.qty}</td></tr>)}</tbody></table>
@@ -29,6 +30,8 @@ export default function Admin() {
   return (
     <>
       <div className="toolbar welcome"><h1>نظرة عامة</h1></div>
+      {sync?.rules.sync&&sync.message?.includes("فشلت")&&<Link className="notice" to="/settings">{sync.message} ← الإعدادات</Link>}
+      {!!sync?.alerts.length&&<Link className="notice" to="/settings">تغييرات في أسعار الجملة · عرض آخر {sync.alerts.length} ←</Link>}
       {pending > 0 && <Link className="notice" to="/orders"><ShoppingBag size={20} /> عندك {pending === 1 ? "طلب جديد" : `${pending} طلبات جديدة`} بانتظار التأكيد ←</Link>}
       <div className="chips">{PERIODS.map(([label, days]) => <button key={label} className={period === days ? "primary" : ""} disabled={!today} onClick={() => setPeriod(days)}>{label}</button>)}</div>
       <ErrorBox error={error} />

@@ -1,9 +1,10 @@
 // المتجر العام: الزبون بيتصفح وبيطلب بدون حساب. ممنوع يطلع منه سعر التكلفة أو الكمية.
 import { createHash, timingSafeEqual } from "node:crypto";
+import {offers,quote,record,review} from "./commerce.js";
 import express from "express";
 import { all, one, run } from "./db.js";
 import { config } from "./config.js";
-import { allInShop, createCustomerOrder, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
+import { allInShop, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
 import { storeReport } from "./business/reports.js";
 import { notifyOrder } from "./notifications.js";
@@ -83,8 +84,7 @@ export function placeWebOrder(shop, body) {
   const again = one("SELECT id, total FROM customer_orders WHERE shop_id = ? AND client_key = ?", shopId, key);
   if (again) return { id: again.id, total: agorot(again.total) };
 
-  const lines = [];
-  let total = 0;
+
   for (const [id, qty] of wanted) {
     const p = one(
       `SELECT p.id, p.sell_price, p.quantity, p.stopped, IFNULL(s.listed AND s.available, 0) AS supplied
@@ -94,16 +94,15 @@ export function placeWebOrder(shop, body) {
     if (!p) throw fail(409, "منتج بالسلة ما عاد متوفر");
     if (p.stopped) throw fail(409, "منتج بالسلة صار غير متوفر");
     if (!p.supplied && p.quantity < qty) throw fail(409, "الكمية المطلوبة مش متوفرة كلها");
-    lines.push({ product_id: p.id, quantity: qty });
-    total += agorot(p.sell_price) * qty;
+
   }
   const area = shop.areas.find((a) => a.name === body.area);
   if (shop.areas.length && !area) throw fail(body.area ? 409 : 400, "اختر منطقة التوصيل");
-  total += area?.fee ?? 0;
+  const {total,fee,priced}=quote(shop,items,body.coupon,body.area);
   if (total !== body.total) throw fail(409, "تغيّر سعر منتج أو سعر التوصيل");
-  const order = createCustomerOrder(shopId, {
-    items: lines, customer_name: name, customer_phone: phone, address, note, fulfillment: "delivery", source: "website", client_key: key,
-    area: area?.name, delivery_fee: (area?.fee ?? 0) / 100,
+  const order = saveCustomerOrder(shopId, {
+    items: priced, customer_name: name, customer_phone: phone, address, note, fulfillment: "delivery", source: "website", client_key: key,
+    area: area?.name, delivery_fee: fee / 100,
   });
   return { id: order.id, total, order };
 }
@@ -155,7 +154,7 @@ export function storeRoutes(router) {
   const catalog = (req, res) => {
     const shop = openShop(req.params.id);
     if (!shop) return closed(res);
-    fresh(res).json({ shop, cards: readCatalog(shop.id) });
+    fresh(res).json({ shop:{...shop,offers:offers(shop.id)}, cards: readCatalog(shop.id) });
   };
   router.get("/public/shop", (_req, res) => {
     const shop = openShop();
@@ -209,6 +208,27 @@ export function storeRoutes(router) {
          WHERE p.shop_id = ? AND (s.code = ? OR (s.code IS NULL AND 'p' || p.id = ?)))`,
       available ? 0 : 1, shop.id, id, id).changes > 0);
     res.json({ updated });
+  });
+  const hits=new Map();
+  router.post("/public/extra/:id/:action",express.json({limit:"16kb"}),(req,res)=>{
+    const shop=openShop(req.params.id);
+    if(!shop)return closed(res);
+    const key=addressOf(req), now=Date.now();
+    for(const [k,v] of hits)if(v.until<now)hits.delete(k);
+    const h=hits.get(key)||{until:now+60000,count:0};
+    hits.set(key,h);
+    if(++h.count>150)return res.status(429).json({error:"حاول بعد دقيقة"});
+    const b=req.body||{};
+    try{
+      switch(req.params.action){
+        case "quote": {const {priced,...result}=quote(shop,b.items,b.coupon,b.area);return res.json(result)}
+        case "track": record(shop.id,b.kind,b.label);break;
+        case "review": review(shop.id,b);break;
+        case "reviews": return res.json(all("SELECT stars,body FROM store_reviews WHERE shop=? AND card=? ORDER BY rowid DESC LIMIT 100",shop.id,String(b.card)));
+        default:return res.sendStatus(404);
+      }
+      res.json({ok:true});
+    }catch(e){res.status(e.status||400).json({error:e.status?e.message:"تعذّر تنفيذ الطلب"})}
   });
   router.get("/public/catalog", catalog);
   router.get("/public/catalog/:id", catalog);

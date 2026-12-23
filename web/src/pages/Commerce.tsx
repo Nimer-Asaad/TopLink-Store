@@ -1,0 +1,246 @@
+import { useEffect, useState } from "react";
+import { api } from "../api";
+import { Field, toast } from "../ui";
+import { call, type Catalog } from "../store/catalog";
+
+type Rules = {
+  free: number;
+  code: string;
+  coupon: number;
+  category: string;
+  sale: number;
+  expires: number;
+  pairA: string;
+  pairB: string;
+  bundle: number;
+  markups: Record<string, number>;
+  sync: boolean;
+  guard: boolean;
+};
+type Stats = {
+  linked: boolean;
+  running: boolean;
+  synced: number;
+  message: string;
+  rules: Rules;
+  metrics: Record<string, { label: string; hits: number }[]>;
+  alerts: { name: string; previous: number; current: number; changed: string }[];
+  losses: { name: string; cost_price: number; sell_price: number }[];
+};
+export function Commerce({ id }: { id: number }) {
+  const [stats, set] = useState<Stats>(),
+    [r, edit] = useState<Rules>(),
+    [catalog, loaded] = useState<Catalog>(),
+    [err, error] = useState(""),
+    [busy, wait] = useState(false);
+  const load = () =>
+    api
+      .get<Stats>("/commerce")
+      .then((s) => {
+        set(s);
+        edit((old) => old || s.rules);
+      })
+      .catch((e) => error(e.message));
+  useEffect(() => {
+    void load();
+    void call<Catalog>("catalog/" + id)
+      .then(loaded)
+      .catch(() => {});
+  }, [id]);
+  useEffect(() => {
+    const t = setInterval(load, stats?.running ? 5000 : 60000);
+    return () => clearInterval(t);
+  }, [stats?.running]);
+  if (!r || !stats) return <p>{err || "تحميل إعدادات المتجر…"}</p>;
+  const post = async (path: string, body?: unknown) => {
+    wait(true);
+    error("");
+    try {
+      const s = await api.post<Stats>("/commerce" + path, body);
+      set(s);
+      if (!path) edit(s.rules);
+      toast(path === "/connect" ? "تم تجديد جلسة AtoZ" : path ? "بدأت المزامنة" : "تم حفظ إعدادات المتجر");
+    } catch (e) {
+      error((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  };
+  const cards = catalog?.cards || [],
+    categories = [...new Set(cards.map((c) => c.category))];
+  const number = (k: "sale" | "coupon" | "bundle" | "free", label: string, factor = 1) => (
+    <Field label={label}>
+      <input
+        type="number"
+        min={0}
+        max={factor === 1 ? 95 : 1000000}
+        value={r[k] / factor || ""}
+        placeholder="0"
+        onChange={(e) => edit({ ...r, [k]: Math.round(+e.target.value * factor) })}
+      />
+    </Field>
+  );
+  const save = (
+    <button className="primary" disabled={busy} onClick={() => post("", r)}>
+      حفظ إعدادات المزامنة والعروض
+    </button>
+  );
+  return (
+    <section className="commerce">
+      <div className="card">
+        <h2>مزامنة AtoZ</h2>
+        <p>
+          {stats.linked ? "جلسة محفوظة" : "الحساب غير مربوط"} ·{" "}
+          {stats.running ? "المزامنة جارية…" : stats.rules.sync ? "فحص تلقائي كل ١٥ دقيقة" : "المزامنة متوقفة"}
+        </p>
+        <p>آخر نجاح {stats.synced ? new Date(stats.synced).toLocaleString("ar-EG") : "—"}</p>
+        <p role="status" className={stats.message?.includes("فشلت") ? "error" : "muted"}>
+          {stats.message}
+        </p>
+        <p className="muted">
+          تتحدث الأسعار والتوفر والمنتجات الجديدة تلقائياً. الأسعار المعدّلة يدوياً محفوظة. الصور الإضافية والتفاصيل تتحدث
+          يومياً.
+        </p>
+        <details>
+          <summary>{stats.linked ? "تجديد جلسة AtoZ" : "ربط حساب الجملة"}</summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = e.currentTarget;
+              const values = Object.fromEntries(new FormData(f));
+              f.reset();
+              void post("/connect", values);
+            }}
+          >
+            <div className="form">
+              <Field label="رقم حساب الجملة">
+                <input required type="tel" name="mobile" autoComplete="off" />
+              </Field>
+              <Field label="كلمة سر AtoZ">
+                <input required type="password" name="password" autoComplete="off" />
+              </Field>
+            </div>
+            <p>بنحفظ رمز الجلسة فقط. بعد نجاح الدخول، تبدأ المزامنة إذا كانت مفعّلة.</p>
+            <button disabled={busy || stats.running}>تسجيل الدخول وتجديد الجلسة</button>
+          </form>
+        </details>
+        <label>
+          <input type="checkbox" checked={r.sync} onChange={(e) => edit({ ...r, sync: e.target.checked })} /> تفعيل
+          المزامنة التلقائية
+        </label>
+        <div className="actions">
+          <button disabled={!stats.rules.sync || stats.running || busy} onClick={() => post("/sync")}>
+            مزامنة الآن
+          </button>
+          {save}
+        </div>
+        {err && <p className="error">{err}</p>}
+        <details>
+          <summary>تنبيهات تغيّر سعر الجملة ({stats.alerts.length})</summary>
+          {stats.alerts.map((a, i) => (
+            <p key={i}>
+              {a.name} · من {a.previous} إلى {a.current} ₪ · {a.changed} UTC
+            </p>
+          ))}
+        </details>
+        <details>
+          <summary>منتجات تحت التكلفة ({stats.losses.length})</summary>
+          {stats.losses.map((a, i) => (
+            <p key={i}>
+              {a.name} · التكلفة {a.cost_price} · البيع {a.sell_price}
+            </p>
+          ))}
+        </details>
+      </div>
+      <div className="card">
+        <h2>عروض المتجر والتسعير</h2>
+        <p>
+          الصفر يوقف العرض. نطبّق أعلى خصم لكل قطعة دون جمع الخصومات. خصم الباقة يشمل كل وحدات المنتجين عند وجودهما معاً.
+        </p>
+        <div className="form">
+          {number("free", "توصيل مجاني بعد الخصم ابتداءً من (₪)", 100)}
+          <Field label="كود الخصم">
+            <input value={r.code} onChange={(e) => edit({ ...r, code: e.target.value })} />
+          </Field>
+          {number("coupon", "خصم الكوبون %")}
+          <Field label="تصنيف العرض">
+            <select value={r.category} onChange={(e) => edit({ ...r, category: e.target.value })}>
+              <option value="">كل المنتجات</option>
+              {categories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </Field>
+          {number("sale", "خصم العرض المؤقت %")}
+          <Field label="نهاية العرض بالتوقيت المحلي">
+            <input
+              type="datetime-local"
+              value={
+                r.expires
+                  ? new Date(r.expires - new Date(r.expires).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+                  : ""
+              }
+              onChange={(e) => edit({ ...r, expires: Date.parse(e.target.value) || 0 })}
+            />
+          </Field>
+          {(["pairA", "pairB"] as const).map((k, i) => (
+            <Field key={k} label={"منتج الباقة " + (i + 1)}>
+              <select value={r[k]} onChange={(e) => edit({ ...r, [k]: e.target.value })}>
+                <option value="">اختر المنتج</option>
+                {cards.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ))}
+          {number("bundle", "خصم الباقة %")}
+        </div>
+        <label>
+          <input type="checkbox" checked={r.guard} onChange={(e) => edit({ ...r, guard: e.target.checked })} /> منع بيع
+          منتجات الموقع تحت التكلفة حتى بعد الخصم
+        </label>
+        <details>
+          <summary>نسبة الربح المضافة على التكلفة حسب التصنيف</summary>
+          <p>تطبّق عند المزامنة القادمة. اترك الحقل فارغاً لاعتماد سعر المورّد.</p>
+          <div className="form">
+            {categories.map((c) => (
+              <Field key={c} label={c + " %"}>
+                <input
+                  type="number"
+                  min="0"
+                  value={r.markups[c] ?? ""}
+                  onChange={(e) => {
+                    const markups = { ...r.markups };
+                    if (e.target.value === "") delete markups[c];
+                    else markups[c] = +e.target.value;
+                    edit({ ...r, markups });
+                  }}
+                />
+              </Field>
+            ))}
+          </div>
+        </details>
+        {err && <p className="error">{err}</p>}
+        {save}
+      </div>
+      <div className="card">
+        <h2>نشاط الزبائن منذ التفعيل</h2>
+        {Object.entries({ view: "الأكثر مشاهدة", add: "الأكثر إضافة للسلة", miss: "بحث بدون نتائج" }).map(
+          ([k, title]) => (
+            <details key={k}>
+              <summary>{title}</summary>
+              {!stats.metrics[k]?.length && <p>لا توجد بيانات بعد</p>}
+              {stats.metrics[k]?.map((row) => (
+                <p key={row.label}>
+                  {cards.find((c) => c.id === row.label)?.name || row.label} · {row.hits}
+                </p>
+              ))}
+            </details>
+          ),
+        )}
+      </div>
+    </section>
+  );
+}

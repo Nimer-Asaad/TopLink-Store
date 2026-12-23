@@ -10,6 +10,7 @@ import "./design.css";
 import { StorePage } from "./store/Store";
 document.documentElement.dataset.theme="light";
 
+if("serviceWorker" in navigator && import.meta.env.PROD)void navigator.serviceWorker.register("/sw.js").catch(()=>{});
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>

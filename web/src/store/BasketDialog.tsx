@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CircleCheck, MessageCircle, Trash2, Truck } from "lucide-react";
 import { Picture } from "../Media";
 import { ErrorBox, Field, Modal, useForm } from "../ui";
@@ -11,24 +11,38 @@ export function BasketDialog({ shop, lines, basket, reload, onClose }: {
   const [step, setStep] = useState<"basket" | "buyer">("basket");
   const { v, bind } = useForm({ name: "", phone: "", address: "", note: "", area: "" });
   // نفس الرقم لكل محاولة، مشان لو ضاع الجواب ما ينحفظ الطلب مرتين
-  const [key] = useState(() => crypto.randomUUID());
+  const [key,setKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placed, setPlaced] = useState<{ id: number; total: number } | null>(null);
   const goods = totalOf(lines);
   const area = shop.areas.find((a) => a.name === v.area);
-  const total = goods + (area?.fee ?? 0);
+  const [typed,typeCode]=useState(""),[coupon,apply]=useState("");
+  const [result,quoted]=useState<{request:string;net:number;discount:number;fee:number;total:number}>();
+  const request=JSON.stringify({coupon,area:v.area,items:lines.map(l=>({id:l.item.id,qty:l.qty}))});
+  const [retry,retryQuote]=useState(0);
+  const [issue,problem]=useState("");
+  useEffect(()=>{
+   let live=true;problem("");
+   if(lines.length)call<{net:number;discount:number;fee:number;total:number}>("extra/"+shop.id+"/quote",JSON.parse(request)).then(q=>{if(live)quoted({...q,request})}).catch(e=>{if(live)problem(e.message)});
+   return ()=>{live=false};
+  },[request,shop.id,goods,lines.length,retry]);
+  const offer=result?.request===request?result:undefined;
+  const total=offer?.total??goods+(area?.fee??0);
+  const free=shop.offers?.free||0;
+  const remaining=Math.max(0,free-(offer?.net??goods));
 
   const send = async () => {
     setBusy(true);
     setError(null);
     try {
-      setPlaced(await call(`orders/${shop.id}`, { key, ...v, total, items: lines.map((l) => ({ id: l.item.id, qty: l.qty })) }));
+      setPlaced(await call(`orders/${shop.id}`, { key, ...v, coupon, total, items: lines.map((l) => ({ id: l.item.id, qty: l.qty })) }));
+      try{for(const l of lines)localStorage.setItem("receipt:"+shop.id+":"+l.card.id,key)}catch{}
       basket.clear();
     } catch (e) {
       const { status, message } = e as StoreError;
       if (status === 409) {
-        await reload();
+        retryQuote(n=>n+1);quoted(undefined);apply("");await reload();setKey(crypto.randomUUID());
         setStep("basket");
       }
       setError(status === 409 ? message + ". راجع السلة واطلب مرة ثانية." : status ? message : "ما انبعت الطلب. تأكد من الاتصال وحاول مرة ثانية.");
@@ -53,7 +67,10 @@ export function BasketDialog({ shop, lines, basket, reload, onClose }: {
   }
   return (
     <Modal title={step === "basket" ? "السلة" : "معلومات التوصيل"} onClose={onClose}>
-      <ErrorBox error={error} />
+      <ErrorBox error={error||issue} />{issue&&<button onClick={()=>retryQuote(n=>n+1)}>تحديث السعر</button>}
+      {shop.offers?.coupon&&<div className="row"><input aria-label="كوبون" placeholder="كود الخصم" value={typed} onChange={e=>typeCode(e.target.value)}/><button onClick={()=>apply(typed.trim())}>تطبيق</button>{coupon&&<button onClick={()=>{apply("");typeCode("")}}>إزالة</button>}</div>}
+      {!!offer?.discount&&<p className="savings">وفّرت {money(offer.discount,shop.currency)} · يُطبّق الخصم الأعلى لكل قطعة</p>}
+      {!!free&&!!lines.length&&<div className="savings">{remaining?"باقي "+money(remaining,shop.currency)+" للتوصيل المجاني":"التوصيل مجاني لطلبك"}<progress max={free} value={free-remaining}/></div>}
       {!lines.length ? <p className="muted">السلة فاضية</p> : step === "basket" ? (
         <>
           {lines.map(({ card, item, qty }) => (
@@ -70,8 +87,8 @@ export function BasketDialog({ shop, lines, basket, reload, onClose }: {
               </div>
             </div>
           ))}
-          <div className="sum"><span>المجموع{shop.areas.length > 0 && <small className="muted"> بدون التوصيل</small>}</span><b className="price">{money(goods, shop.currency)}</b></div>
-          <button className="primary wide" onClick={() => { setError(null); setStep("buyer"); }}>متابعة الطلب</button>
+          <div className="sum"><span>المجموع{shop.areas.length > 0 && <small className="muted"> بدون التوصيل</small>}</span><b className="price">{money(offer?.net??goods, shop.currency)}</b></div>
+          <button className="primary wide" disabled={!offer||!!issue} onClick={() => { setError(null); setStep("buyer"); }}>متابعة الطلب</button>
         </>
       ) : (
         <form className="buyer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
@@ -89,11 +106,11 @@ export function BasketDialog({ shop, lines, basket, reload, onClose }: {
           <Field label="ملاحظة (اختياري)"><textarea rows={2} maxLength={500} {...bind("note")} /></Field>
           {area?.when && <p className="arrival"><Truck size={18} /> <span>التوصيل: <b>{area.when}</b>، من وقت ما يوصل طلبك المحل</span></p>}
           <p className="muted">الدفع كاش عند الاستلام. رح نتواصل معك لتأكيد الطلب.</p>
-          {area && <div className="muted">المنتجات {money(goods, shop.currency)} + التوصيل {money(area.fee, shop.currency)}</div>}
+          {area && <div className="muted">المنتجات {money(offer?.net??goods, shop.currency)} + التوصيل {money(offer?.fee??area.fee, shop.currency)}</div>}
           <div className="sum"><span>المجموع</span><b className="price">{money(total, shop.currency)}</b></div>
           <div className="actions">
             <button type="button" disabled={busy} onClick={() => setStep("basket")}>رجوع</button>
-            <button className="primary" disabled={busy}>{busy ? "عم ينبعت..." : "إرسال الطلب"}</button>
+            <button className="primary" disabled={busy||!offer||!!issue}>{busy ? "عم ينبعت..." : "إرسال الطلب"}</button>
           </div>
         </form>
       )}

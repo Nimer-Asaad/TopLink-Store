@@ -7,7 +7,10 @@ import { config } from "./config.js";
 import { all, one } from "./db.js";
 import { getShop, listShops, publicShop } from "./business/shops.js";
 import { whatsappRouter } from "./channels/whatsapp.js";
+import {liveGallery} from "./gallery-refresh.js";
+import {scheduledSync} from "./commerce.js";
 import { apiRouter } from "./api.js";
+import {openShop,readCatalog} from "./store.js";
 import { previewRoute } from "./preview.js";
 import fs from "node:fs";
 import { startTelegramPolling } from "./channels/telegram.js";
@@ -22,6 +25,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const app = express();
 app.use(compression());
 
+app.get("/sitemap.xml",(req,res)=>{
+ const shop=openShop();if(!shop)return res.sendStatus(404);
+ const base=(process.env.PUBLIC_APP_URL||"https://"+req.hostname)+"/store/"+shop.id;
+ const urls=[base,...readCatalog(shop.id).map(c=>base+"?p="+encodeURIComponent(c.items[0].id))];
+ res.type("xml").send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(url=>'<url><loc>'+url.replaceAll("&","&amp;")+'</loc></url>').join("")+"</urlset>");
+});
 app.get("/health", (_req, res) => res.json({ ok: true, simulate: config.simulate }));
 app.use("/webhook/whatsapp", whatsappRouter());
 app.use("/api/images", express.static(config.imagesDir, {
@@ -90,6 +99,7 @@ app.get("/simulator", simGuard, (_req, res) => res.sendFile(path.join(here, ".."
 const webDist = path.join(here, "..", "..", "web", "dist");
 if (fs.existsSync(webDist)) {
   app.get(["/", "/store/:id"], previewRoute(path.join(webDist, "index.html")));
+  app.use("/gallery",express.static(liveGallery,{index:false,redirect:false}));
   app.use(express.static(webDist));
   app.get(/^\/(?!api\/|sim\/|webhook\/).*/, (_req, res) => res.sendFile(path.join(webDist, "index.html")));
 } else {
@@ -105,6 +115,8 @@ if (isMain) {
     console.log(config.simulate ? "   SIMULATE=true — ما في إرسال حقيقي لواتساب" : "   SIMULATE=false — إرسال حقيقي لواتساب");
     if (!process.env.ANTHROPIC_API_KEY) console.warn("   ⚠️ ANTHROPIC_API_KEY مش معرّف — البوت ما رح يرد");
   });
+  setTimeout(scheduledSync, 10000).unref();
+  setInterval(scheduledSync, 60000).unref();
   if (config.schedulerEnabled) startScheduler();
   setInterval(() => forwardOrders().then(sendStages), 60_000);
   void forwardOrders();

@@ -34,5 +34,12 @@ export const previewRoute = (page) => (req, res, next) => {
   const site = `${proto}://${req.get("host")}`;
   const preview = URL.canParse(site) && productPreview(req.params.id, code, site);
   if (!preview) return next();
-  res.set("Cache-Control", "no-cache").type("html").send(withPreview(fs.readFileSync(page, "utf8"), preview));
+  const shop=openShop(req.params.id);
+  const card=readCatalog(shop.id).find(c=>c.items.some(i=>i.id===code));
+  const item=card.items.find(i=>i.id===code);
+  const url=site+"/store/"+shop.id+"?p="+encodeURIComponent(code);
+  const data={"@context":"https://schema.org","@type":"Product",name:preview.title,description:card.description,image:preview.image,sku:code,
+    ...(item.price&&["₪","ILS"].includes(shop.currency)?{offers:{"@type":"Offer",url,priceCurrency:"ILS",price:item.price/100,availability:"https://schema.org/"+(item.available?"InStock":"OutOfStock")}}:{})};
+  const tags='<link rel="canonical" href="'+escape(url)+'"><meta name="description" content="'+escape((card.description||preview.description).slice(0,165))+'"><script type="application/ld+json">'+JSON.stringify(data).replaceAll("<","\\u003c")+'</script>';
+  res.set("Cache-Control", "no-cache").type("html").send(withPreview(fs.readFileSync(page, "utf8"), {...preview,url}).replace("</head>",()=>tags+"</head>"));
 };

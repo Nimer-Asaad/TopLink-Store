@@ -17,7 +17,7 @@ export function Stepper({ qty, onChange }: { qty: number; onChange: (n: number) 
   );
 }
 
-export function ProductDialog({ card, code, shop, onClose, onAdd }: { card: Card; code: string; shop: Shop; onClose: () => void; onAdd: (item: Item, qty: number) => void }) {
+export function ProductDialog({ card, code, shop, onClose, onAdd, tools,extra }: { tools:(i:Item)=>React.ReactNode;extra:React.ReactNode;card: Card; code: string; shop: Shop; onClose: () => void; onAdd: (item: Item, qty: number) => void }) {
   const [chosen, setChosen] = useState(() => card.items.find((i) => i.id === code)?.choice ?? []);
   const [qty, setQty] = useState(1);
   const { item, values } = pick(card, chosen);
@@ -26,7 +26,7 @@ export function ProductDialog({ card, code, shop, onClose, onAdd }: { card: Card
   return (
     <Modal title={card.name} onClose={onClose} wide>
       <div className="details">
-        <Gallery key={item.id} card={card} item={item} info={info} />
+        <div><Gallery key={item.id} card={card} item={item} info={info} />{tools(item)}</div>
         <div>
           <span className="muted">{card.subcategory}</span>
           <span className={canBuy(item) ? "cost" : "cost gone"}>
@@ -55,6 +55,7 @@ export function ProductDialog({ card, code, shop, onClose, onAdd }: { card: Card
           </div>
         </div>
       </div>
+      {extra}
     </Modal>
   );
 }

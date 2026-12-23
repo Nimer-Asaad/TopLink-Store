@@ -7,7 +7,9 @@ export type Tag = keyof typeof TAGS;
 export interface Card {
   id: string; name: string; brand: string | null; category: string; subcategory: string; description: string; keywords: string; image: string | null; tag: Tag | null; options: string[]; items: Item[];
 }
+export interface Offers {best:string[];free:number;category:string;sale:number;expires:number;pairA:string;pairB:string;bundle:number;coupon:boolean}
 export interface Shop {
+  offers?: Offers;
   id: number; name: string; currency: string; whatsapp: string | null; contact: string | null; hours: string | null; areas: { name: string; fee: number; when: string | null }[];
 }
 export interface Catalog { shop: Shop; cards: Card[] }
