@@ -2,8 +2,10 @@ import { useCallback, useState } from "react";
 
 /** جواب /api/public/catalog (server/src/store.js). الأسعار بالأغورة. */
 export interface Item { id: string; price: number | null; image: string | null; available: boolean; choice: string[] }
+export const TAGS = { new: "جديد", sale: "عرض" } as const;
+export type Tag = keyof typeof TAGS;
 export interface Card {
-  id: string; name: string; brand: string | null; category: string; subcategory: string; description: string; keywords: string; image: string | null; options: string[]; items: Item[];
+  id: string; name: string; brand: string | null; category: string; subcategory: string; description: string; keywords: string; image: string | null; tag: Tag | null; options: string[]; items: Item[];
 }
 export interface Shop {
   id: number; name: string; currency: string; whatsapp: string | null; contact: string | null; hours: string | null; areas: { name: string; fee: number }[];

@@ -4,6 +4,7 @@ import { Upload, Picture } from "../Media";
 import { useShop } from "../shop";
 import { api } from "../api";
 import type { Product } from "../types";
+import { TAGS } from "../store/catalog";
 import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
 
 const LIMIT = 200;
@@ -16,11 +17,12 @@ function ProductForm({ product, onDone }: { product?: Product; onDone: () => voi
   } : EMPTY);
   const [image,setImage]=useState(product?.image_url||"");
   const [online,setOnline]=useState(product?.online!==0);
+  const [tag,setTag]=useState(product?.tag||"");
   const [uploading,setUploading]=useState(false);
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
     const body = {
-      image_url:image||null, online:Number(online), brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
+      image_url:image||null, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
       sell_price: num(v.sell_price) ?? 0, quantity: num(v.quantity) ?? 0, notes: v.notes || null,
     };
     try {
@@ -36,6 +38,9 @@ function ProductForm({ product, onDone }: { product?: Product; onDone: () => voi
         <Field label="صورة المنتج"><Upload onBusy={setUploading} onPhoto={setImage}/></Field>
         {image&&<div><Picture url={image}/><button onClick={()=>setImage("")}>إزالة الصورة</button></div>}
         <label><input type="checkbox" checked={online} onChange={e=>setOnline(e.target.checked)}/> اعرضه بالمتجر</label>
+        <Field label="شارة بالمتجر (بتنحط على كل ألوان وموديلات المنتج)"><select value={tag} onChange={e=>setTag(e.target.value as typeof tag)}>
+          <option value="">بدون</option>{Object.entries(TAGS).map(([k,label])=><option key={k} value={k}>{label}</option>)}
+        </select></Field>
         <Field label="التصنيف"><input {...bind("category")} /></Field>
         <Field label="سعر التكلفة"><input type="number" {...bind("cost_price")} /></Field>
         <Field label="سعر البيع"><input type="number" {...bind("sell_price")} /></Field>
@@ -82,7 +87,7 @@ export default function Inventory() {
           <tbody>
             {rows.slice(0, LIMIT).map((p) => (
               <tr key={p.id} className="clickable" onClick={() => setEdit(p)}>
-                <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<small>خاص</small>}</td><td>{p.category}</td>
+                <td>{p.image_url&&<div className="mini"><Picture name={p.name} url={p.image_url}/></div>}{p.name} {p.online===0&&<small>خاص</small>}{p.tag&&<span className="badge good">{TAGS[p.tag]}</span>}</td><td>{p.category}</td>
                 <td>{p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.supplied ? <span className="badge">عند التاجر</span> : <span className="badge bad">غير متوفر</span>}</td>
                 <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}</td>
                 <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>

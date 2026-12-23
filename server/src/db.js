@@ -382,6 +382,7 @@ addColumn("cash_shifts", "end_ids", "TEXT");
 addColumn("shops", "catalog_enabled", "INTEGER NOT NULL DEFAULT 0");
 addColumn("products", "online", "INTEGER NOT NULL DEFAULT 1");
 addColumn("products", "brand", "TEXT");
+addColumn("products", "tag", "TEXT"); // شارة بالمتجر: new | sale
 addColumn("repairs", "serial", "TEXT");
 addColumn("repairs", "condition_notes", "TEXT");
 addColumn("repairs", "due_at", "TEXT");

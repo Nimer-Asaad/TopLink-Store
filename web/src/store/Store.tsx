@@ -4,7 +4,8 @@ import { Link, useParams } from "react-router-dom";
 import { Picture } from "../Media";
 import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
-import { call, canBuy, money, plain, priceRange, searchText, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
+import { appear, Banner, Brands, flyToBasket, WhatsappButton } from "./Highlights";
+import { call, canBuy, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
 import { ProductDialog } from "./ProductDialog";
 
 const STEP = 40;
@@ -12,9 +13,17 @@ const NO_FILTERS = { brand: "", min: "", max: "", stock: false, sort: "" };
 
 const CardView = memo(function CardView({ card, currency, open }: { card: Card; currency: string; open: (c: Card) => void }) {
   const price = priceRange(card);
+  const ref = useRef<HTMLButtonElement>(null);
+  const [near, setNear] = useState(false);
+  const second = card.items.find((i) => i.image && i.image !== card.image)?.image;
+  useEffect(() => appear(ref.current!), []);
   return (
-    <button className="pcard" onClick={() => open(card)}>
-      <Picture name={card.name} url={card.image} />
+    <button ref={ref} className="pcard" onClick={() => open(card)} onPointerEnter={(e) => e.pointerType === "mouse" && setNear(true)}>
+      <span className="shot">
+        <Picture name={card.name} url={card.image} />
+        {near && second && <span className="second"><Picture url={second} /></span>}
+        {card.tag && <span className={"tag " + card.tag}>{TAGS[card.tag]}</span>}
+      </span>
       <b className="title">{card.name}</b>
       <small className="muted">{card.subcategory}</small>
       {price ? <strong className="price">{price.more && "من "}{money(price.from, currency)}</strong> : <span className="badge bad">غير متوفر حالياً</span>}
@@ -80,6 +89,9 @@ function Shop({ data, reload, signIn }: { data: Catalog; reload: () => Promise<v
     </div>
   );
 
+  const choose = (c: string) => { setCategory(c); setSub(""); };
+  const browsing = !q && !category && filters === NO_FILTERS;
+
   return (
     <div className="store">
       <header>
@@ -92,10 +104,12 @@ function Shop({ data, reload, signIn }: { data: Catalog; reload: () => Promise<v
           </button>
         </div>
         <label className="search"><Search size={20} /><input type="search" placeholder="ابحث عن منتج" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        {categories.length > 1 && chips(categories, category, (c) => { setCategory(c); setSub(""); })}
+        {categories.length > 1 && chips(categories, category, choose)}
         {subs.length > 1 && chips(subs, sub, setSub)}
       </header>
       <main>
+        {browsing && <Banner cards={cards} categories={categories} shop={shop} open={setOpen} choose={choose} />}
+        {browsing && <Brands cards={cards} choose={setQ} />}
         <details className="filters">
           <summary><SlidersHorizontal size={17} /> ترتيب وتصفية <span className="muted">· {shown.length} منتج</span></summary>
           <div className="form">
@@ -127,11 +141,13 @@ function Shop({ data, reload, signIn }: { data: Catalog; reload: () => Promise<v
       )}
       {open && (
         <ProductDialog card={open} shop={shop} onClose={() => setOpen(null)} onAdd={(item, qty) => {
+          flyToBasket();
           basket.add(item.id, qty);
           setOpen(null);
           toast("✅ انضاف للسلة");
         }} />
       )}
+      {shop.whatsapp && <WhatsappButton phone={shop.whatsapp} />}
       {showBasket && <BasketDialog shop={shop} lines={lines} basket={basket} reload={reload} onClose={() => setShowBasket(false)} />}
     </div>
   );

@@ -42,6 +42,7 @@ export function addProduct(shopId, p) {
   );
   const id = Number(r.lastInsertRowid);
   run("UPDATE products SET online=?, brand=? WHERE id=?", p.online === 0 ? 0 : 1, p.brand || null, id);
+  if (p.tag) setTag(shopId, id, p.tag);
   if (p.barcode || p.track_imei || p.image_url) {
     run("UPDATE products SET barcode = ?, track_imei = ?, image_url = ? WHERE id = ?",
       p.barcode || null, p.track_imei ? 1 : 0, p.image_url || null, id);
@@ -50,6 +51,15 @@ export function addProduct(shopId, p) {
     savePrice(shopId,id,p.supplier_id,p.cost_price,Math.trunc(Number(p.quantity)),"inventory");
   if (Number(p.quantity) > 0) logMovement(shopId, id, Math.trunc(Number(p.quantity)), "adjust");
   return getProduct(shopId, id);
+}
+
+const TAGS = [null, "new", "sale"];
+/** الشارة للكرت كامل: كل ألوان وموديلات المنتج مع بعض */
+function setTag(shopId, id, tag) {
+  if (!TAGS.includes(tag)) throw new Error("الشارة لازم تكون جديد أو عرض");
+  run(`UPDATE products SET tag = ? WHERE shop_id = ? AND (id = ? OR id IN (
+         SELECT product_id FROM store_items WHERE shop_id = ? AND card_id = (SELECT card_id FROM store_items WHERE product_id = ?)))`,
+    tag, shopId, id, shopId, id);
 }
 
 /** بحث بالباركود (للكاشير) */
@@ -75,6 +85,7 @@ export function updateProduct(shopId, id, patch) {
   const added = Math.trunc(Number(patch.quantity ?? p.quantity))-p.quantity;
   if (supplier && cost>0 && (added>0 || supplier!==p.supplier_id || cost!==p.cost_price))
     savePrice(shopId,id,supplier,cost,added>0?added:null,"inventory");
+  if (patch.tag !== undefined) setTag(shopId, id, patch.tag);
   for (const [k, v] of Object.entries(patch)) {
     if (!PRODUCT_FIELDS.includes(k) || v === undefined) continue;
     if (k === "quantity") logMovement(shopId, id, Math.trunc(Number(v)) - p.quantity, "adjust");

@@ -32,7 +32,7 @@ function openShop(id) {
 /** كل كرت = منتج مع ألوانه وموديلاته. الأسعار بالأغورة مشان الجمع يطلع مزبوط. */
 export function readCatalog(shopId) {
   const rows = all(
-    `SELECT p.id, p.name, p.category, p.brand, p.sell_price,
+    `SELECT p.id, p.name, p.category, p.brand, p.sell_price, p.tag,
        CASE WHEN p.image_url LIKE '/api/product-photo/%' THEN replace(p.image_url, '/api/product-photo/', '/api/public/photo/')
          WHEN p.image_url LIKE 'https://%' OR p.image_url LIKE '/api/images/%' THEN p.image_url END AS image,
        (p.quantity > 0 OR IFNULL(s.listed AND s.available, 0)) AS available,
@@ -48,10 +48,11 @@ export function readCatalog(shopId) {
       const category = r.card_category || r.category || "متنوع";
       card = {
         id, name: r.card_name || r.name, brand: r.brand, category, subcategory: r.subcategory || category,
-        description: r.description || "", keywords: r.keywords || "", image: r.card_image || r.image, options: r.options ? JSON.parse(r.options) : [], items: [],
+        description: r.description || "", keywords: r.keywords || "", image: r.card_image || r.image, tag: null, options: r.options ? JSON.parse(r.options) : [], items: [],
       };
       cards.set(id, card);
     }
+    card.tag ??= r.tag;
     card.items.push({
       id: r.code || `p${r.id}`, price: r.sell_price > 0 ? agorot(r.sell_price) : null, image: r.image,
       available: !!r.available, choice: r.choice ? JSON.parse(r.choice) : [],
@@ -147,7 +148,7 @@ export function storeRoutes(router) {
   router.get("/catalog", (_req, res) => {
     const shop = openShop();
     if (!shop) return closed(res);
-    fresh(res).json(readCatalog(shop.id));
+    fresh(res).json(readCatalog(shop.id).map(({ tag: _tag, ...card }) => card));
   });
   const catalog = (req, res) => {
     const shop = openShop(req.params.id);

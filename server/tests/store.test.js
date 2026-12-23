@@ -81,7 +81,7 @@ test("بضاعة التاجر بتنعرض بدون تكلفة ولا كمية،
     ["atoz-4", "شاحن", [], [{ id: "atoz-4", price: 1999, image: "/api/images/atoz-a.webp", available: true, choice: [] }]],
   ]);
   assert.ok(!/cost|quantity|14\.55|1455/.test(JSON.stringify(cards)));
-  assert.deepEqual((await (await fetch(base + "/public/catalog")).json()).cards, cards);
+  assert.deepEqual((await (await fetch(base + "/public/catalog")).json()).cards, cards.map((c) => ({ ...c, tag: null })));
   const picture = await fetch(base + "/images/atoz-a.webp");
   assert.equal(picture.status, 200);
   assert.match(picture.headers.get("cache-control"), /immutable/);
@@ -258,4 +258,20 @@ test("صفحة الإدارة: التقرير لصاحب المحل، ومحاد
     config.storeOrdersUrl = "";
     bot.close();
   }
+});
+
+test("الشارة: من صفحة الإدارة، لكل ألوان المنتج، وبتضل بعد إعادة النقل", async () => {
+  load(list());
+  await owner("PATCH", "/shop", { catalog_enabled: 1 });
+  const tags = async () => Object.fromEntries((await (await fetch(base + "/public/catalog")).json()).cards.map((c) => [c.id, c.tag]));
+  await owner("PATCH", `/products/${product("atoz-2").id}`, { tag: "sale" });
+  assert.deepEqual([product("atoz-2").tag, product("atoz-3").tag, product("atoz-4").tag], ["sale", "sale", null]);
+  load(list());
+  const now = await tags();
+  assert.deepEqual([now["atoz-1"], now["atoz-4"]], ["sale", null]);
+  assert.ok((await catalog()).every((c) => !("tag" in c)), "البوت بياخد نفس الشكل القديم");
+  const bad = await fetch(`${base}/products/${product("atoz-4").id}`, { method: "PATCH", headers: H, body: JSON.stringify({ tag: "x" }) });
+  assert.equal(bad.ok, false);
+  await owner("PATCH", `/products/${product("atoz-3").id}`, { tag: null });
+  assert.equal((await tags())["atoz-1"], null);
 });
