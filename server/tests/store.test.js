@@ -477,7 +477,7 @@ test("الصيانة والبوت: آخر حالة بتوصل مرة، والر�
     assert.equal((await ask("970599222333", "x")).status, 401);
     assert.equal((await ask("")).status, 400);
     assert.deepEqual((await (await ask("970599000999")).json()).repairs, []);
-    const [mine, ...rest] = (await (await ask("970599222333")).json()).repairs;
+    const [mine, ...rest] = (await (await ask("972599222333")).json()).repairs;
     assert.deepEqual([rest.length, mine.id, mine.stage, mine.total, mine.paid], [0, String(id), "delivered", 8000, 5000]);
     assert.ok(!JSON.stringify(mine).includes("سر"));
   } finally {

@@ -37,7 +37,7 @@ function RepairForm({ r, home, onDone }: { r?: Repair; home: TillHome | null; on
       <div className="form" style={{ marginTop: 10 }}>
         <Field label="الجهاز"><input required placeholder="آيفون، سامسونج..." {...bind("device")} /></Field>
         <Field label="الموديل"><input {...bind("model")} /></Field>
-        <Field label="شو المشكلة؟"><input required {...bind("issue")} /></Field>
+        <Field label="شو المشكلة؟ (الزبون بيشوفها)"><input required {...bind("issue")} /></Field>
         <Field label="IMEI (مش لازم)"><input dir="ltr" {...bind("imei")} /></Field>
         <Field label="أجرة التصليح المتوقعة، بدون القطع"><input type="number" min="0" step="0.01" {...bind("labor")} /></Field>
         <Field label="دفع مقدم"><input type="number" min="0" step="0.01" {...bind("deposit")} /></Field>

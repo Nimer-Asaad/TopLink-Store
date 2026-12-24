@@ -12,13 +12,13 @@ const forCustomer = (r) => ({
   total: r.price ? Math.round(r.price * 100) : null, paid: Math.round((r.paid ?? 0) * 100),
 });
 
-/** أجهزة رقم واحد: اللي عنا، واللي تسلّمت آخر 30 يوم */
+/** أجهزة رقم واحد (بدون مقدمة الدولة، لأن الواتساب ممكن يكون 972 والمحل كاتب 970): اللي عنا، واللي تسلّمت آخر 30 يوم */
 export function repairsOf(shopId, phone) {
   const number = normPhone(phone);
-  if (!number) return [];
+  if (number.length < 9) return [];
   return all(
-    `SELECT id FROM repairs WHERE shop_id = ? AND customer_phone = ? AND (status NOT IN ('delivered','cancelled','rejected') OR (status = 'delivered' AND updated_at > datetime('now', '-30 days')))
-     ORDER BY id DESC LIMIT 10`, shopId, number).map(({ id }) => {
+    `SELECT id FROM repairs WHERE shop_id = ? AND substr(customer_phone, -9) = ? AND (status NOT IN ('delivered','cancelled','rejected') OR (status = 'delivered' AND updated_at > datetime('now', '-30 days')))
+     ORDER BY id DESC LIMIT 10`, shopId, number.slice(-9)).map(({ id }) => {
     const r = repairDetails(shopId, id);
     return { ...forCustomer(r), received_at: r.created_at, due_at: r.due_at };
   });
