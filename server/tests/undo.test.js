@@ -26,7 +26,7 @@ const call = async (method, url, body) => {
   return { data, op: Number(res.headers.get("x-undo")) || null };
 };
 const undo = (id) => call("POST", `/operations/${id}/undo`, {});
-const SOFT = ["updated_at", "stage_at", "stage_sent", "customer_told", "finished_at", "tracking_token"];
+const SOFT = ["updated_at", "stage_at", "stage_sent", "customer_told", "finished_at", "tracking_token", "quiet"];
 const TABLES = ["products", "sales", "sale_items", "sale_returns", "stock_movements", "customer_debts", "debt_payments", "supplier_ledger", "supplier_prices", "purchase_returns", "suppliers",
   "service_transactions", "service_counts", "repairs", "repair_parts", "customer_orders", "online_expenses", "wanted_items", "order_notes", "contacts", "store_rules", "shops"];
 const state = () => Object.fromEntries(TABLES.map((t) => [t, all(`SELECT rowid AS r, * FROM ${t} ORDER BY rowid`).map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !SOFT.includes(k))))]));
@@ -132,9 +132,9 @@ test("طلب تسلّم: إلغاء، أو تجربة بتطلع من التقا
   const open = order();
   const moved = await call("POST", `/customer-orders/${open}/move`, { status: "confirmed" });
   await undo(moved.op);
-  assert.deepEqual({ ...one("SELECT status, stage_sent FROM customer_orders WHERE id = ?", open) }, { status: "pending", stage_sent: "pending" });
+  assert.deepEqual({ ...one("SELECT status, quiet FROM customer_orders WHERE id = ?", open) }, { status: "pending", quiet: 1 });
   cancelOrder(shop.id, open, { trial: true });
-  assert.equal(one("SELECT stage_sent FROM customer_orders WHERE id = ?", open).stage_sent, "cancelled", "طلب مفتوح: ولا خبر");
+  assert.equal(one("SELECT quiet FROM customer_orders WHERE id = ?", open).quiet, 1, "طلب مفتوح: الزبون ما بيوصله خبر");
   assert.equal(pieces(), 3);
   // طلبين متل بعض ورا بعض: كل واحد بياخد قطعه هو بس
   const [x, y] = [order(), order()];

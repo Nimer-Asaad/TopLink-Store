@@ -11,7 +11,7 @@ const TABLES = ["products", "store_items", "suppliers", "supplier_ledger", "supp
 /** ما بينحفظوا أبداً */
 const SECRET = { shops: ["api_key", "wa_token", "telegram_chat_id", "wa_phone_number_id", "webhook_url"] };
 /** بيتغيروا لحالهم (البوت، المزامنة)، فما بنقارنهم وما بنرجّعهم */
-const SOFT = new Set(["updated_at", "stage_sent", "stage_at", "customer_told", "forwarded_at", "finished_at", "tracking_token", "told", "sent_at", "last_inbound_at", "synced", "message"]);
+const SOFT = new Set(["updated_at", "stage_sent", "stage_at", "quiet", "customer_told", "forwarded_at", "finished_at", "tracking_token", "told", "sent_at", "last_inbound_at", "synced", "message"]);
 /** سطور بتأشر على سطر ثاني بدون REFERENCES: [الجدول، العمود، على مين] */
 const LINKS = [["supplier_ledger", "invoice_id", "supplier_ledger"], ["repair_parts", "ledger_id", "supplier_ledger"], ["sale_returns", "sale_id", "sales"],
   ["service_transactions", "sale_id", "sales"], ["customer_orders", "sale_id", "sales"], ["repairs", "sale_id", "sales"], ["sales", "repair_id", "repairs"]];
@@ -114,11 +114,11 @@ export function undo(shopId, opId) {
       const debt = { sales: "sale", repairs: "repair", service_transactions: "service" }[l.tbl];
       if (debt && after(op, "customer_debts", "source_type = ? AND source_id = ?", debt, l.row_id)) throw later(op, l);
     }
+    // الرجوع ما بينبعث للزبون. الطلب بيوصل للبوت بصمت (quiet) مشان أرقامه، والتصليح ما بيوصله
     for (const l of log) {
-      if (!["customer_orders", "repairs"].includes(l.tbl) || l.before?.status === l.after?.status) continue;
-      // إلغاء بعد التسليم والرجوع عنه: البوت بيعدّل أرقامه بدون ما يحكي مع الزبون. غير هيك الرجوع لورا ما بينبعث.
-      const quiet = l.tbl === "customer_orders" && [l.before?.status, l.after?.status].sort().join() === "cancelled,completed";
-      run(`UPDATE ${l.tbl} SET customer_told = NULL, updated_at = datetime('now') ${quiet ? "" : ", stage_sent = status"} WHERE rowid = ?`, l.row_id);
+      if (l.before?.status === l.after?.status) continue;
+      if (l.tbl === "customer_orders") run("UPDATE customer_orders SET quiet = 1, customer_told = NULL, updated_at = datetime('now') WHERE id = ?", l.row_id);
+      if (l.tbl === "repairs") run("UPDATE repairs SET stage_sent = status, customer_told = NULL WHERE id = ?", l.row_id);
     }
     run("UPDATE undo_ops SET undone_at = datetime('now') WHERE id = ?", opId);
     if (op.undoes) run("UPDATE undo_ops SET undone_at = NULL WHERE id = ?", op.undoes);

@@ -591,6 +591,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS old_purchase_items_move ON old_purchase_items(move_id);
 `);
 addColumn("customer_orders", "trial", "INTEGER NOT NULL DEFAULT 0"); // طلب تجربة: برّا كل التقارير
+addColumn("customer_orders", "quiet", "INTEGER NOT NULL DEFAULT 0"); // آخر مرحلة للبوت بس، بدون ما يحكي مع الزبون
 // رقم السجل بالبرنامج القديم: سجل للعرض وللتقارير، ما بيترجّع ولا بينلغى من هون
 for (const table of ["sales", "service_transactions", "repairs"]) addColumn(table, "old_id", "TEXT");
 // سجل العمليات والتراجع (business/undo.js)

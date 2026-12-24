@@ -150,7 +150,7 @@ function broughtFor(order) {
 }
 
 /**
- * إلغاء بدون خبر للزبون. طلب تسلّم: البوت بيشيله من أرقامه وبيسكت (stage_sent بيضل، فالمرحلة بتنبعث)، بيعته وربحه بينشالوا، والبضاعة بترجع زي ما كانت قبل التسليم.
+ * إلغاء بدون خبر للزبون (quiet: البوت بيعدّل أرقامه وبيسكت). طلب تسلّم: بيعته وربحه بينشالوا، والبضاعة بترجع زي ما كانت قبل التسليم.
  * goods = الزبون رجّع القطع، فبتضل كلها بالمحل. trial = تجربة، وبيطلع من كل التقارير.
  */
 export function cancelOrder(shopId, id, { trial = false, goods = false } = {}) {
@@ -166,7 +166,7 @@ export function cancelOrder(shopId, id, { trial = false, goods = false } = {}) {
         logMovement(shopId, b.product_id, -b.quantity, "sale_cancel", o.sale_id);
       }
     } else if (o.status !== "cancelled") releaseStock(shopId, o);
-    run("UPDATE customer_orders SET status = 'cancelled', stage_sent = CASE WHEN status = 'completed' THEN stage_sent ELSE 'cancelled' END, customer_told = NULL, sale_id = NULL, trial = ?, updated_at = datetime('now') WHERE id = ?", trial ? 1 : 0, id);
+    run("UPDATE customer_orders SET status = 'cancelled', quiet = 1, customer_told = NULL, sale_id = NULL, trial = ?, updated_at = datetime('now') WHERE id = ?", trial ? 1 : 0, id);
     return getCustomerOrder(shopId, id);
   });
 }
