@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Skeleton } from "../ui";
-import { Upload, Picture } from "../Media";
+import { CleanSwitch, Upload, Picture, useClean } from "../Media";
 import { useShop } from "../shop";
 import { api } from "../api";
 import type { Product } from "../types";
@@ -25,6 +25,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
   const [tag,setTag]=useState(product?.tag||"");
   const [uploading,setUploading]=useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const clean = useClean();
   // بضاعة A to Z تاجرها معروف من النقل
   const imported = !!product && product.supplied !== null;
   const suppliers = useLoad(() => api.get<{ id: number; name: string }[]>("/suppliers"), []);
@@ -44,7 +45,9 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
       <div className="form">
         <Field label="الاسم *"><input {...bind("name")} autoFocus /></Field>
         <Field label="الماركة"><input {...bind("brand")}/></Field>
-        <Field label="صورة المنتج"><Upload onBusy={setUploading} onPhoto={setImage}/></Field>
+        <Field label="صورة المنتج"><Upload clean={clean.on} onBusy={setUploading} onPhoto={setImage}/></Field>
+        <CleanSwitch {...clean} />
+        {uploading&&<p className="muted">بجهّز الصورة...</p>}
         {image&&<div><Picture url={image}/><button onClick={()=>setImage("")}>إزالة الصورة</button></div>}
         <label><input type="checkbox" checked={online} onChange={e=>setOnline(e.target.checked)}/> اعرضه بالمتجر</label>
         <Field label="شارة بالمتجر (بتنحط على كل ألوان وموديلات المنتج)"><select value={tag} onChange={e=>setTag(e.target.value as typeof tag)}>

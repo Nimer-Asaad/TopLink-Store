@@ -88,6 +88,10 @@ npm run import-atoz
 
 بالعكس، المتجر بيبعث كل طلب من الموقع لـ `STORE_ORDERS_URL` موقّع بـ `X-Signature-256` (HMAC-SHA256 بنفس السر)، وبيعيده كل دقيقة لمدة يوم لحد ما يوصل. ومن نفس السيرفر بيقرأ `/store-admin/summary` و`/store-admin/conversations` لصفحة الإدارة.
 
+## قص خلفية الصور
+
+المنتج بيضل لحاله على أبيض، وكله على السيرفر بدون اشتراك. نزّل [الموديل](https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx) (178MB) وحط مساره بـ`BACKGROUND_MODEL_PATH`. بدونه الكبسة ما بتظهر. `onnxruntime-node` بده Linux فيه glibc (صورة `node:24-slim`، مش `alpine`).
+
 ## النسخ الاحتياطي
 
 خذ نسخة من ملف قاعدة البيانات (`DB_PATH`) ومجلد الصور `images` اللي جنبه. قاعدة البيانات بتتحدث لحالها لما تشغّل نسخة جديدة، فخذ نسخة قبل كل تحديث.

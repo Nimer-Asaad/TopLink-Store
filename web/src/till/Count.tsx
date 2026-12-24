@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { Picture, Upload } from "../Media";
+import { CleanSwitch, Picture, Upload, useClean } from "../Media";
 import type { Product } from "../types";
 import { ErrorBox, Skeleton, toast, useLoad } from "../ui";
 
@@ -18,6 +18,7 @@ export default function Count() {
   const [show, setShow] = useState("all");
   const [category, setCategory] = useState("");
   const [q, setQ] = useState("");
+  const clean = useClean();
   const [limit, setLimit] = useState(PAGE);
   // الفلتر على البيانات زي ما كانت لما فتحتها، مشان السطر ما يختفي وإنت بتعدّله
   const goods = useMemo(() => (data ?? []).filter((p) => p.supplied === null || p.quantity > 0), [data]);
@@ -38,16 +39,17 @@ export default function Count() {
         {Object.entries(SHOW).map(([k, [label, fits]]) => <button key={k} aria-pressed={k === show} className={k === show ? "primary" : ""} onClick={() => pick(() => setShow(k))}>{label} ({goods.filter(fits).length})</button>)}
         {categories.length > 1 && <select aria-label="التصنيف" value={category} onChange={(e) => pick(() => setCategory(e.target.value))}><option value="">كل التصنيفات</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>}
       </div>
+      <CleanSwitch {...clean} />
       <ErrorBox error={error} />
       {!data && !error && <Skeleton />}
       {data && !shown.length && <p className="muted">ما في منتجات هون.</p>}
-      <div className="count-list">{shown.slice(0, limit).map((p) => <Line key={p.id} product={now(p)} save={(patch) => save(p, patch)} />)}</div>
+      <div className="count-list">{shown.slice(0, limit).map((p) => <Line key={p.id} clean={clean.on} product={now(p)} save={(patch) => save(p, patch)} />)}</div>
       {shown.length > limit && <button onClick={() => setLimit(limit + PAGE)}>اعرض كمان ({shown.length - limit})</button>}
     </>
   );
 }
 
-function Line({ product: p, save }: { product: Product; save: (patch: Partial<Product>) => Promise<void> }) {
+function Line({ product: p, clean, save }: { product: Product; clean: boolean; save: (patch: Partial<Product>) => Promise<void> }) {
   const [text, setText] = useState(String(p.quantity));
   const [state, setState] = useState<"" | "busy" | "done" | "failed">("");
   // كل عدد انكتب بينحفظ، حتى لو زي المعروض: ممكن انباع منه وإنت بتعدّ
@@ -64,7 +66,7 @@ function Line({ product: p, save }: { product: Product; save: (patch: Partial<Pr
   };
   return (
     <div className="count-line">
-      <label className="shot" title="صورة المنتج"><Picture url={p.image_url} name={p.name} /><Upload onPhoto={(image_url) => send({ image_url })} /><span>{p.image_url ? "غيّر" : "+ صورة"}</span></label>
+      <label className="shot" title="صورة المنتج"><Picture url={p.image_url} name={p.name} /><Upload clean={clean} onBusy={(on) => setState(on ? "busy" : "")} onPhoto={(image_url) => send({ image_url })} /><span>{p.image_url ? "غيّر" : "+ صورة"}</span></label>
       <div className="long"><b>{p.name}</b><small className="muted">{[p.category, p.held > 0 && `غيرها ${p.held} محجوز لطلبات`].filter(Boolean).join(" · ")}</small></div>
       <span className="kept" role="status">{{ "": "", busy: "...", done: "✓ انحفظ", failed: "ما انحفظ" }[state]}</span>
       <input aria-label={`كمية ${p.name}`} inputMode="numeric" value={text} onFocus={(e) => e.target.select()} onChange={(e) => { typed.current = true; setText(e.target.value.trim()); }} onBlur={keep}
