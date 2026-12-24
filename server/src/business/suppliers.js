@@ -56,8 +56,9 @@ export function supplierStatement(shopId, supplierId, limit = 20) {
 /**
  * بضاعة وصلت من تاجر: بتزيد المخزون، بتحدّث سعر التكلفة، وبتسجل الدين.
  * items: [{product_id} أو {name, sell_price, category, min_quantity}, quantity, unit_cost]
+ * keepSupplier = شراء بدون مورد: المنتج بيضل على مورده
  */
-export function recordPurchase(shopId, { supplier_id, items, paid = 0, note, discount=0 }) {
+export function recordPurchase(shopId, { supplier_id, items, paid = 0, note, discount=0, invoice_no, keepSupplier=false }) {
   const shop = getShop(shopId);
   if (!getSupplier(shopId, supplier_id)) throw new Error(`ما في تاجر رقم ${supplier_id}`);
   if (!Array.isArray(items) || !items.length) throw new Error("ما في بضاعة");
@@ -76,21 +77,21 @@ export function recordPurchase(shopId, { supplier_id, items, paid = 0, note, dis
       if (!p) {
         p = addProduct(shopId, {
           name: it.name, category: it.category, cost_price: cost, sell_price: it.sell_price || 0,
-          quantity: 0, min_quantity: it.min_quantity || 0, supplier_id, online: it.online,
+          quantity: 0, min_quantity: it.min_quantity || 0, supplier_id: keepSupplier ? null : supplier_id, online: it.online,
         });
       }
       run("INSERT INTO stock_movements (shop_id, product_id, qty_delta, reason) VALUES (?,?,?, 'purchase')", shopId, p.id, qty);
       run(`UPDATE products SET quantity = quantity + ?, cost_price = ?, supplier_id = ?,
            sell_price = CASE WHEN ? > 0 THEN ? ELSE sell_price END, updated_at = datetime('now') WHERE id = ?`,
-        qty, cost, supplier_id, Number(it.sell_price || 0), Number(it.sell_price || 0), p.id);
+        qty, cost, keepSupplier ? p.supplier_id : supplier_id, Number(it.sell_price || 0), Number(it.sell_price || 0), p.id);
       total += qty * cost;
       lines.push({ product_id: p.id, name: p.name, quantity: qty, unit_cost: cost });
     }
     total = round2(total);
     const d = localDate(shop.timezone);
     const desc = note || lines.map((l) => `\u2068${l.quantity}× ${l.name}\u2069`).join("، ");
-    const invoice = run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,?,?)",
-      shopId, supplier_id, "purchase", total, desc, d);
+    const invoice = run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date, invoice_no) VALUES (?,?,?,?,?,?,?)",
+      shopId, supplier_id, "purchase", total, desc, d, String(invoice_no ?? "").trim() || null);
     for (const line of lines) savePrice(shopId,line.product_id,supplier_id,line.unit_cost,line.quantity,"purchase",Number(invoice.lastInsertRowid));
     if (!Number.isFinite(Number(paid)) || Number(paid)<0) throw new Error("الدفعة غير صالحة");
     const invoiceId = Number(invoice.lastInsertRowid);
@@ -110,14 +111,14 @@ function saveDiscount(shopId,supplierId,discount,max,date,note,invoiceId=null) {
     shopId,supplierId,round2(value),note,date,invoiceId);
 }
 
-export function recordSupplierPayment(shopId, supplierId, amount, note, discount=0) {
+export function recordSupplierPayment(shopId, supplierId, amount, note, discount=0, invoiceId=null) {
   const shop = getShop(shopId);
   if (!getSupplier(shopId, supplierId)) throw new Error(`ما في تاجر رقم ${supplierId}`);
   if (!Number.isFinite(Number(amount))||!(Number(amount) > 0)) throw new Error("المبلغ لازم يكون أكبر من صفر");
   return tx(()=>{
-  saveDiscount(shopId,supplierId,discount,Math.max(0,round2(supplierDebt(shopId,supplierId)-Number(amount))),localDate(shop.timezone),"خصم دفعة");
-  run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,?,?)",
-    shopId, supplierId, "payment", Number(amount), note || "دفعة", localDate(shop.timezone));
+  saveDiscount(shopId,supplierId,discount,Math.max(0,round2(supplierDebt(shopId,supplierId)-Number(amount))),localDate(shop.timezone),"خصم دفعة",invoiceId);
+  run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date, invoice_id) VALUES (?,?,?,?,?,?,?)",
+    shopId, supplierId, "payment", Number(amount), note || "دفعة", localDate(shop.timezone), invoiceId);
   return { paid: Number(amount), debt_now: supplierDebt(shopId, supplierId) };
   });
 }

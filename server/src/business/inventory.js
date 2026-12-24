@@ -18,7 +18,7 @@ export const atSupplier = (productId) =>
 export function searchProducts(shopId, query = "", { limit = 25, inStockOnly = false } = {}) {
   const words = String(query).trim().split(/\s+/).filter(Boolean).slice(0, 6);
   // supplied: null = بضاعة المحل نفسه، 1/0 = موجود عند التاجر أو لأ
-  let sql = "SELECT *, (SELECT listed AND available FROM store_items WHERE product_id = products.id) AS supplied FROM products WHERE shop_id = ? AND active = 1";
+  let sql = "SELECT *, (SELECT listed AND available FROM store_items WHERE product_id = products.id) AS supplied, (SELECT list_price FROM store_items WHERE product_id = products.id) AS site_price FROM products WHERE shop_id = ? AND active = 1";
   const params = [shopId];
   for (const w of words) {
     sql += " AND (name LIKE ? OR IFNULL(category,'') LIKE ? OR IFNULL(notes,'') LIKE ? OR barcode = ? OR scan_code = ?)";
@@ -67,6 +67,37 @@ const TAGS = [null, "new", "sale"];
 function setTag(shopId, id, tag) {
   if (!TAGS.includes(tag)) throw new Error("الشارة لازم تكون جديد أو عرض");
   updateCard(shopId, id, "tag", tag);
+}
+
+const JOINED = ["sale_items", "stock_movements", "supplier_prices", "repair_parts", "supplier_orders", "move_products"];
+/**
+ * منتج المحل طلع نفس منتج ثاني: كميته وباركوده وفواتيره بينتقلوا عليه، وهو بينشال.
+ * شوف receive للسعر والتكلفة.
+ */
+export function joinProducts(shopId, id, intoId) {
+  return tx(() => {
+    const p = getProduct(shopId, id), into = getProduct(shopId, intoId);
+    if (!p?.active || !into?.active) throw new Error("واحد من المنتجين مش موجود");
+    if (p.id === into.id) throw new Error("هاد نفس المنتج");
+    if (one("SELECT 1 FROM store_items WHERE product_id = ?", p.id)) throw new Error("هاد المنتج جاي من موقع المورد، بدّل اللي ضفته إنت");
+    run("UPDATE products SET active = 0, quantity = 0, scan_code = NULL, updated_at = datetime('now') WHERE id = ?", p.id);
+    receive(shopId, into, { quantity: p.quantity, code: p.scan_code, price: p.sell_price, image: p.image_url });
+    for (const table of JOINED) run(`UPDATE ${table} SET product_id = ? WHERE product_id = ?`, into.id, p.id);
+    run("UPDATE repairs SET part_product_id = ? WHERE part_product_id = ?", into.id, p.id);
+    // الطلبات المفتوحة: المحجوز لما يرجع لازم يرجع على المنتج الجديد
+    const moved = (list) => JSON.stringify(JSON.parse(list).map((i) => (i.product_id === p.id ? { ...i, product_id: into.id } : i)));
+    for (const o of all("SELECT id, items, held FROM customer_orders WHERE shop_id = ? AND status NOT IN ('completed','cancelled')", shopId))
+      run("UPDATE customer_orders SET items = ?, held = ? WHERE id = ?", moved(o.items), o.held && moved(o.held), o.id);
+    return getProduct(shopId, into.id);
+  });
+}
+
+/** بضاعة من منتج مطابق بتدخل على منتج موجود. الباركود والصورة بس إذا ما إله. منتج المورد بياخد سعر المحل وبيضل على تكلفته. */
+export function receive(shopId, into, { quantity, code, price, image }) {
+  const free = code && !one("SELECT 1 FROM products WHERE shop_id = ? AND active = 1 AND scan_code = ?", shopId, code) ? code : null;
+  const mine = price > 0 && one("SELECT 1 FROM store_items WHERE product_id = ?", into.id) ? price : 0;
+  run(`UPDATE products SET quantity = quantity + ?, scan_code = COALESCE(scan_code, ?), image_url = COALESCE(image_url, ?),
+       sell_price = CASE WHEN ? > 0 THEN ? ELSE sell_price END, updated_at = datetime('now') WHERE id = ?`, quantity, free, image ?? null, mine, mine, into.id);
 }
 
 /** نفس التغيير لكل ألوان وموديلات المنتج */

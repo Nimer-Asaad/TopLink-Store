@@ -31,9 +31,16 @@ export interface Profile {
 }
 export interface Supplier { id: number; name: string; phone: string | null; address: string | null; debt: number }
 export interface Entry {
-  id: number; kind: "purchase" | "payment" | "discount" | "return"; amount: number; note: string | null; local_date: string; invoice_id: number | null;
-  lines: { id: number; product_id: number; name: string; quantity: number; unit_cost: number; returned: number }[];
+  id: number; kind: "purchase" | "payment" | "discount" | "return"; amount: number; note: string | null; local_date: string; invoice_id: number | null; invoice_no: string | null;
+  lines: PurchaseLine[];
 }
+export interface PurchaseLine { id: number; product_id: number; name: string; quantity: number; unit_cost: number; returned: number }
+/** فاتورة شراء، أو دفعة للمورد مش على فاتورة */
+export interface PurchaseRow {
+  id: number; kind: "purchase" | "payment"; amount: number; note: string | null; local_date: string; created_at: string; invoice_no: string | null;
+  supplier_id: number; supplier: string; paid: number; discount: number; returned: number; left: number;
+}
+export interface PurchaseBill extends PurchaseRow { lines: PurchaseLine[] }
 export interface Account { supplier: Supplier; debt: number; entries: Entry[] }
 export interface Wanted { id: number; name: string; quantity: number; note: string | null; status: "wanted" | "ordered"; created_at: string }
 export interface RepairPart { id: number; product_id: number | null; name: string; quantity: number; unit_price: number; unit_cost: number }
@@ -56,5 +63,5 @@ export interface Report {
 }
 export interface MoveItem {
   id: number; name: string; category: string | null; barcode: string | null; cost: number; price: number; quantity: number; supplier: string | null;
-  state: "waiting" | "added" | "skipped"; like: { id: number; name: string; sell_price: number; quantity: number; same: boolean } | null;
+  state: "waiting" | "added" | "skipped"; product_id: number | null; own: number; like: { id: number; name: string; sell_price: number; quantity: number; site_price: number | null; same: boolean } | null;
 }

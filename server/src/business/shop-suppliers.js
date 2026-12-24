@@ -3,7 +3,7 @@ import { all, one, run, tx } from "../db.js";
 import { localDate, round2 } from "../util.js";
 import { getProduct, logMovement } from "./inventory.js";
 import { getShop } from "./shops.js";
-import { getSupplier, supplierDebt } from "./suppliers.js";
+import { addSupplier, getSupplier, recordPurchase, recordSupplierPayment, supplierDebt } from "./suppliers.js";
 
 /** سطور فاتورة شراء، وكم رجع من كل سطر */
 const linesOf = (invoiceId) => all(
@@ -15,6 +15,52 @@ export function supplierAccount(shopId, id) {
   if (!supplier) throw Object.assign(new Error("ما في مورد"), { status: 404 });
   const rows = all("SELECT * FROM supplier_ledger WHERE shop_id = ? AND supplier_id = ? ORDER BY id DESC LIMIT 300", shopId, id);
   return { supplier, debt: supplierDebt(shopId, id), entries: rows.map((e) => ({ ...e, lines: e.kind === "purchase" ? linesOf(e.id) : [] })) };
+}
+
+const NOBODY = "بدون مورد", OLD = "رصيد من البرنامج القديم";
+/** المورد بالاسم، وإذا مش موجود بينضاف */
+export const supplierNamed = (shopId, name) => one("SELECT id FROM suppliers WHERE shop_id = ? AND active = 1 AND name = ?", shopId, name)?.id ?? addSupplier(shopId, { name }).id;
+
+/** فاتورة شراء من شاشة المحل. بدون رقم = التاريخ وتسلسل اليوم. المنتج الجديد بينزل مخفي عن الأونلاين. */
+export function savePurchase(shopId, { supplier, invoice_no, items, paid, discount }) {
+  const name = String(supplier ?? "").trim(), day = localDate(getShop(shopId).timezone);
+  let number = String(invoice_no ?? "").trim();
+  return tx(() => {
+    for (let n = 1; !number; n++) {
+      const next = `${day}-${String(n).padStart(3, "0")}`;
+      if (!one("SELECT 1 FROM supplier_ledger WHERE shop_id = ? AND invoice_no = ?", shopId, next)) number = next;
+    }
+    return recordPurchase(shopId, {
+      supplier_id: supplierNamed(shopId, name || NOBODY), keepSupplier: !name || name === NOBODY, invoice_no: number,
+      paid: paid || 0, discount: discount || 0, items: (items ?? []).map((i) => ({ ...i, online: 0 })),
+    });
+  });
+}
+
+const OFF = "(SELECT IFNULL(SUM(amount),0) FROM supplier_ledger WHERE invoice_id = l.id AND kind = ";
+const BILL = `l.id, l.kind, l.amount, l.note, l.local_date, l.created_at, l.invoice_no, l.supplier_id, s.name AS supplier,
+  ${OFF}'payment') AS paid, ${OFF}'discount') AS discount, ${OFF}'return') AS returned`;
+const left = (b) => (b.kind === "purchase" ? { ...b, left: round2(b.amount - b.paid - b.discount - b.returned) } : b);
+
+/** فواتير المشتريات والدفعات اللي لحالها. رصيد البرنامج القديم مش فاتورة، فبيبان بحساب المورد بس. */
+export function purchaseList(shopId, { q = "", from = "", to = "" } = {}) {
+  return all(`SELECT ${BILL} FROM supplier_ledger l JOIN suppliers s ON s.id = l.supplier_id
+    WHERE l.shop_id = ? AND (l.kind = 'purchase' OR (l.kind = 'payment' AND l.invoice_id IS NULL)) AND IFNULL(l.note,'') <> ?
+      AND (s.name LIKE ? OR IFNULL(l.invoice_no,'') LIKE ?) AND l.local_date >= ? AND l.local_date <= ? ORDER BY l.id DESC LIMIT 500`,
+  shopId, OLD, `%${q.trim()}%`, `%${q.trim()}%`, from, to || "9999").map(left);
+}
+
+export function purchaseDetails(shopId, id) {
+  const bill = one(`SELECT ${BILL} FROM supplier_ledger l JOIN suppliers s ON s.id = l.supplier_id WHERE l.shop_id = ? AND l.id = ? AND l.kind = 'purchase'`, shopId, id);
+  if (!bill) throw Object.assign(new Error("ما في فاتورة شراء بهاد الرقم"), { status: 404 });
+  return { ...left(bill), lines: linesOf(id) };
+}
+
+/** دفعة على فاتورة معيّنة */
+export function payPurchase(shopId, id, { amount }) {
+  const bill = purchaseDetails(shopId, id);
+  if (Number(amount) > bill.left) throw new Error(`ضايل على الفاتورة ${bill.left} بس`);
+  return recordSupplierPayment(shopId, bill.supplier_id, amount, `دفعة على فاتورة ${bill.invoice_no ?? id}`, 0, id);
 }
 
 /** items: [{line_id, quantity}]. القطع بتطلع من المخزون وحقها بينزل من حسابه. */

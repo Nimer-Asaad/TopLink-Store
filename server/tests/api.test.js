@@ -232,3 +232,14 @@ test("حصتي من الخدمات فقط وتقرير الفترة وإلغاء
   await call(path+"/deliver",{paid:100});
   assert.deepEqual(await call("/reports/share"+params),share);
 });
+
+test("قطعة صيانة من مورد مكتوب بالاسم، وتبديل منتج عن طريق الواجهة", async () => {
+  const repair = await api("POST", "/pos/repairs", { device: "سامسونج", issue: "شاشة", customer_name: "زبون" });
+  const now = await api("POST", `/pos/repairs/${repair.id}/parts`, { name: "شاشة", unit_price: 100, unit_cost: 60, supplier: "مورد القطع" });
+  assert.equal(now.parts.length, 1);
+  assert.ok((await api("GET", "/pos/suppliers")).some((s) => s.name === "مورد القطع"));
+  const mine = await api("POST", "/products", { name: "كيبل قديم", cost_price: 5, sell_price: 20, quantity: 3 });
+  const into = await api("POST", "/products", { name: "كيبل جديد", cost_price: 5, sell_price: 20, quantity: 1 });
+  assert.equal((await api("GET", `/pos/lookalikes?q=${encodeURIComponent("كيبل")}&except=${mine.id}`))[0].id, into.id);
+  assert.equal((await api("POST", `/pos/products/${mine.id}/join`, { into: into.id })).quantity, 4);
+});

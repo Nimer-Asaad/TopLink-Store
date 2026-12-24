@@ -1,15 +1,16 @@
 // نقل برنامج المحل القديم (Flutter: pos_store.sqlite). الموردين والديون والصيانة المفتوحة بينتقلوا دغري،
-// والمنتجات بتستنى بقائمة، وصاحب المحل بيختار شو يضيف. كلها بتنزل مخفية عن الأونلاين. الفواتير القديمة بتضل بالبرنامج القديم.
+// والمنتجات بتستنى بقائمة، وصاحب المحل بيختار شو يضيف. كلها بتنزل مخفية عن الأونلاين. فواتير الشراء بتيجي سجل للعرض بس، وفواتير البيع بتضل بالبرنامج القديم.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { all, one, run, tx } from "../db.js";
 import { localDate, localToWa, round2 } from "../util.js";
-import { addProduct, getProduct, logMovement } from "./inventory.js";
+import { addProduct, getProduct, logMovement, receive } from "./inventory.js";
+import { saveOldPurchases } from "./offers.js";
 import { getShop } from "./shops.js";
 
-const JOB = "move_shop", EMPTY_JOB = "move_shop_empty";
+const JOB = "move_shop", EMPTY_JOB = "move_shop_empty", HISTORY_JOB = "move_shop_history";
 /** القديم بيخزّن بالأغورة، والتاريخ بالثواني أو بأجزاء الثانية */
 const shekels = (v) => round2(Number(v || 0) / 100);
 const dateOf = (v) => {
@@ -33,7 +34,7 @@ function readOld(file) {
       if (db.prepare("PRAGMA integrity_check").get().integrity_check !== "ok") throw new Error("ملف البيانات خربان");
       const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
       const rows = (t) => (tables.has(t) ? db.prepare(`SELECT * FROM "${t}" ORDER BY rowid`).all() : []);
-      return Object.fromEntries(["suppliers", "products", "customers", "debts", "purchases", "purchase_payments", "purchase_returns", "repairs", "repair_parts",
+      return Object.fromEntries(["suppliers", "products", "customers", "debts", "purchases", "purchase_payments", "purchase_returns", "purchase_items", "purchase_return_items", "repairs", "repair_parts",
         "supplier_requested_products", "missing_products_notes", "service_daily_inventory"].map((t) => [t, rows(t)]));
     } finally { db.close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -149,30 +150,82 @@ export function moveEmpty(shopId, file, { dryRun = false } = {}) {
   return { products: empty.length, below_zero: empty.filter((p) => p.qty < 0).length };
 }
 
-const words = (name) => new Set(String(name).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
-/** قديش الاسمين زي بعض (0 لـ 1). رقم موديل مختلف = مش نفس المنتج. */
-function likeness(a, b) {
-  const numbers = (s) => [...s].filter((w) => /\d/.test(w)).sort().join();
-  if (numbers(a) !== numbers(b)) return 0;
-  const common = [...a].filter((w) => b.has(w)).length;
-  return common / (a.size + b.size - common || 1);
+/** بعد moveShop: فواتير الشراء والدفعات القديمة، سجل للعرض ولمقارنة الأسعار. ما بتلمس المخزون ولا حساب الموردين. */
+export function moveHistory(shopId, file, { dryRun = false } = {}) {
+  const done = (job) => one("SELECT 1 FROM job_runs WHERE shop_id = ? AND job = ?", shopId, job);
+  if (!done(JOB)) throw new Error("انقل بيانات المحل أول");
+  if (done(HISTORY_JOB)) throw new Error("سجل المشتريات انتقل من قبل");
+  const old = readOld(file);
+  const supplier = new Map(old.suppliers.map((s) => [s.id, text(s.name)])), product = new Map(old.products.map((p) => [p.id, p]));
+  const items = Map.groupBy(old.purchase_items, (i) => i.purchase_id), back = new Map(), backTotal = new Map();
+  for (const r of old.purchase_return_items) back.set(r.purchase_item_id, (back.get(r.purchase_item_id) ?? 0) + r.qty);
+  for (const r of old.purchase_returns) backTotal.set(r.purchase_id, (backTotal.get(r.purchase_id) ?? 0) + Number(r.total));
+  const bills = [
+    ...old.purchases.map((b) => ({
+      kind: "purchase", supplier: supplier.get(b.supplier_id) ?? "بدون مورد", amount: shekels(b.total), paid: shekels(b.paid), discount: shekels(b.discount),
+      returned: shekels(backTotal.get(b.id)), note: text(b.invoice_number), created_at: stamp(b.created_at),
+      lines: (items.get(b.id) ?? []).map((i) => ({ name: text(product.get(i.product_id)?.name) ?? "منتج", barcode: text(product.get(i.product_id)?.barcode), quantity: i.qty, unit_cost: shekels(i.unit_cost), returned: back.get(i.id) ?? 0 })),
+    })),
+    ...old.purchase_payments.map((p) => ({ kind: "payment", supplier: supplier.get(p.supplier_id) ?? "بدون مورد", amount: shekels(p.amount), paid: 0, discount: shekels(p.discount), returned: 0, note: text(p.description), created_at: stamp(p.payment_date), lines: [] })),
+  ].sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  if (!dryRun) tx(() => {
+    saveOldPurchases(shopId, bills);
+    run("INSERT INTO job_runs (shop_id, job, run_key) VALUES (?,?,?)", shopId, HISTORY_JOB, new Date().toISOString());
+  });
+  const total = (kind) => round2(bills.reduce((n, b) => n + (b.kind === kind ? b.amount : 0), 0));
+  return { purchases: old.purchases.length, items: bills.reduce((n, b) => n + b.lines.length, 0), purchases_total: total("purchase"), payments: old.purchase_payments.length, payments_total: total("payment") };
+}
+
+export const words = (name) => new Set(String(name).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/جفر/g, "كفر").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+/** أرقام الاسم. رقم موديل مختلف = مش نفس المنتج. */
+export const numbers = (s) => [...s].filter((w) => /\d/.test(w)).sort().join();
+
+/**
+ * بترجّع دالة بتلاقي أقرب منتج للاسم (تشابه 0.6 وفوق). الفهرس بالكلمة مشان نقارن بس مع اللي فيهم كلمة مشتركة:
+ * مقارنة كل اسم بكل المنتجات كانت توقّف السيرفر ثواني.
+ */
+function matcher(products) {
+  const list = products.map((p) => { const w = words(p.name); return { p, size: w.size, numbers: numbers(w), words: w }; });
+  const byWord = new Map();
+  list.forEach((x, i) => { for (const w of x.words) byWord.get(w)?.push(i) ?? byWord.set(w, [i]); });
+  return (name) => {
+    const mine = words(name), key = numbers(mine), common = new Map();
+    for (const w of mine) for (const i of byWord.get(w) ?? []) common.set(i, (common.get(i) ?? 0) + 1);
+    let best = -1, score = 0.6;
+    for (const [i, n] of common) {
+      if (list[i].numbers !== key) continue;
+      const like = n / (mine.size + list[i].size - n);
+      if (like > score || (like === score && i > best)) { best = i; score = like; }
+    }
+    return best < 0 ? null : { ...list[best].p, same: score === 1 };
+  };
 }
 
 /** المنتجات اللي بتستنى، ومع كل واحد المنتج الموجود اللي بيشبهه */
 export function moveList(shopId) {
-  const mine = all("SELECT id, name, sell_price, quantity FROM products WHERE shop_id = ? AND active = 1", shopId).map((p) => ({ ...p, words: words(p.name) }));
-  return all(`SELECT m.*, s.name AS supplier FROM move_products m LEFT JOIN suppliers s ON s.id = m.supplier_id WHERE m.shop_id = ? ORDER BY m.category, m.name`, shopId).map((m) => {
-    if (m.state !== "waiting") return { ...m, like: null };
-    const w = words(m.name);
-    let best = null, score = 0.6;
-    for (const p of mine) { const n = likeness(w, p.words); if (n >= score) { best = p; score = n; } }
-    return { ...m, like: best && { id: best.id, name: best.name, sell_price: best.sell_price, quantity: best.quantity, same: score === 1 } };
-  });
+  const closest = matcher(all("SELECT id, name, sell_price, quantity, (SELECT list_price FROM store_items WHERE product_id = products.id) AS site_price FROM products WHERE shop_id = ? AND active = 1", shopId));
+  return all(`SELECT m.*, s.name AS supplier, (m.product_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM store_items WHERE product_id = m.product_id)) AS own FROM move_products m LEFT JOIN suppliers s ON s.id = m.supplier_id WHERE m.shop_id = ? ORDER BY m.category, m.name`, shopId)
+    .map((m) => ({ ...m, like: m.state === "waiting" ? closest(m.name) : null }));
+}
+
+/** اقتراحات للتبديل: بدون بحث = الأقرب للاسم (الكلمة النادرة بتوزن أكثر)، ومع بحث = كل الكلمات موجودة بالاسم */
+export function lookalikes(shopId, { q = "", name = "", except = 0 }) {
+  const rows = all(`SELECT p.id, p.name, p.image_url, p.sell_price, p.cost_price, p.quantity, p.scan_code, (SELECT list_price FROM store_items WHERE product_id = p.id) AS site_price, s.name AS supplier,
+      (SELECT listed AND available FROM store_items WHERE product_id = p.id) AS supplied
+    FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.shop_id = ? AND p.active = 1 AND p.id <> ?`, shopId, except);
+  const typed = q.trim().toLowerCase();
+  if (typed) {
+    const parts = typed.split(/\s+/);
+    return rows.filter((p) => p.scan_code === q.trim() || parts.every((w) => p.name.toLowerCase().includes(w))).sort((a, b) => a.name.length - b.name.length).slice(0, 40);
+  }
+  const mine = words(name), sets = rows.map((p) => words(p.name)), seen = new Map([...mine].map((w) => [w, 0]));
+  for (const s of sets) for (const w of mine) if (s.has(w)) seen.set(w, seen.get(w) + 1);
+  return rows.map((p, i) => ({ p, score: [...mine].reduce((n, w) => n + (sets[i].has(w) ? Math.log(1 + rows.length / seen.get(w)) : 0), 0) / Math.sqrt(sets[i].size + 1) }))
+    .filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 12).map((x) => x.p);
 }
 
 /**
  * add: [{id, product_id}] (product_id = زيد كميته على منتج موجود، بدونه = منتج جديد)، skip/restore: [id].
- * الموجود بيضل على سعره وتكلفته.
  */
 export function decideMove(shopId, { add = [], skip = [], restore = [] }) {
   return tx(() => {
@@ -185,7 +238,7 @@ export function decideMove(shopId, { add = [], skip = [], restore = [] }) {
       if (target) {
         const p = getProduct(shopId, target);
         if (!p?.active) throw new Error(`"${m.name}": المنتج اللي اخترته مش موجود`);
-        run("UPDATE products SET quantity = quantity + ?, scan_code = COALESCE(scan_code, ?), updated_at = datetime('now') WHERE id = ?", m.quantity, code, target);
+        receive(shopId, p, { quantity: m.quantity, code, price: m.price });
         logMovement(shopId, target, m.quantity, "move");
       } else {
         let name = m.name;
