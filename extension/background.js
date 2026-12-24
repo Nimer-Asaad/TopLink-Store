@@ -1,0 +1,122 @@
+// كل ربع ساعة: بيقرأ تقرير كل موقع من صفحته المفتوحة وبيحفظه بـ TopLink من صفحة TopLink المفتوحة.
+// ما بيحفظ كلمات سر وما بيدخل على الحسابات: إذا الموقع طلّعك بينبهك، وإنت بتدخل.
+const SITES = {
+  telelink: { name: "تيلي لينك", match: "https://b1.linkpay.ps/*", open: "https://b1.linkpay.ps/home/" },
+  platform: { name: "المنصة", match: "https://business.jawwalpay.ps/*", open: "https://business.jawwalpay.ps/merchant/index" },
+  farahnet: { name: "فرح نت", match: "http://213.6.16.41/*", open: "http://213.6.16.41/resellers/_app/" },
+};
+const TOPLINK = "https://toplink.ovimobile.net/*";
+const STUCK = 12 * 60_000;
+
+/** يوم المحل، n = قبل كم يوم */
+const day = (n = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Hebron" }).format(new Date(Date.now() - n * 86_400_000));
+const load = async (p) => (await chrome.storage.local.get(p))[p] ?? {};
+const save = async (p, change) => { await chrome.storage.local.set({ [p]: { ...(await load(p)), ...change } }); };
+
+chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create("sync", { periodInMinutes: 15, delayInMinutes: 1 }); });
+chrome.runtime.onStartup.addListener(() => { chrome.alarms.create("sync", { periodInMinutes: 15, delayInMinutes: 1 }); });
+chrome.alarms.onAlarm.addListener(() => { void runAll(); });
+
+const runAll = () => Promise.all(Object.keys(SITES).map((p) => run(p).catch((e) => problem(p, "error", e.message))));
+
+/**
+ * أول مرة: من أول الشهر. بعدها: من يومين قبل آخر نجاح، مشان الإلغاء المتأخر يوصل.
+ * المنصة بطيئة: بتبلّش من مبارح، وبتقرأ 3 أيام بالكثير كل مرة لحد ما تلحق.
+ */
+function period(p, until) {
+  if (p !== "platform") return { from: until ? [until, day(2)].sort()[0] : day().slice(0, 8) + "01", to: day() };
+  const from = until ?? day(1), limit = new Date(Date.parse(from + "T12:00:00Z") + 2 * 86_400_000).toISOString().slice(0, 10);
+  return { from, to: [limit, day()].sort()[0] };
+}
+
+/** صفحة نامت (كروم بيفرّغها) لازم تتحمّل. غير هيك ما بنلمس صفحة ممكن يكون بيشتغل عليها. */
+async function awake(tab) {
+  if (!tab.discarded) return tab;
+  await chrome.tabs.reload(tab.id);
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const now = await chrome.tabs.get(tab.id);
+    if (now.status === "complete" && !now.discarded) return now;
+  }
+  throw new Error("الصفحة ما فتحت");
+}
+
+async function run(p) {
+  const s = await load(p);
+  if (s.running && Date.now() - s.running < STUCK) return;
+  const tabs = await chrome.tabs.query({ url: SITES[p].match });
+  if (!tabs.length) return problem(p, "closed");
+  const tab = await awake(tabs.find((t) => !t.discarded) ?? tabs[0]);
+  await chrome.tabs.update(tab.id, { autoDiscardable: false });
+  await save(p, { running: Date.now(), tab: tab.id, ...period(p, s.until) });
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["readers.js", "site.js"] });
+}
+
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m.type === "run") void runAll();
+  if (m.type === "job") {
+    void jobOf(sender.tab?.id).then(reply);
+    return true;
+  }
+  if (m.type === "read") void arrived(m, sender.tab?.id).catch((e) => problem(m.provider, "error", e.message));
+});
+
+async function jobOf(tabId) {
+  for (const provider of Object.keys(SITES)) {
+    const s = await load(provider);
+    if (s.running && s.tab === tabId) return { provider, from: s.from, to: s.to };
+  }
+  return null;
+}
+
+async function arrived({ provider, from, to, result, signedOut, error }, tabId) {
+  if (!SITES[provider] || (await load(provider)).tab !== tabId) return;
+  if (!result) return problem(provider, signedOut ? "signed_out" : "error", error);
+  const sent = await send({ provider, from, to, ...result });
+  if (sent) return problem(provider, "toplink", sent);
+  await save(provider, { running: 0, problem: "", detail: "", until: to, synced: Date.now(), balance: result.balance });
+  await badge();
+}
+
+/** بيبعث من صفحة TopLink نفسها، بدخولك إنت عليها. بيرجّع الغلط أو "" */
+async function send(body) {
+  const tabs = await chrome.tabs.query({ url: TOPLINK });
+  if (!tabs.length) return "افتح موقع TopLink";
+  const tab = await awake(tabs.find((t) => !t.discarded) ?? tabs[0]);
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id }, args: [body],
+    func: async (body) => {
+      try {
+        const res = await fetch("/api/pos/provider-sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (res.status === 401) return "سجّل دخول بـ TopLink";
+        if (!res.ok) return (await res.json().catch(() => ({}))).error || `TopLink رد بخطأ ${res.status}`;
+        window.dispatchEvent(new Event("toplink-synced"));
+        return "";
+      } catch { return "ما وصلنا لـ TopLink"; }
+    },
+  });
+  return result ?? "ما وصلنا لـ TopLink";
+}
+
+/** kind: signed_out | closed | toplink | error */
+async function problem(p, kind, detail = "") {
+  const before = await load(p);
+  await save(p, { running: 0, problem: kind, detail });
+  await badge();
+  if (before.problem === kind) return;
+  if (kind === "signed_out") chrome.notifications.create(p, { type: "basic", iconUrl: "icon.png", title: `${SITES[p].name} طلّعك من الحساب`, message: "سجّل دخول من جديد، والتقارير بترجع تتحدث لحالها.", requireInteraction: true });
+  if (kind === "signed_out" || kind === "closed") await send({ provider: p, problem: kind });
+}
+chrome.notifications.onClicked.addListener(async (p) => {
+  if (!SITES[p]) return;
+  const [tab] = await chrome.tabs.query({ url: SITES[p].match });
+  if (tab) { await chrome.tabs.update(tab.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); }
+  else await chrome.tabs.create({ url: SITES[p].open });
+  chrome.notifications.clear(p);
+});
+
+async function badge() {
+  const all = await Promise.all(Object.keys(SITES).map(load));
+  await chrome.action.setBadgeBackgroundColor({ color: "#d92d20" });
+  await chrome.action.setBadgeText({ text: all.some((s) => s.problem) ? "!" : "" });
+}

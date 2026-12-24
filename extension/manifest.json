@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "تقارير TopLink",
+  "version": "1.0.0",
+  "description": "بتقرأ تقارير تيلي لينك والمنصة وفرح نت من الصفحات المفتوحة، وبتبعثها لـ TopLink Store. قراءة بس.",
+  "minimum_chrome_version": "120",
+  "permissions": ["alarms", "notifications", "scripting", "storage", "tabs"],
+  "host_permissions": [
+    "https://b1.linkpay.ps/*",
+    "https://business.jawwalpay.ps/*",
+    "http://213.6.16.41/*",
+    "https://toplink.ovimobile.net/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://toplink.ovimobile.net/*"], "js": ["toplink.js"], "run_at": "document_start" }],
+  "action": { "default_popup": "popup.html", "default_title": "تقارير TopLink" },
+  "icons": { "192": "icon.png" }
+}

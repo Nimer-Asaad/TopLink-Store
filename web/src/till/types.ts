@@ -50,8 +50,12 @@ export interface Repair {
   notes: string | null; created_at: string; sale_id: number | null; old_id: string | null; parts: RepairPart[]; parts_total: number;
   stage_sent: string | null; customer_told: Told;
 }
-export interface Balance { balance: string; name: string; sales: number; profit: number; saved: { opening: number; closing: number; note: string | null } | null; last_closing: number | null }
-export interface ServicesDay { today: string; date: string; balances: Balance[]; services: Service[] }
+export interface Balance { balance: string; name: string; sales: number; profit: number; saved: { opening: number; closing: number; note: string | null } | null; last_closing: number | null; site: SiteDay | null }
+interface SiteSums { count: number; amount: number; cost: number; profit: number }
+/** من تقرير الموقع نفسه (تيلي لينك، المنصة، فرح نت). للمقارنة، مش محسوب بالتقارير. */
+export interface SiteDay extends SiteSums { month: SiteSums; balance: number | null; synced_at: string | null; problem: "" | "signed_out" | "closed" }
+export interface SiteOp { provider: string; ref: string; at: string; name: string; amount: number; cost: number; profit: number; phone: string; status: "done" | "pending" | "cancelled" | "failed" }
+export interface ServicesDay { today: string; date: string; balances: Balance[]; services: Service[]; site_ops: SiteOp[] }
 interface Totals { count: number; total: number; profit: number; discount: number; unpaid: number }
 export interface Report {
   today: string; from: string; to: string; shop: Totals;

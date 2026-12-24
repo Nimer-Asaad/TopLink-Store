@@ -3,6 +3,7 @@ import { all, one, run } from "../db.js";
 import { localDate, round2 } from "../util.js";
 import { totalCustomerDebt } from "./customers.js";
 import { inventoryValue } from "./inventory.js";
+import { providerDay, providerOps } from "./provider-reports.js";
 import { ONLINE } from "./reports.js";
 import { BALANCES, servicesOn } from "./services.js";
 import { profitShare } from "./share.js";
@@ -74,9 +75,9 @@ export function serviceCount(shopId, date) {
     const saved = one("SELECT opening, closing, note FROM service_counts WHERE shop_id = ? AND local_date = ? AND balance = ?", shopId, date, balance) ?? null;
     // إغلاق قديم ما بينفع افتتاحي لليوم
     const last = one("SELECT closing FROM service_counts WHERE shop_id = ? AND balance = ? AND local_date < ? AND local_date >= date(?, '-7 days') ORDER BY local_date DESC LIMIT 1", shopId, balance, date, date);
-    return { balance, name, sales: round2(mine.reduce((n, s) => n + s.amount, 0)), profit: round2(mine.reduce((n, s) => n + s.profit, 0)), saved, last_closing: last?.closing ?? null };
+    return { balance, name, sales: round2(mine.reduce((n, s) => n + s.amount, 0)), profit: round2(mine.reduce((n, s) => n + s.profit, 0)), saved, last_closing: last?.closing ?? null, site: providerDay(shopId, balance, date) };
   });
-  return { date, balances, services };
+  return { date, balances, services, site_ops: providerOps(shopId, date) };
 }
 
 export function saveServiceCount(shopId, { date, balance, opening, closing, note }) {
