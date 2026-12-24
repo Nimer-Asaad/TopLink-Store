@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
-import { BarChart3, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
+import { BarChart3, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, History, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { api, sessionLogin, setKey } from "./api";
@@ -10,10 +10,11 @@ import Bot from "./pages/Bot";
 import Settings from "./pages/Settings";
 import Orders from "./pages/Orders";
 import { StoreFront } from "./store/Store";
+import Operations, { UndoBar } from "./pages/Operations";
 import { usePendingOrders } from "./orders";
 
 const NAV = [
-  ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/reports", BarChart3, "التقارير"], ["/settings", Gear, "الإعدادات"],
+  ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/reports", BarChart3, "التقارير"], ["/history", History, "سجل العمليات"], ["/settings", Gear, "الإعدادات"],
 ] as const;
 // شاشات المحل بتنزل لحالها، مشان ما تثقّل المتجر على الزبون
 const Till = lazy(() => import("./till/Till"));
@@ -30,7 +31,7 @@ const Move = lazy(() => import("./till/Move"));
 /** وضع المحل: كل صفحاته تحت /shop */
 const SHOP_NAV = [
   ["/shop", ScanBarcode, "نقطة البيع"], ["/shop/repairs", Wrench, "الصيانة"], ["/shop/invoices", ReceiptText, "فواتير المبيعات"], ["/shop/customers", Users, "الزبائن والديون"], ["/shop/suppliers", Truck, "الموردين"], ["/shop/purchases", ShoppingCart, "فواتير المشتريات"],
-  ["/shop/services", ClipboardList, "جرد الخدمات"], ["/shop/products", Package, "المنتجات"], ["/shop/reports", BarChart3, "التقارير"], ["/shop/settings", Gear, "الإعدادات"],
+  ["/shop/services", ClipboardList, "جرد الخدمات"], ["/shop/products", Package, "المنتجات"], ["/shop/reports", BarChart3, "التقارير"], ["/shop/history", History, "سجل العمليات"], ["/shop/settings", Gear, "الإعدادات"],
 ] as const;
 const MODE = "admin_mode";
 
@@ -99,6 +100,7 @@ export default function App() {
         <a className="logout" href={"/store/" + me.shop.id} target="_blank" rel="noopener"><ExternalLink size={20}/> افتح المتجر</a>
         <button className="ghost logout" onClick={logout}>تسجيل خروج</button>
       </aside>
+      <UndoBar />
       <main>
         {open&&<div className="dismiss" onClick={()=>setOpen(false)}/>}
         <div className="toolbar topbar">
@@ -118,6 +120,8 @@ export default function App() {
           <Route path="/products" element={<Inventory />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/bot" element={<Bot />} />
+          <Route path="/history" element={<Operations side="online" />} />
+          <Route path="/shop/history" element={<Operations side="shop" />} />
           <Route path="/reports" element={<OnlineReport />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/shop" element={<Till />} />

@@ -1,7 +1,7 @@
 // مراحل الطلب وملاحظاته: محفوظة عنا، والبوت بيخبّر الزبون على الواتساب.
 import { config } from "./config.js";
 import { all, one, run } from "./db.js";
-import { completeCustomerOrder, getCustomerOrder, setCustomerOrderStatus } from "./business/orders.js";
+import { cancelOrder, completeCustomerOrder, getCustomerOrder, setCustomerOrderStatus } from "./business/orders.js";
 import { afterSale } from "./notifications.js";
 import { signedPost } from "./order-webhook.js";
 
@@ -18,11 +18,14 @@ async function change(shop, id, status, actorPhone) {
   return { order, profit: sale.profit };
 }
 
-/** من صفحة الإدارة. الخبر بيطلع بعد مهلة (sendStages)، والرجوع لورا (تراجع) ما بينبعث للزبون. */
-export async function moveOrder(shop, id, status, actorPhone) {
+/**
+ * من صفحة الإدارة. الإلغاء: trial = كان تجربة، goods = البضاعة رجعت على المحل (للي تسلّم). الخبر بيطلع بعد مهلة (sendStages)، والرجوع لورا (تراجع) ما بينبعث للزبون.
+ */
+export async function moveOrder(shop, id, status, actorPhone, { trial, goods } = {}) {
   const before = getCustomerOrder(shop.id, id);
   if (!before) throw fail(404, `ما في طلب رقم ${id}`);
-  if (before.status === status) return { order: before };
+  if (before.status === status && trial !== true) return { order: before };
+  if (status === "cancelled" && (trial === true || before.status === "completed")) return { order: cancelOrder(shop.id, id, { trial: trial === true, goods: goods === true }) };
   const done = await change(shop, id, status, actorPhone);
   if (status !== "cancelled" && ORDER.indexOf(status) < ORDER.indexOf(before.status)) {
     run("UPDATE customer_orders SET customer_told = CASE WHEN stage_sent = ? THEN customer_told END, stage_sent = ? WHERE id = ?", status, status, id);

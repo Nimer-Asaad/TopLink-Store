@@ -23,6 +23,8 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { reload(); }, [reload]);
+  // بعد التراجع عن عملية: الشاشة المفتوحة بتتحدث
+  useEffect(() => { window.addEventListener("undone", reload); return () => window.removeEventListener("undone", reload); }, [reload]);
   return { data, error, loading, reload, setData };
 }
 

@@ -17,6 +17,8 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(data.error || `خطأ ${res.status}`, res.status);
+  const done = Number(res.headers.get("X-Undo"));
+  if (done) window.dispatchEvent(new CustomEvent("saved", { detail: { id: done, url } }));
   return data as T;
 }
 

@@ -1576,3 +1576,39 @@ td .badge {
 .clean small {
   display: block;
 }
+.undo.saved {
+  bottom: 12px;
+  padding: 6px 12px;
+  z-index: 95;
+}
+.op-list {
+  display: grid;
+  gap: 8px;
+}
+.op-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.op-row > div {
+  min-width: 0;
+}
+.op-row .badge {
+  margin-inline-start: 8px;
+}
+.op-row button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.op-detail {
+  overflow-wrap: anywhere;
+}
+.op-row.undone b,
+.op-row.undone .op-detail {
+  opacity: 0.6;
+  text-decoration: line-through;
+}

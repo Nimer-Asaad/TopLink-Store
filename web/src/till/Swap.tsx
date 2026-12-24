@@ -36,7 +36,7 @@ export function SwapDialog({ product, onSwap, onClose }: { product: Swappable; o
         <div className="stays"><div className="mini"><Picture url={into.image_url} name={into.name} /></div><small className="muted">بيضل ({from(into)})</small><b>{into.name}</b><span>بيصير عندك {into.quantity + product.quantity}</span></div>
       </div>
       <p className="swap-price">سعر البيع بيضل <b>{m(price)}</b>{into.site_price !== null && into.site_price !== price && <small className="muted">سعره بموقع {into.supplier ?? "المورد"} هسا {m(into.site_price)}</small>}</p>
-      <p className="muted">التكلفة بتضل {m(into.cost_price)}. التبديل ما بيرجع بعد ما تأكده.</p>
+      <p className="muted">التكلفة بتضل {m(into.cost_price)}. إذا غلطت بتتراجع من سجل العمليات.</p>
       <ErrorBox error={error} />
       <div className="toolbar"><button className="primary" disabled={busy} onClick={() => act(() => onSwap(into))}>{busy ? "لحظة..." : "بدّله"}</button><button disabled={busy} onClick={() => setInto(null)}>اختار غيره</button></div>
     </Modal>
