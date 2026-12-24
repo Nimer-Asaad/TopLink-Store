@@ -150,24 +150,35 @@ export function moveEmpty(shopId, file, { dryRun = false } = {}) {
 }
 
 const words = (name) => new Set(String(name).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
-/** قديش الاسمين زي بعض (0 لـ 1). رقم موديل مختلف = مش نفس المنتج. */
-function likeness(a, b) {
-  const numbers = (s) => [...s].filter((w) => /\d/.test(w)).sort().join();
-  if (numbers(a) !== numbers(b)) return 0;
-  const common = [...a].filter((w) => b.has(w)).length;
-  return common / (a.size + b.size - common || 1);
+/** أرقام الاسم. رقم موديل مختلف = مش نفس المنتج. */
+const numbers = (s) => [...s].filter((w) => /\d/.test(w)).sort().join();
+
+/**
+ * بترجّع دالة بتلاقي أقرب منتج للاسم (تشابه 0.6 وفوق). الفهرس بالكلمة مشان نقارن بس مع اللي فيهم كلمة مشتركة:
+ * مقارنة كل اسم بكل المنتجات كانت توقّف السيرفر ثواني.
+ */
+function matcher(products) {
+  const list = products.map((p) => { const w = words(p.name); return { p, size: w.size, numbers: numbers(w), words: w }; });
+  const byWord = new Map();
+  list.forEach((x, i) => { for (const w of x.words) byWord.get(w)?.push(i) ?? byWord.set(w, [i]); });
+  return (name) => {
+    const mine = words(name), key = numbers(mine), common = new Map();
+    for (const w of mine) for (const i of byWord.get(w) ?? []) common.set(i, (common.get(i) ?? 0) + 1);
+    let best = -1, score = 0.6;
+    for (const [i, n] of common) {
+      if (list[i].numbers !== key) continue;
+      const like = n / (mine.size + list[i].size - n);
+      if (like > score || (like === score && i > best)) { best = i; score = like; }
+    }
+    return best < 0 ? null : { ...list[best].p, same: score === 1 };
+  };
 }
 
 /** المنتجات اللي بتستنى، ومع كل واحد المنتج الموجود اللي بيشبهه */
 export function moveList(shopId) {
-  const mine = all("SELECT id, name, sell_price, quantity FROM products WHERE shop_id = ? AND active = 1", shopId).map((p) => ({ ...p, words: words(p.name) }));
-  return all(`SELECT m.*, s.name AS supplier FROM move_products m LEFT JOIN suppliers s ON s.id = m.supplier_id WHERE m.shop_id = ? ORDER BY m.category, m.name`, shopId).map((m) => {
-    if (m.state !== "waiting") return { ...m, like: null };
-    const w = words(m.name);
-    let best = null, score = 0.6;
-    for (const p of mine) { const n = likeness(w, p.words); if (n >= score) { best = p; score = n; } }
-    return { ...m, like: best && { id: best.id, name: best.name, sell_price: best.sell_price, quantity: best.quantity, same: score === 1 } };
-  });
+  const closest = matcher(all("SELECT id, name, sell_price, quantity FROM products WHERE shop_id = ? AND active = 1", shopId));
+  return all(`SELECT m.*, s.name AS supplier FROM move_products m LEFT JOIN suppliers s ON s.id = m.supplier_id WHERE m.shop_id = ? ORDER BY m.category, m.name`, shopId)
+    .map((m) => ({ ...m, like: m.state === "waiting" ? closest(m.name) : null }));
 }
 
 /**
