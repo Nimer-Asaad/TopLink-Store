@@ -18,7 +18,8 @@ export function supplierAccount(shopId, id) {
 }
 
 const NOBODY = "بدون مورد", OLD = "رصيد من البرنامج القديم";
-const supplierNamed = (shopId, name) => one("SELECT id FROM suppliers WHERE shop_id = ? AND active = 1 AND name = ?", shopId, name)?.id ?? addSupplier(shopId, { name }).id;
+/** المورد بالاسم، وإذا مش موجود بينضاف */
+export const supplierNamed = (shopId, name) => one("SELECT id FROM suppliers WHERE shop_id = ? AND active = 1 AND name = ?", shopId, name)?.id ?? addSupplier(shopId, { name }).id;
 
 /** فاتورة شراء من شاشة المحل. بدون رقم = التاريخ وتسلسل اليوم. المنتج الجديد بينزل مخفي عن الأونلاين. */
 export function savePurchase(shopId, { supplier, invoice_no, items, paid, discount }) {

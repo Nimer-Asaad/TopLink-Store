@@ -2,12 +2,13 @@
 import express from "express";
 import { all, one } from "./db.js";
 import { addDebt, customerProfile, listCustomers, payDebt, removeDebt, renameCustomer } from "./business/customers.js";
+import { joinProducts } from "./business/inventory.js";
 import { reverseService } from "./business/services.js";
-import { decideMove, moveList } from "./business/shop-move.js";
+import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
 import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repairDetails, saveRepair, setRepairStage, undoDelivery } from "./business/shop-repairs.js";
 import { addOnlineExpense, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
 import { checkout, listShopSales, returnSale, shopSale } from "./business/shop-sales.js";
-import { payPurchase, purchaseDetails, purchaseList, removePayment, removeWanted, returnPurchase, savePurchase, saveWanted, supplierAccount, wantedItems } from "./business/shop-suppliers.js";
+import { payPurchase, purchaseDetails, purchaseList, removePayment, removeWanted, returnPurchase, savePurchase, saveWanted, supplierAccount, supplierNamed, wantedItems } from "./business/shop-suppliers.js";
 import { addSupplier, listSuppliers, recordSupplierPayment, updateSupplier } from "./business/suppliers.js";
 import { sendRepairsSoon } from "./repair-news.js";
 import { localDate, localToWa } from "./util.js";
@@ -69,7 +70,7 @@ export function shopRoutes(wrap) {
   r.patch("/repairs/:id", wrap((req) => saveRepair(req.shop.id, id(req), req.body)));
   r.post("/repairs/:id/stage", moves((req) => setRepairStage(req.shop.id, id(req), req.body.status)));
   r.post("/repairs/:id/parts", wrap((req) => addPart(req.shop.id, id(req), {
-    ...req.body, supplier_id: req.body.supplier?.trim() ? supplierId(req.shop.id, req.body.supplier) : null,
+    ...req.body, supplier_id: req.body.supplier?.trim() ? supplierNamed(req.shop.id, req.body.supplier) : null,
   })));
   r.delete("/repairs/:id/parts/:part", wrap((req) => removePart(req.shop.id, id(req), Number(req.params.part))));
   r.post("/repairs/:id/deliver", moves((req) => deliverRepair(req.shop.id, id(req), req.body)));
@@ -85,6 +86,8 @@ export function shopRoutes(wrap) {
   r.get("/report", wrap((req) => { const { from, to } = period(req); return { today: today(req), ...shopReport(req.shop.id, from, to) }; }));
 
   r.get("/move", wrap((req) => moveList(req.shop.id)));
+  r.get("/lookalikes", wrap((req) => lookalikes(req.shop.id, { q: String(req.query.q ?? ""), name: String(req.query.name ?? ""), except: Number(req.query.except || 0) })));
+  r.post("/products/:id/join", wrap((req) => joinProducts(req.shop.id, id(req), Number(req.body.into))));
   r.post("/move", wrap((req) => decideMove(req.shop.id, req.body)));
   return r;
 }

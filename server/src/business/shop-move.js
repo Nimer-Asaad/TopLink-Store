@@ -6,7 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { all, one, run, tx } from "../db.js";
 import { localDate, localToWa, round2 } from "../util.js";
-import { addProduct, getProduct, logMovement } from "./inventory.js";
+import { addProduct, getProduct, logMovement, receive } from "./inventory.js";
 import { getShop } from "./shops.js";
 
 const JOB = "move_shop", EMPTY_JOB = "move_shop_empty";
@@ -176,14 +176,29 @@ function matcher(products) {
 
 /** المنتجات اللي بتستنى، ومع كل واحد المنتج الموجود اللي بيشبهه */
 export function moveList(shopId) {
-  const closest = matcher(all("SELECT id, name, sell_price, quantity FROM products WHERE shop_id = ? AND active = 1", shopId));
-  return all(`SELECT m.*, s.name AS supplier FROM move_products m LEFT JOIN suppliers s ON s.id = m.supplier_id WHERE m.shop_id = ? ORDER BY m.category, m.name`, shopId)
+  const closest = matcher(all("SELECT id, name, sell_price, quantity, (SELECT list_price FROM store_items WHERE product_id = products.id) AS site_price FROM products WHERE shop_id = ? AND active = 1", shopId));
+  return all(`SELECT m.*, s.name AS supplier, (m.product_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM store_items WHERE product_id = m.product_id)) AS own FROM move_products m LEFT JOIN suppliers s ON s.id = m.supplier_id WHERE m.shop_id = ? ORDER BY m.category, m.name`, shopId)
     .map((m) => ({ ...m, like: m.state === "waiting" ? closest(m.name) : null }));
+}
+
+/** اقتراحات للتبديل: بدون بحث = الأقرب للاسم (الكلمة النادرة بتوزن أكثر)، ومع بحث = كل الكلمات موجودة بالاسم */
+export function lookalikes(shopId, { q = "", name = "", except = 0 }) {
+  const rows = all(`SELECT p.id, p.name, p.image_url, p.sell_price, p.cost_price, p.quantity, p.scan_code, (SELECT list_price FROM store_items WHERE product_id = p.id) AS site_price, s.name AS supplier,
+      (SELECT listed AND available FROM store_items WHERE product_id = p.id) AS supplied
+    FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.shop_id = ? AND p.active = 1 AND p.id <> ?`, shopId, except);
+  const typed = q.trim().toLowerCase();
+  if (typed) {
+    const parts = typed.split(/\s+/);
+    return rows.filter((p) => p.scan_code === q.trim() || parts.every((w) => p.name.toLowerCase().includes(w))).sort((a, b) => a.name.length - b.name.length).slice(0, 40);
+  }
+  const mine = words(name), sets = rows.map((p) => words(p.name)), seen = new Map([...mine].map((w) => [w, 0]));
+  for (const s of sets) for (const w of mine) if (s.has(w)) seen.set(w, seen.get(w) + 1);
+  return rows.map((p, i) => ({ p, score: [...mine].reduce((n, w) => n + (sets[i].has(w) ? Math.log(1 + rows.length / seen.get(w)) : 0), 0) / Math.sqrt(sets[i].size + 1) }))
+    .filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 12).map((x) => x.p);
 }
 
 /**
  * add: [{id, product_id}] (product_id = زيد كميته على منتج موجود، بدونه = منتج جديد)، skip/restore: [id].
- * الموجود بيضل على سعره وتكلفته.
  */
 export function decideMove(shopId, { add = [], skip = [], restore = [] }) {
   return tx(() => {
@@ -196,7 +211,7 @@ export function decideMove(shopId, { add = [], skip = [], restore = [] }) {
       if (target) {
         const p = getProduct(shopId, target);
         if (!p?.active) throw new Error(`"${m.name}": المنتج اللي اخترته مش موجود`);
-        run("UPDATE products SET quantity = quantity + ?, scan_code = COALESCE(scan_code, ?), updated_at = datetime('now') WHERE id = ?", m.quantity, code, target);
+        receive(shopId, p, { quantity: m.quantity, code, price: m.price });
         logMovement(shopId, target, m.quantity, "move");
       } else {
         let name = m.name;

@@ -647,4 +647,54 @@ td.long {
   .buy-row .sum {
     grid-area: 2 / 3 / 3 / 5;
   }
+
+/* تبديل منتج بمنتج موجود */
+.swap-find {
+  width: 100%;
+}
+.swap-list {
+  display: grid;
+  gap: 8px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.swap-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  padding: 8px 12px;
+  text-align: start;
+  white-space: normal;
+}
+.swap-list .long {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.swap-list .mini,
+.swap-pair .mini {
+  flex: none;
+  margin: 0;
+}
+.swap-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.swap-pair > div {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  justify-items: start;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.swap-pair .stays {
+  border: 2px solid var(--primary);
+}
+.swap-price small {
+  display: block;
 }

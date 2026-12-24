@@ -63,5 +63,5 @@ export interface Report {
 }
 export interface MoveItem {
   id: number; name: string; category: string | null; barcode: string | null; cost: number; price: number; quantity: number; supplier: string | null;
-  state: "waiting" | "added" | "skipped"; like: { id: number; name: string; sell_price: number; quantity: number; same: boolean } | null;
+  state: "waiting" | "added" | "skipped"; product_id: number | null; own: number; like: { id: number; name: string; sell_price: number; quantity: number; site_price: number | null; same: boolean } | null;
 }

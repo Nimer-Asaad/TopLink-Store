@@ -4,6 +4,7 @@ import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Skeleton } from "../ui";
 import { CleanSwitch, Upload, Picture, useClean } from "../Media";
 import { useShop } from "../shop";
+import { SwapDialog, swapProduct } from "../till/Swap";
 import { api } from "../api";
 import type { Product } from "../types";
 import { TAGS } from "../store/catalog";
@@ -110,6 +111,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
   const bySource = new Map(cardsBy("supplier"));
   // كل التجار بضلوا ظاهرين حتى لو عددهم صفر مع باقي الفلاتر
   const sources = tally(facts.map((f) => f.supplier)).map(([v]): [string, number] => [v, bySource.get(v) ?? 0]);
+  const [swap, setSwap] = useState<Product | null>(null);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // البحث اللي بيلاقي موديل أو كم موديل من المنتج بيفتحه لحاله
   const isOpen = (g: Product[]) => opened[g[0].card] ?? (g.length < g[0].choices && g.length <= 5);
@@ -139,10 +141,11 @@ export default function Inventory({ shop }: { shop?: boolean }) {
     <tr key={p.id} className={inside ? "clickable model" : "clickable"} onClick={() => setEdit(p)}>
       <td>{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} {label(p)}{!inside && from(p)}</td><td>{!inside && p.category}</td>
       <td>{p.held > 0 && p.quantity > 0 && <small className="muted from">و{p.held} محجوز لطلبات</small>}{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.held ? <span className="badge warn">محجوز</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
-      <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}</td>
+      <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}{p.site_price !== null && p.site_price !== p.sell_price && <small className="muted from">بموقع {p.supplier ?? "المورد"} هسا {m(p.site_price)}</small>}</td>
       <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
       <td className="acts">
         <button onClick={(e) => { e.stopPropagation(); void mark(p); }}>{p.stopped ? "رجّعه متوفر" : "غير متوفر"}</button>
+        {shop && p.supplied === null && <button onClick={(e) => { e.stopPropagation(); setSwap(p); }}>بدّله</button>}
         <button className="danger" onClick={(e) => { e.stopPropagation(); void remove(p); }}>حذف</button>
       </td>
     </tr>
@@ -232,6 +235,8 @@ export default function Inventory({ shop }: { shop?: boolean }) {
           <ProductForm shop={shop} product={edit === "new" ? undefined : edit} onDone={() => { setEdit(null); reload(); }} />
         </Modal>
       )}
+      {swap && <SwapDialog product={{ id: swap.id, name: swap.name, price: swap.sell_price, quantity: swap.quantity, image_url: swap.image_url }} onClose={() => setSwap(null)}
+        onSwap={async (into) => { await swapProduct(swap.id, into); setSwap(null); toast(`صار "${into.name}"`); reload(); }} />}
     </>
   );
 }

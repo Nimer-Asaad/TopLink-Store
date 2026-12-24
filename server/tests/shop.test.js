@@ -11,9 +11,9 @@ process.env.DB_PATH = path.join(dir, "shop.db");
 process.env.SIMULATE = "true";
 process.env.TELEGRAM_BOT_TOKEN = "";
 
-const { one, all } = await import("../src/db.js");
+const { one, all, run } = await import("../src/db.js");
 const { createShop } = await import("../src/business/shops.js");
-const { addProduct, getProduct } = await import("../src/business/inventory.js");
+const { addProduct, getProduct, joinProducts } = await import("../src/business/inventory.js");
 const { completeCustomerOrder, createCustomerOrder, allInShop, getCustomerOrder, heldProducts, setCustomerOrderStatus } = await import("../src/business/orders.js");
 const { checkout, returnSale, shopSale, listShopSales } = await import("../src/business/shop-sales.js");
 const repairs = await import("../src/business/shop-repairs.js");
@@ -23,7 +23,7 @@ const { listDebts, listCustomers, payDebt, customerProfile, renameCustomer } = a
 const { reverseService } = await import("../src/business/services.js");
 const { addOnlineExpense, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } = await import("../src/business/shop-report.js");
 const { storeReport } = await import("../src/business/reports.js");
-const { decideMove, moveEmpty, moveList, moveShop } = await import("../src/business/shop-move.js");
+const { decideMove, lookalikes, moveEmpty, moveList, moveShop } = await import("../src/business/shop-move.js");
 const { localDate } = await import("../src/util.js");
 
 let n = 0;
@@ -257,4 +257,40 @@ test("النقل من البرنامج القديم: الأرصدة والديو
   const gone = moveList(shop).find((m) => m.name === "خلصان");
   assert.deepEqual([gone.state, gone.quantity], ["waiting", 0]);
   assert.throws(() => moveEmpty(shop, file), /من قبل/);
+});
+
+test("تبديل منتج المحل بمنتج المورد: كمية وحدة، والفواتير والطلبات والصيانة بيرجعوا عليه", () => {
+  const shop = newShop();
+  const mine = addProduct(shop, { name: "سماعة P9 المحل", cost_price: 20, sell_price: 45, quantity: 10, scan_code: "777", image_url: "/images/mine.jpg" });
+  const site = addProduct(shop, { name: "سماعة رأس P9 أسود", cost_price: 18, sell_price: 50, quantity: 1 });
+  const other = addProduct(shop, { name: "كفر سيليكون", cost_price: 2, sell_price: 10, quantity: 5 });
+  run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available)
+       VALUES (?,?,'atoz-1','c1','سماعة رأس P9','سماعات','سماعات','[]','[]',0,50,1)`, site.id, shop);
+  const sale = checkout(shop, { items: [{ product_id: mine.id, quantity: 2 }] }).sale;
+  const order = createCustomerOrder(shop, { customer_phone: "970599000111", items: [{ product_id: mine.id, quantity: 1 }] });
+  const repair = repairs.saveRepair(shop, null, { device: "سامسونج", issue: "سماعة", customer_name: "زبون" });
+  repairs.addPart(shop, repair.id, { product_id: mine.id });
+  assert.equal(stock(shop, mine.id), 6);
+
+  assert.deepEqual(lookalikes(shop, { name: mine.name, except: mine.id }).map((p) => p.id), [site.id]);
+  assert.deepEqual(lookalikes(shop, { q: "p9 أسود" }).map((p) => p.id), [site.id]);
+  assert.equal(lookalikes(shop, { q: "777" })[0].id, mine.id);
+
+  assert.throws(() => joinProducts(shop, mine.id, mine.id), /نفس/);
+  assert.throws(() => joinProducts(shop, site.id, mine.id), /المورد/);
+  assert.throws(() => joinProducts(newShop(), mine.id, site.id), /مش موجود/);
+  const now = joinProducts(shop, mine.id, site.id);
+  assert.deepEqual([now.quantity, now.sell_price, now.cost_price, now.scan_code, now.image_url], [7, 45, 18, "777", "/images/mine.jpg"]);
+  assert.deepEqual([getProduct(shop, mine.id).active, stock(shop, mine.id)], [0, 0]);
+  assert.throws(() => joinProducts(shop, mine.id, site.id), /مش موجود/);
+  assert.deepEqual([heldProducts(shop).get(site.id), heldProducts(shop).has(mine.id)], [1, false]);
+
+  returnSale(shop, sale.id, [{ item_id: sale.items[0].id, quantity: 2 }]);
+  setCustomerOrderStatus(shop, order.id, "cancelled");
+  repairs.cancelRepair(shop, repair.id);
+  assert.equal(stock(shop, site.id), 11, "كله رجع على المنتج اللي ضل");
+  assert.equal(one("SELECT SUM(qty_delta) AS n FROM stock_movements WHERE product_id = ?", site.id).n, 11);
+
+  assert.equal(joinProducts(shop, other.id, site.id).sell_price, 10);
+  assert.equal(stock(shop, site.id), 16);
 });
