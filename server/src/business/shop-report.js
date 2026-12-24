@@ -7,12 +7,32 @@ import { ONLINE } from "./reports.js";
 import { BALANCES, servicesOn } from "./services.js";
 import { profitShare } from "./share.js";
 import { getShop } from "./shops.js";
-import { agorot } from "./shop-sales.js";
+import { agorot, amount } from "./shop-sales.js";
 import { totalSupplierDebt } from "./suppliers.js";
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 
-/** أرباح المحل لحالها، والأونلاين لحاله، والثلث للاثنين */
+/** ربح الأونلاين بعد مصاريفه بينقسم بالنص. إله حسابه، وما بيدخل بثلث المحل. */
+function onlineShare(shopId, from, to, profit) {
+  const expenses = all("SELECT id, name, amount, local_date FROM online_expenses WHERE shop_id = ? AND local_date BETWEEN ? AND ? ORDER BY local_date DESC, id DESC", shopId, from, to);
+  const spent = expenses.reduce((n, e) => n + agorot(e.amount), 0), net = agorot(profit) - spent;
+  return { expenses, spent: spent / 100, net: net / 100, half: Math.round(net / 2) / 100 };
+}
+
+export function addOnlineExpense(shopId, { name, amount: value, date }) {
+  const today = localDate(getShop(shopId).timezone), day = date || today, label = String(name ?? "").trim();
+  if (!label) throw new Error("اكتب عن شو المصروف");
+  if (!DAY.test(day) || day > today) throw new Error("التاريخ غلط");
+  const cents = amount(value, "المبلغ");
+  if (!cents) throw new Error("اكتب المبلغ");
+  run("INSERT INTO online_expenses (shop_id, name, amount, local_date) VALUES (?,?,?,?)", shopId, label, cents / 100, day);
+}
+
+export function removeOnlineExpense(shopId, id) {
+  if (!run("DELETE FROM online_expenses WHERE shop_id = ? AND id = ?", shopId, id).changes) throw new Error("المصروف مش موجود");
+}
+
+/** أرباح المحل وثلثها، والأونلاين لحاله ونصه */
 export function shopReport(shopId, from, to) {
   const share = profitShare(shopId, from, to);
   const args = [shopId, from, to];
@@ -21,11 +41,10 @@ export function shopReport(shopId, from, to) {
   const shop = sales(`repair_id IS NULL AND NOT ${ONLINE}`), online = sales(ONLINE);
   const services = one("SELECT COUNT(*) AS count, IFNULL(SUM(amount),0) AS amount FROM service_transactions WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND status = 'done' AND category <> 'side'", ...args);
   const cents = ["services", "side", "discounts", "repairs"].reduce((n, k) => n + agorot(share[k]), agorot(shop.profit));
-  const all3 = cents + agorot(online.profit);
   return {
-    from, to, shop, online,
+    from, to, shop, online: { ...online, ...onlineShare(shopId, from, to, online.profit) },
     services: { ...services, profit: share.services }, side: share.side, supplier_discounts: share.discounts, repairs: share.repairs,
-    total: cents / 100, third: Math.round(cents / 3) / 100, total_with_online: all3 / 100, third_with_online: Math.round(all3 / 3) / 100,
+    total: cents / 100, third: Math.round(cents / 3) / 100,
     methods: Object.fromEntries(all(`SELECT payment_method AS method, SUM(paid) AS n FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND NOT ${ONLINE} GROUP BY payment_method`, ...args).map((r) => [r.method, round2(r.n)])),
     providers: all(`SELECT IFNULL(provider, 'خدمة') AS name, COUNT(*) AS count, SUM(amount) AS amount, SUM(profit) AS profit FROM service_transactions
       WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND status = 'done' GROUP BY provider ORDER BY profit DESC`, ...args),

@@ -1,13 +1,44 @@
 import { useState } from "react";
 import { api } from "../api";
-import { ErrorBox, Field, Skeleton, useLoad, useMoney } from "../ui";
-import { dayBefore, METHODS } from "./shared";
+import { Trash2 } from "lucide-react";
+import { useShop } from "../shop";
+import { ErrorBox, Field, Skeleton, useForm, useLoad, useMoney } from "../ui";
+import { dayBefore, METHODS, useAction } from "./shared";
 import type { Report } from "./types";
+
+/** ربح الأونلاين ناقص مصاريفه، والباقي بالنص مع الشريك */
+function Online({ r, onChange }: { r: Report; onChange: () => void }) {
+  const m = useMoney();
+  const partner = useShop().me!.shop.partner_name;
+  const { v, bind, reset } = useForm({ name: "", amount: "" });
+  const [date, setDate] = useState("");
+  const { busy, error, act } = useAction();
+  const o = r.online;
+  return (
+    <div className="card profits">
+      <h3>أرباح الأونلاين</h3>
+      <table><tbody>
+        <tr><td>الربح<small className="muted"> · {o.count} طلب بقيمة {m(o.total)}</small></td><td>{m(o.profit)}</td><td /></tr>
+        {o.expenses.map((e) => <tr key={e.id}><td>{e.name}<small className="muted"> · {e.local_date}</small></td><td className="bad">-{m(e.amount)}</td>
+          <td><button className="ghost" aria-label={`احذف مصروف ${e.name}`} disabled={busy} onClick={() => confirm(`حذف مصروف ${e.name}؟`) && act(async () => { await api.del("/pos/online-expenses/" + e.id); onChange(); })}><Trash2 size={16} /></button></td></tr>)}
+      </tbody></table>
+      <div className="total-line"><span>الباقي بعد المصاريف</span><span className={`total ${o.net < 0 ? "bad" : "good"}`}>{m(o.net)}</span></div>
+      <div className="total-line"><span>÷ 2، {partner ? `إلك ولـ${partner}، كل واحد` : "لكل واحد"}</span><span className="total">{m(o.half)}</span></div>
+      <form className="form expense" onSubmit={(e) => { e.preventDefault(); void act(async () => { await api.post("/pos/online-expenses", { ...v, date: date || r.to }); reset(); onChange(); }); }}>
+        <Field label="مصروف أونلاين، عن شو؟"><input required placeholder="إعلان، تغليف..." {...bind("name")} /></Field>
+        <Field label="المبلغ"><input required type="number" min="0.01" step="0.01" {...bind("amount")} /></Field>
+        <Field label="التاريخ"><input type="date" max={r.today} value={date || r.to} onChange={(e) => setDate(e.target.value)} /></Field>
+        <div className="actions"><button className="primary" disabled={busy}>ضيف</button></div>
+      </form>
+      <ErrorBox error={error} />
+    </div>
+  );
+}
 
 export default function Reports() {
   const m = useMoney();
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const { data: r, error } = useLoad(() => api.get<Report>(`/pos/report${range ? `?from=${range.from}&to=${range.to}` : ""}`), [range]);
+  const { data: r, error, reload } = useLoad(() => api.get<Report>(`/pos/report${range ? `?from=${range.from}&to=${range.to}` : ""}`), [range]);
   const today = r?.today ?? "";
   const quick: [string, () => { from: string; to: string }][] = [["اليوم", () => ({ from: today, to: today })], ["أسبوع", () => ({ from: dayBefore(today, 6), to: today })], ["من أول الشهر", () => ({ from: today.slice(0, 8) + "01", to: today })], ["من أول السنة", () => ({ from: today.slice(0, 5) + "01-01", to: today })]];
   const row = (label: string, value: number, note?: string) => <tr><td>{label}{note && <small className="muted"> · {note}</small>}</td><td className={value < 0 ? "bad" : ""}>{m(value)}</td></tr>;
@@ -36,12 +67,7 @@ export default function Reports() {
               <div className="total-line"><span>جميع الأرباح</span><span className="total good">{m(r.total)}</span></div>
               <div className="total-line"><span>÷ 3</span><span className="total">{m(r.third)}</span></div>
             </div>
-            <div className="card profits">
-              <h3>مع الأونلاين</h3>
-              <table><tbody>{row("أرباح المحل", r.total)}{row("أرباح الأونلاين", r.online.profit, `${r.online.count} طلب بقيمة ${m(r.online.total)}`)}</tbody></table>
-              <div className="total-line"><span>المحل والأونلاين</span><span className="total good">{m(r.total_with_online)}</span></div>
-              <div className="total-line"><span>÷ 3</span><span className="total">{m(r.third_with_online)}</span></div>
-            </div>
+            <Online r={r} onChange={reload} />
           </div>
           <div className="grid cols-2" style={{ marginTop: 12 }}>
             <div className="card"><h3>الدفع بالمحل والصيانة</h3><table><tbody>

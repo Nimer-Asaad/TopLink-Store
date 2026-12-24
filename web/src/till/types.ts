@@ -47,8 +47,10 @@ export interface Balance { balance: string; name: string; sales: number; profit:
 export interface ServicesDay { today: string; date: string; balances: Balance[]; services: Service[] }
 interface Totals { count: number; total: number; profit: number; discount: number; unpaid: number }
 export interface Report {
-  today: string; from: string; to: string; shop: Totals; online: Totals; services: { count: number; amount: number; profit: number };
-  side: number; supplier_discounts: number; repairs: number; total: number; third: number; total_with_online: number; third_with_online: number;
+  today: string; from: string; to: string; shop: Totals;
+  online: Totals & { expenses: { id: number; name: string; amount: number; local_date: string }[]; spent: number; net: number; half: number };
+  services: { count: number; amount: number; profit: number };
+  side: number; supplier_discounts: number; repairs: number; total: number; third: number;
   methods: Record<string, number>; providers: { name: string; count: number; amount: number; profit: number }[];
   top: { name: string; quantity: number; profit: number }[]; stock: { cost_value: number; sell_value: number; units: number }; customers_owe: number; suppliers_owed: number;
 }

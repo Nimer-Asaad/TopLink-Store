@@ -21,7 +21,7 @@ const { returnPurchase, supplierAccount } = await import("../src/business/shop-s
 const { addSupplier, recordPurchase, supplierDebt } = await import("../src/business/suppliers.js");
 const { listDebts, listCustomers, payDebt, customerProfile, renameCustomer } = await import("../src/business/customers.js");
 const { reverseService } = await import("../src/business/services.js");
-const { saveServiceCount, serviceCount, shopReport } = await import("../src/business/shop-report.js");
+const { addOnlineExpense, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } = await import("../src/business/shop-report.js");
 const { storeReport } = await import("../src/business/reports.js");
 const { decideMove, moveList, moveShop } = await import("../src/business/shop-move.js");
 const { localDate } = await import("../src/util.js");
@@ -163,7 +163,15 @@ test("جرد الخدمات والتقرير: المحل لحاله والأون
   checkout(shop, { items: [{ product_id: p.id, quantity: 1 }], services: [{ plan: "mada", amount: 200 }, { plan: "side", amount: 5 }] });
   completeCustomerOrder(shop, createCustomerOrder(shop, { customer_phone: "970599000111", items: [{ product_id: p.id, quantity: 2 }] }).id);
   const r = shopReport(shop, today, today);
-  assert.deepEqual([r.shop.profit, r.online.profit, r.services.profit, r.side, r.total, r.third, r.total_with_online], [30, 60, 1, 5, 36, 12, 96]);
+  assert.deepEqual([r.shop.profit, r.online.profit, r.services.profit, r.side, r.total, r.third], [30, 60, 1, 5, 36, 12]);
+  addOnlineExpense(shop, { name: "إعلان", amount: "15.5" });
+  addOnlineExpense(shop, { name: "أكياس", amount: 4, date: "2026-01-05" });
+  assert.throws(() => addOnlineExpense(shop, { name: "", amount: 5 }), /عن شو/);
+  assert.throws(() => addOnlineExpense(shop, { name: "إعلان", amount: "" }), /المبلغ/);
+  const { online, total } = shopReport(shop, today, today);
+  assert.deepEqual([online.spent, online.net, online.half, online.expenses.length, total], [15.5, 44.5, 22.25, 1, 36], "المصروف القديم برّا الفترة، والمحل ما بيتأثر");
+  removeOnlineExpense(shop, online.expenses[0].id);
+  assert.equal(shopReport(shop, today, today).online.half, 30);
   assert.equal(storeReport(shop, today, today).sales.profit, 6000, "صفحة الأونلاين بدون بيع المحل");
   const mine = () => serviceCount(shop, today).balances.find((b) => b.balance === "palpay");
   assert.deepEqual([mine().sales, mine().profit, mine().last_closing], [200, 1, null]);

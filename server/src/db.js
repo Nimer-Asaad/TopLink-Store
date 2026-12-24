@@ -491,6 +491,10 @@ addColumn("supplier_ledger", "invoice_id", "INTEGER"); // الدفعة أو ال
 addColumn("repairs", "labor", "REAL NOT NULL DEFAULT 0"); // أجرة الشغل بدون القطع
 addColumn("repairs", "discount", "REAL NOT NULL DEFAULT 0");
 addColumn("repairs", "sale_id", "INTEGER");
+addColumn("shops", "partner_name", "TEXT"); // شريك ربح الأونلاين
+db.exec(`CREATE TABLE IF NOT EXISTS online_expenses (
+  id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), name TEXT NOT NULL, amount REAL NOT NULL, local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
 addColumn("repairs", "stage_at", "TEXT"); // متى تغيّرت الحالة، وstage_sent آخر حالة وصلت للبوت
 addColumn("repairs", "stage_sent", "TEXT");
 addColumn("repairs", "customer_told", "TEXT"); // زي الطلبات: yes | never_wrote | day_over

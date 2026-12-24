@@ -300,3 +300,6 @@ td.long {
   width: 32mm;
   margin: 2mm auto 1mm;
 }
+.expense {
+  margin-top: 14px;
+}

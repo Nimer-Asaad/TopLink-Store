@@ -1,5 +1,5 @@
 export interface Shop {
-  catalog_enabled: number; store_whatsapp: string | null; store_contact: string | null; store_hours: string | null; delivery_areas: string | null;
+  catalog_enabled: number; store_whatsapp: string | null; store_contact: string | null; store_hours: string | null; delivery_areas: string | null; partner_name: string | null;
   id: number; name: string; owner_name: string | null; owner_phone: string; currency: string; timezone: string;
   info: string; morning_time: string; report_time: string; telegram_chat_id: string | null;
   wa_phone_number_id: string | null; has_whatsapp_token: boolean; wa_template_name: string | null; wa_template_lang: string | null;

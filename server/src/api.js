@@ -103,7 +103,7 @@ export function apiRouter() {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
       "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",
       "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled",
-      "store_whatsapp", "store_contact", "store_hours", "delivery_areas"];
+      "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name"];
     const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
     parseAreas(patch.delivery_areas); // بيرفض السطر الغلط قبل الحفظ
     return { shop: publicShop(updateShop(req.shop.id, patch)) };
