@@ -98,6 +98,13 @@ async function send(body) {
   return result ?? "ما وصلنا لـ TopLink";
 }
 
+/** فتحت الموقع أو رجعت دخلت: بنقرأ على طول بدل ما نستنى ربع ساعة */
+chrome.tabs.onUpdated.addListener(async (_id, info, tab) => {
+  if (info.status !== "complete" || !tab.url) return;
+  const p = Object.keys(SITES).find((k) => tab.url.startsWith(SITES[k].match.slice(0, -1)));
+  if (p && !/login|\/resellers\/?$/.test(new URL(tab.url).pathname) && ["closed", "signed_out"].includes((await load(p)).problem)) await run(p).catch((e) => problem(p, "error", e.message));
+});
+
 /** kind: signed_out | closed | toplink | error */
 async function problem(p, kind, detail = "") {
   const before = await load(p);
