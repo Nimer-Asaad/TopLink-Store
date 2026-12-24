@@ -75,15 +75,15 @@ function Day({ tabs }: { tabs: React.ReactNode }) {
             {d.rows.map((x) => (
               <div key={x.kind + x.id} className={`card op-row${x.reversed ? " undone" : ""}`}>
                 <div>
-                  <b>{x.title}</b><span className="badge">{KINDS[x.kind]}</span>{x.old && <span className="badge">قديمة</span>}{x.debt && !x.reversed && <span className="badge warn">فيها دين</span>}{x.reversed && <span className="badge bad">مسترجعة</span>}
+                  <b>{x.title}</b><span className="badge">{KINDS[x.kind]}</span>{x.site && <span className="badge">من الموقع</span>}{x.uncounted && <span className="badge warn">محسوبة من الموقع</span>}{x.old && <span className="badge">قديمة</span>}{x.debt && !x.reversed && <span className="badge warn">فيها دين</span>}{x.reversed && <span className="badge bad">مسترجعة</span>}
                   <div className="op-detail">{[x.detail, x.customer].filter(Boolean).join(" · ")}</div>
                   <small className="muted">{clock(x.at)}{x.discount > 0 && ` · خصم ${m(x.discount)}`}</small>
                 </div>
                 <div className="day-money"><b>{m(x.amount)}</b><small className={x.profit < 0 ? "bad" : "good"}>ربح {m(x.profit)}</small></div>
                 <div className="day-acts">
-                  {x.kind === "sale" && !x.reversed && <button className="ghost" onClick={() => setShow(x.id)}>افتحها</button>}
+                  {x.kind === "sale" && !x.reversed && <button className="ghost" onClick={() => setShow(Number(x.id))}>افتحها</button>}
                   {x.kind === "repair" && <Link to={`/shop/repairs?id=${x.id}`}>افتح التصليح ←</Link>}
-                  {x.kind !== "repair" && !x.reversed && <button disabled={busy} onClick={() => reverse(x)}><Undo2 size={17} /> استرجاع</button>}
+                  {x.kind !== "repair" && !x.site && !x.reversed && <button disabled={busy} onClick={() => reverse(x)}><Undo2 size={17} /> استرجاع</button>}
                   {x.reversed && x.redo && <button disabled={busy} onClick={() => confirm(`إلغاء الاسترجاع: ${x.title}؟\nبترجع زي ما كانت، مع كل اللي انلغى معها.`) && act(() => undoOperation(x.redo!, "رجعت زي ما كانت"))}><Redo2 size={17} /> إلغاء الاسترجاع</button>}
                 </div>
               </div>

@@ -94,10 +94,13 @@ export function servicesOn(shopId, date) {
   return all("SELECT * FROM service_transactions WHERE shop_id = ? AND local_date = ? ORDER BY id DESC", shopId, date);
 }
 
+/** اللي بينحسب بأرباح اليوم، كل عملية مرة وحدة. id فاضي = من تقرير الموقع */
+export const countedOn = (shopId, date) => all("SELECT * FROM counted_services WHERE shop_id = ? AND local_date = ?", shopId, date);
+
 export function servicesSummary(shopId, date) {
   return one(
     `SELECT COUNT(*) AS count, IFNULL(SUM(amount),0) AS amount, IFNULL(SUM(profit),0) AS profit
-              FROM service_transactions WHERE shop_id = ? AND local_date = ? AND status = 'done'`,
+              FROM counted_services WHERE shop_id = ? AND local_date = ?`,
     shopId,
     date,
   );

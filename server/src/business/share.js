@@ -14,8 +14,8 @@ export function profitShare(shopId, from, to) {
   );
   const services = one(
     `SELECT SUM(CASE WHEN category='side' THEN 0 ELSE profit END) normal,
-    SUM(CASE WHEN category='side' THEN profit ELSE 0 END) side FROM service_transactions
-    WHERE shop_id=? AND local_date BETWEEN ? AND ? AND status='done'`,
+    SUM(CASE WHEN category='side' THEN profit ELSE 0 END) side FROM counted_services
+    WHERE shop_id=? AND local_date BETWEEN ? AND ?`,
     ...args,
   );
   const discounts = one(

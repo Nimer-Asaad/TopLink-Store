@@ -4,7 +4,7 @@ import { all, one } from "./db.js";
 import { addDebt, customerProfile, listCustomers, payDebt, removeDebt, renameCustomer } from "./business/customers.js";
 import { shopDay } from "./business/shop-day.js";
 import { joinProducts } from "./business/inventory.js";
-import { saveProviderReport } from "./business/provider-reports.js";
+import { saveProviderReport, setSiteProfit } from "./business/provider-reports.js";
 import { reverseService } from "./business/services.js";
 import { offers, oldPurchases } from "./business/offers.js";
 import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
@@ -84,6 +84,7 @@ export function shopRoutes(wrap) {
 
   r.get("/services", wrap((req) => ({ today: today(req), ...serviceCount(req.shop.id, req.query.date || today(req)) })));
   r.post("/services/count", wrap((req) => saveServiceCount(req.shop.id, req.body)));
+  r.post("/services/site-profit", wrap((req) => { setSiteProfit(req.shop.id, req.body.provider, req.body.on); return { ok: true }; }));
   r.post("/provider-sync", wrap((req) => saveProviderReport(req.shop.id, req.body)));
   r.post("/services/:id/reverse", wrap((req) => reverseService(req.shop.id, id(req))));
 

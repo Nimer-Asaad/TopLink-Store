@@ -66,7 +66,8 @@ globalThis.toplinkReaders ??= (() => {
           sSearch: "", offset, max: 100, draw: 1, orderColumn: 0, orderDirection: "desc",
         }));
         if (!Array.isArray(page.data)) throw new Error("الموقع رد بإشي مش مفهوم");
-        total = page.data.length ? Number(page.recordsTotal) : 0;
+        total = page.data.length || offset ? Number(page.recordsTotal) : 0;
+        if (offset + page.data.length < Math.min(total, offset + 100)) throw new Error("التقرير وصل ناقص");
         for (const r of page.data) {
           const t = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d:\d\d)/.exec(r.transDate);
           if (!t) throw new Error("تاريخ مش مفهوم بالتقرير");
@@ -97,6 +98,8 @@ globalThis.toplinkReaders ??= (() => {
         ops.push({ ref: c[1], at: c[9].slice(0, 16), name: c[3], amount, cost: cents(amount - profit), profit, phone: c[5], status: "done", balance_after: null });
       }
     }
+    // لو طلّعنا بنص القراءة بيرجّع أيام فاضية بدون ما يحكي
+    if (!(await ask("/resellers/_app/records_list.php")).includes(sale_point_id)) throw new SignedOut();
     const { sum_2 } = json(await ask("/resellers/_app/fetch_statsics.php", { sale_point_id }));
     return { balance: number(sum_2), ops };
   }

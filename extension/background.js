@@ -129,7 +129,7 @@ async function problem(p, kind, detail = "") {
   await badge();
   if (before.problem === kind) return;
   if (kind === "signed_out") chrome.notifications.create(p, { type: "basic", iconUrl: "icon.png", title: `${SITES[p].name} طلّعك من الحساب`, message: "سجّل دخول من جديد، والتقارير بترجع تتحدث لحالها.", requireInteraction: true });
-  if (kind === "signed_out" || kind === "closed") await send({ provider: p, problem: kind });
+  if (kind !== "toplink") await send({ provider: p, problem: kind });
 }
 chrome.notifications.onClicked.addListener(async (p) => {
   if (!SITES[p]) return;

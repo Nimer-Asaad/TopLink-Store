@@ -145,8 +145,8 @@ export const ONLINE = "source LIKE '%\\_order' ESCAPE '\\'";
 export function salesByDay(shopId, from, to, onlineOnly = false) {
   const sales = all(`SELECT local_date AS date, COUNT(*) AS count, SUM(total) AS revenue, SUM(profit) AS profit
                      FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? ${onlineOnly ? `AND ${ONLINE}` : ""} GROUP BY local_date`, shopId, from, to);
-  const services = onlineOnly ? [] : all(`SELECT local_date AS date, SUM(profit) AS profit FROM service_transactions
-                        WHERE shop_id = ? AND status = 'done' AND local_date BETWEEN ? AND ? GROUP BY local_date`, shopId, from, to);
+  const services = onlineOnly ? [] : all(`SELECT local_date AS date, SUM(profit) AS profit FROM counted_services
+                        WHERE shop_id = ? AND local_date BETWEEN ? AND ? GROUP BY local_date`, shopId, from, to);
   const sp = Object.fromEntries(services.map((x) => [x.date, x.profit]));
   const dates=new Set(sales.map(x=>x.date));
   for (const {date} of services) if(!dates.has(date))sales.push({date,count:0,revenue:0,profit:0});
