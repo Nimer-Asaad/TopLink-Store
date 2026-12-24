@@ -590,5 +590,23 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS old_purchase_items_bill ON old_purchase_items(purchase_id);
   CREATE INDEX IF NOT EXISTS old_purchase_items_move ON old_purchase_items(move_id);
 `);
+addColumn("customer_orders", "trial", "INTEGER NOT NULL DEFAULT 0"); // طلب تجربة: برّا كل التقارير
+addColumn("customer_orders", "quiet", "INTEGER NOT NULL DEFAULT 0"); // آخر مرحلة للبوت بس، بدون ما يحكي مع الزبون
 // رقم السجل بالبرنامج القديم: سجل للعرض وللتقارير، ما بيترجّع ولا بينلغى من هون
 for (const table of ["sales", "service_transactions", "repairs"]) addColumn(table, "old_id", "TEXT");
+// سجل العمليات والتراجع (business/undo.js)
+db.exec(`
+  CREATE TABLE IF NOT EXISTS undo_ops (
+    id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id),
+    side TEXT NOT NULL,       -- shop | online | فاضي = للجهتين
+    title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
+    undoes INTEGER,           -- هاي تراجع عن أي عملية
+    undone_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS undo_log (
+    id INTEGER PRIMARY KEY, op_id INTEGER NOT NULL REFERENCES undo_ops(id) ON DELETE CASCADE,
+    tbl TEXT NOT NULL, row_id INTEGER NOT NULL, before TEXT, after TEXT -- JSON. before فاضي = سطر جديد، after فاضي = انحذف
+  );
+  CREATE INDEX IF NOT EXISTS undo_log_op ON undo_log(op_id);
+  CREATE INDEX IF NOT EXISTS undo_log_row ON undo_log(tbl, row_id);
+`);

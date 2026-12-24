@@ -25,7 +25,7 @@ export type Told = "yes" | "never_wrote" | "day_over" | null;
 export interface CustomerOrder {
   id: number; customer_name: string | null; customer_phone: string; address: string | null; note: string | null; total: number; area: string | null; delivery_fee: number;
   fulfillment: string; status: "pending" | "confirmed" | "arrived" | "shipped" | "completed" | "cancelled"; status_label: string; source: string; created_at: string;
-  updated_at: string; in_shop: boolean; when: string | null; stage_sent: string | null; customer_told: Told;
+  updated_at: string; in_shop: boolean; when: string | null; stage_sent: string | null; customer_told: Told; trial: 0 | 1;
   notes: { id: number; text: string; send: 0 | 1; told: Told; created_at: string }[];
   items: { product_id: number | null; name: string; quantity: number; unit_price: number; supplier: string | null; supplier_code: string | null }[];
 }

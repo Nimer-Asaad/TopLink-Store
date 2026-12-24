@@ -1,7 +1,7 @@
 // مراحل الطلب وملاحظاته: محفوظة عنا، والبوت بيخبّر الزبون على الواتساب.
 import { config } from "./config.js";
 import { all, one, run } from "./db.js";
-import { completeCustomerOrder, getCustomerOrder, setCustomerOrderStatus } from "./business/orders.js";
+import { cancelOrder, completeCustomerOrder, getCustomerOrder, setCustomerOrderStatus } from "./business/orders.js";
 import { afterSale } from "./notifications.js";
 import { signedPost } from "./order-webhook.js";
 
@@ -18,11 +18,15 @@ async function change(shop, id, status, actorPhone) {
   return { order, profit: sale.profit };
 }
 
-/** من صفحة الإدارة. الخبر بيطلع بعد مهلة (sendStages)، والرجوع لورا (تراجع) ما بينبعث للزبون. */
-export async function moveOrder(shop, id, status, actorPhone) {
+/**
+ * من صفحة الإدارة. الإلغاء: trial = كان تجربة، goods = البضاعة رجعت على المحل (للي تسلّم). الخبر بيطلع بعد مهلة (sendStages)، والرجوع لورا (تراجع) ما بينبعث للزبون.
+ */
+export async function moveOrder(shop, id, status, actorPhone, { trial, goods } = {}) {
   const before = getCustomerOrder(shop.id, id);
   if (!before) throw fail(404, `ما في طلب رقم ${id}`);
-  if (before.status === status) return { order: before };
+  if (before.status === status && trial !== true) return { order: before };
+  if (status === "cancelled" && (trial === true || before.status === "completed")) return { order: cancelOrder(shop.id, id, { trial: trial === true, goods: goods === true }) };
+  run("UPDATE customer_orders SET quiet = 0 WHERE id = ?", id);
   const done = await change(shop, id, status, actorPhone);
   if (status !== "cancelled" && ORDER.indexOf(status) < ORDER.indexOf(before.status)) {
     run("UPDATE customer_orders SET customer_told = CASE WHEN stage_sent = ? THEN customer_told END, stage_sent = ? WHERE id = ?", status, status, id);
@@ -85,13 +89,13 @@ async function send() {
     }
   };
   const moved = all(
-    `SELECT o.id FROM customer_orders o WHERE o.status <> 'pending' AND o.status IS NOT o.stage_sent AND ${KNOWN}
+    `SELECT o.id FROM customer_orders o WHERE (o.status <> 'pending' OR o.quiet = 1) AND o.status IS NOT o.stage_sent AND ${KNOWN}
        AND o.updated_at <= datetime('now', ?) AND o.updated_at > datetime('now', '-1 day') ORDER BY o.id LIMIT 20`, `-${config.stageHoldSeconds} seconds`);
   for (const { id } of moved) {
     // بنقرأها هلق، لأنها ممكن تتغير وإحنا عم نبعث اللي قبلها
-    const { status, stage_sent, held } = one("SELECT status, stage_sent, updated_at > datetime('now', ?) AS held FROM customer_orders WHERE id = ?", `-${config.stageHoldSeconds} seconds`, id);
-    if (held || status === stage_sent || status === "pending") continue;
-    const answer = await post("المرحلة", { id: String(id), stage: stageOf(status) });
+    const { status, stage_sent, quiet, held } = one("SELECT status, stage_sent, quiet, updated_at > datetime('now', ?) AS held FROM customer_orders WHERE id = ?", `-${config.stageHoldSeconds} seconds`, id);
+    if (held || status === stage_sent || (status === "pending" && !quiet)) continue;
+    const answer = await post("المرحلة", { id: String(id), stage: status === "pending" ? "confirmed" : stageOf(status), ...(quiet && { quiet: true }) });
     if (answer) run("UPDATE customer_orders SET stage_sent = ?, customer_told = ? WHERE id = ?", status, answer.told, id);
   }
   const notes = all(

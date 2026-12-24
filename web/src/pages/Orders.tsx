@@ -6,6 +6,8 @@ import type { CustomerOrder, Told } from "../types";
 import { ErrorBox, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
 
 type Status = CustomerOrder["status"];
+/** ليش انلغى: كان تجربة، أو الزبون رجّع البضاعة بعد ما تسلّمها */
+type Why = { trial?: boolean; goods?: boolean };
 const COLUMNS = [["pending", "جديدة"], ["confirmed", "انطلبت من مستودع الشركة"], ["arrived", "وصلت المحل"], ["shipped", "طلعت توصيل"], ["completed", "تسلّمت"]] as const;
 const ACTIONS: Partial<Record<Status, string>> = { confirmed: "طلبته من مستودع الشركة", arrived: "وصل المحل", shipped: "طلع توصيل", completed: "تم التسليم والدفع" };
 /** رسالة جاهزة إذا صاحب المتجر بدو يحكي مع الزبون بنفسه */
@@ -75,9 +77,10 @@ function Notes({ o, reload }: { o: CustomerOrder; reload: () => void }) {
   );
 }
 
-function OrderDialog({ o, move, reload, onClose }: { o: CustomerOrder; move: (o: CustomerOrder, to: Status) => void; reload: () => void; onClose: () => void }) {
+function OrderDialog({ o, move, reload, onClose }: { o: CustomerOrder; move: (o: CustomerOrder, to: Status, back?: boolean, why?: Why) => void; reload: () => void; onClose: () => void }) {
   const m = useMoney();
   const open = o.status !== "completed" && o.status !== "cancelled";
+  const [cancelling, setCancelling] = useState(false);
   return (
     <Modal title={`الطلب #${o.id} · ${o.customer_name || o.customer_phone}`} onClose={onClose} wide>
       <div className="order">
@@ -106,6 +109,15 @@ function OrderDialog({ o, move, reload, onClose }: { o: CustomerOrder; move: (o:
             <button className="danger" onClick={() => move(o, "cancelled")}>إلغاء الطلب</button>
           </div>
         )}
+        {o.status === "completed" && (cancelling ? (
+          <div className="actions">
+            <span className="muted">البيعة وربحها بينشالوا من التقارير، والزبون ما بيوصله خبر.</span>
+            <button className="danger" onClick={() => move(o, "cancelled", false, { goods: true })}>رجّع البضاعة للمحل</button>
+            <button className="danger" onClick={() => move(o, "cancelled", false, { goods: false })}>انلغى بدون بضاعة</button>
+          </div>
+        ) : <div className="actions"><button onClick={() => setCancelling(true)}>إلغاء بعد التسليم</button></div>)}
+        {!o.trial && <button className="ghost" onClick={() => confirm(`الطلب #${o.id} كان تجربة؟ بيطلع من كل التقارير، والزبون ما بيوصله خبر.`) && move(o, "cancelled", false, { trial: true })}>كان تجربة</button>}
+        {!!o.trial && <span className="badge">تجربة</span>}
         <Notes key={o.id} o={o} reload={reload} />
       </div>
     </Modal>
@@ -133,15 +145,16 @@ export default function Orders() {
     return () => clearTimeout(timer);
   }, [undo]);
 
-  const move = async (o: CustomerOrder, to: Status, back = false) => {
-    if (to === o.status || busy) return;
-    if (to === "completed" && !confirm(`الطلب #${o.id}: تسلّم وقبضت ${m(o.total)}؟ بتنسجل بيعة وما بترجع.`)) return;
-    if (to === "cancelled" && !confirm(`إلغاء الطلب #${o.id}؟ ما بيرجع، والزبون بيوصله خبر.`)) return;
+  const move = async (o: CustomerOrder, to: Status, back = false, why?: Why) => {
+    if ((to === o.status && !why) || busy) return;
+    if (to === "completed" && !confirm(`الطلب #${o.id}: تسلّم وقبضت ${m(o.total)}؟ بتنسجل بيعة.`)) return;
+    if (to === "cancelled" && !why && !confirm(`إلغاء الطلب #${o.id}؟ الزبون بيوصله خبر.`)) return;
     setBusy(true);
     try {
-      const { profit } = await api.post<{ profit?: number }>(`/customer-orders/${o.id}/move`, { status: to });
+      const { profit } = await api.post<{ profit?: number }>(`/customer-orders/${o.id}/move`, { status: to, ...why });
       const final = to === "completed" || to === "cancelled";
       if (to === "completed") toast(`✅ انسجلت بيعة — الربح ${m(profit)}`);
+      if (to === "cancelled") toast("انلغى الطلب. بتتراجع عنه من سجل العمليات");
       if (final) setOpenId(null);
       setUndo(back || final ? null : { o, to });
     } catch (e) {

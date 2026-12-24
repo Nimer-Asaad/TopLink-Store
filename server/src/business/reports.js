@@ -174,7 +174,7 @@ export function storeReport(shopId, from, to) {
   // created_at بتوقيت غرينتش، فمناخد يوم زيادة من كل جهة وبعدين منحسب اليوم المحلي
   const orders = all(
     `SELECT status, source, customer_phone, items, total, created_at FROM customer_orders
-     WHERE shop_id = ? AND created_at >= date(?, '-1 day') AND created_at < date(?, '+2 days')`, shopId, from, to)
+     WHERE shop_id = ? AND trial = 0 AND created_at >= date(?, '-1 day') AND created_at < date(?, '+2 days')`, shopId, from, to)
     .filter((o) => {
       const day = localDate(shop.timezone, new Date(o.created_at.replace(" ", "T") + "Z"));
       return day >= from && day <= to;

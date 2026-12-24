@@ -27,6 +27,7 @@ import { allInShop, heldProducts, listCustomerOrders, parseAreas } from "./busin
 import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { askBot } from "./bot-client.js";
+import { operations, recorded, titleOf, undo } from "./business/undo.js";
 import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
 import { handleIncoming } from "./agent/brain.js";
@@ -35,7 +36,10 @@ import { localDate } from "./util.js";
 const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id) });
 const wrap = (fn) => async (req, res) => {
   try {
-    const out = await fn(req, res);
+    const name = req.method !== "GET" && req.shop && titleOf(req);
+    const { out: answer, id } = name ? recorded(req.shop.id, name, () => fn(req, res)) : { out: fn(req, res) };
+    const out = await answer;
+    if (id) res.set("X-Undo", String(id));
     if (!res.headersSent) res.json(out ?? { ok: true });
   } catch (e) {
     res.status(e.status || 400).json({ error: e.message });
@@ -256,7 +260,7 @@ export function apiRouter() {
     }));
   }));
   r.post("/customer-orders/:id/move", wrap(async (req) => {
-    const { order, profit } = await moveOrder(req.shop, Number(req.params.id), req.body?.status, req.ctx.phone);
+    const { order, profit } = await moveOrder(req.shop, Number(req.params.id), req.body?.status, req.ctx.phone, req.body);
     sendSoon();
     return { status: order.status, profit };
   }));
@@ -267,6 +271,10 @@ export function apiRouter() {
   }));
   r.delete("/order-notes/:id", wrap((req) => removeOrderNote(req.shop.id, Number(req.params.id))));
   r.post("/customer-orders/:id/:action", wrap((req) => runAction(req.ctx, "update_customer_order", { ...req.body, order_id: Number(req.params.id), action: req.params.action })));
+
+  // ----- سجل العمليات والتراجع -----
+  r.get("/operations", wrap((req) => operations(req.shop.id, { side: ["shop", "online"].includes(req.query.side) ? req.query.side : "" })));
+  r.post("/operations/:id/undo", wrap((req) => { undo(req.shop.id, Number(req.params.id)); }));
 
   // ----- درج الكاش -----
   r.get("/cash", wrap((req) => {

@@ -323,6 +323,21 @@ test("لوحة الطلبات: المرحلة والملاحظة بتوصل لل
     assert.equal((await fromBot({ id: String(b), stage: "cancelled" })).status, 409);
     await sendStages();
     assert.equal(got.length, 0, "اللي أجا من البوت ما بيرجعله");
+
+    // إلغاء بعد التسليم أو "كان تجربة" أو تراجع: البوت بيعرف بصمت
+    await owner("POST", `/customer-orders/${b}/move`, { status: "cancelled", trial: true });
+    await sendStages();
+    const last = async () => (await owner("GET", "/operations?side=online"))[0].id;
+    await owner("POST", `/operations/${await last()}/undo`);
+    await sendStages(); await sendStages();
+    await owner("POST", `/customer-orders/${a}/move`, { status: "cancelled", trial: true });
+    await sendStages();
+    await owner("POST", `/operations/${await last()}/undo`);
+    await sendStages();
+    assert.deepEqual(got.map((g) => [g.id, g.stage, g.quiet]), [[String(b), "cancelled", true], [String(b), "delivered", true], [String(a), "cancelled", true], [String(a), "at_shop", true]]);
+    await move(a, "shipped");
+    await sendStages();
+    assert.equal(got.at(-1).quiet, undefined, "الخبر العادي بيرجع يوصل للزبون");
   } finally {
     config.storeOrdersUrl = "";
     bot.close();

@@ -214,6 +214,10 @@ export function inventoryValue(shopId) {
 
 // ---------- المبيعات ----------
 
+/** رقم فاتورة انلغت أو رجعت كلها ما بينعطى لفاتورة ثانية */
+const nextSaleId = () => one(`SELECT 1 + MAX(IFNULL((SELECT MAX(id) FROM sales),0), IFNULL((SELECT MAX(row_id) FROM undo_log WHERE tbl = 'sales'),0),
+  IFNULL((SELECT MAX(sale_id) FROM sale_returns),0), IFNULL((SELECT MAX(ref_id) FROM stock_movements WHERE reason = 'sale'),0)) AS id`).id;
+
 /**
  * تسجيل بيعة. كل item: {product_id} أو {name} (لقطعة مش بالمخزون)، مع quantity و unit_price (اختياري = سعر البيع).
  * بتنقص المخزون وبتحسب التكلفة والربح.
@@ -244,9 +248,9 @@ export function recordSale(shopId, s) {
     const totalCost = round2(lines.reduce((a, l) => a + l.quantity * l.unit_cost, 0));
     const paid = s.paid != null ? Number(s.paid) : total;
     const r = run(
-      `INSERT INTO sales (shop_id, customer_name, customer_phone, repair_id, total, total_cost, profit, paid,
-        payment_method, source, note, local_date, discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      shopId, s.customer_name || null, s.customer_phone || null, s.repair_id || null, total, totalCost,
+      `INSERT INTO sales (id, shop_id, customer_name, customer_phone, repair_id, total, total_cost, profit, paid,
+        payment_method, source, note, local_date, discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      nextSaleId(), shopId, s.customer_name || null, s.customer_phone || null, s.repair_id || null, total, totalCost,
       round2(total - totalCost), paid, s.payment_method || "cash", s.source || "bot", s.note || null,
       localDate(shop.timezone), Number(s.discount || 0),
     );

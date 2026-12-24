@@ -1,7 +1,7 @@
 // طلبات الزباين (حجز/توصيل). الموجود بالمحل بينحجز من المخزون من لحظة الطلب، وبيرجع إذا انلغى.
 import { one, all, run, tx } from "../db.js";
 import { normPhone, round2 } from "../util.js";
-import { atSupplier, getProduct, logMovement, recordSale } from "./inventory.js";
+import { atSupplier, cancelSale, getProduct, logMovement, recordSale } from "./inventory.js";
 
 export const ORDER_STATUS = { pending: "بانتظار تأكيد المحل", confirmed: "انطلب من مستودع الشركة", arrived: "وصل المحل", shipped: "طلع توصيل", completed: "مكتمل", cancelled: "ملغي" };
 
@@ -135,5 +135,38 @@ export function completeCustomerOrder(shopId, id, { paid, payment_method } = {})
     });
     run("UPDATE customer_orders SET status = 'completed', sale_id = ?, updated_at = datetime('now') WHERE id = ?", sale.id, id);
     return { order: getCustomerOrder(shopId, id), sale };
+  });
+}
+
+/** القطع اللي دخلت من المستودع وقت التسليم وما كانت بالمحل: [{product_id, quantity}]. حركاتها مسجلة دغري قبل حركة البيع. */
+function broughtFor(order) {
+  const sold = one("SELECT MIN(id) AS id FROM stock_movements WHERE reason = 'sale' AND ref_id = ? AND created_at >= ?", order.sale_id, order.created_at).id;
+  const brought = [];
+  for (let id = sold - 1, m; sold && (m = one("SELECT * FROM stock_movements WHERE id = ?", id)); id--) {
+    if (m.reason === "purchase" && !m.ref_id && order.items.some((i) => i.product_id === m.product_id)) brought.push({ product_id: m.product_id, quantity: m.qty_delta });
+    else if (m.reason !== "order_release") break;
+  }
+  return brought;
+}
+
+/**
+ * إلغاء بدون خبر للزبون (quiet: البوت بيعدّل أرقامه وبيسكت). طلب تسلّم: بيعته وربحه بينشالوا، والبضاعة بترجع زي ما كانت قبل التسليم.
+ * goods = الزبون رجّع القطع، فبتضل كلها بالمحل. trial = تجربة، وبيطلع من كل التقارير.
+ */
+export function cancelOrder(shopId, id, { trial = false, goods = false } = {}) {
+  const o = getCustomerOrder(shopId, id);
+  if (!o) throw new Error(`ما في طلب رقم ${id}`);
+  if (o.status === "cancelled" && !trial) throw new Error("الطلب ملغي من قبل");
+  return tx(() => {
+    if (o.status === "completed") {
+      const brought = trial || !goods ? broughtFor(o) : [];
+      if (o.sale_id && one("SELECT 1 FROM sales WHERE shop_id = ? AND id = ?", shopId, o.sale_id)) cancelSale(shopId, o.sale_id);
+      for (const b of brought) {
+        run("UPDATE products SET quantity = quantity - ? WHERE id = ?", b.quantity, b.product_id);
+        logMovement(shopId, b.product_id, -b.quantity, "sale_cancel", o.sale_id);
+      }
+    } else if (o.status !== "cancelled") releaseStock(shopId, o);
+    run("UPDATE customer_orders SET status = 'cancelled', quiet = 1, customer_told = NULL, sale_id = NULL, trial = ?, updated_at = datetime('now') WHERE id = ?", trial ? 1 : 0, id);
+    return getCustomerOrder(shopId, id);
   });
 }
