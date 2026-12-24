@@ -1,7 +1,7 @@
 // كل ربع ساعة: بيقرأ تقرير كل موقع من صفحته المفتوحة وبيحفظه بـ TopLink من صفحة TopLink المفتوحة.
 // ما بيحفظ كلمات سر وما بيدخل على الحسابات: إذا الموقع طلّعك بينبهك، وإنت بتدخل.
 const SITES = {
-  telelink: { name: "تيلي لينك", match: "https://b1.linkpay.ps/*", open: "https://b1.linkpay.ps/home/" },
+  telelink: { name: "تيلي لينك", match: "https://b1.linkpay.ps/*", open: "https://b1.linkpay.ps/home/", reports: "https://b1.linkpay.ps/operations/" },
   platform: { name: "المنصة", match: "https://business.jawwalpay.ps/*", open: "https://business.jawwalpay.ps/merchant/index" },
   farahnet: { name: "فرح نت", match: "http://213.6.16.41/*", open: "http://213.6.16.41/resellers/_app/" },
 };
@@ -41,12 +41,26 @@ async function awake(tab) {
   throw new Error("الصفحة ما فتحت");
 }
 
+/** تيلي لينك ما بيعطي التقرير إلا من صفحة تقاريره: بنفتحها بصفحة لحالها ورا، وبنضل نقرأ منها. */
+async function reportsTab(p, tabs) {
+  const url = SITES[p].reports, ready = url ? tabs.filter((t) => t.url?.startsWith(url)) : tabs;
+  if (ready.length) return awake(ready.find((t) => !t.discarded) ?? ready[0]);
+  const { id } = await chrome.tabs.create({ url, active: false, windowId: tabs[0].windowId });
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const tab = await chrome.tabs.get(id);
+    if (tab.status === "complete") return tab;
+  }
+  throw new Error("صفحة التقارير ما فتحت");
+}
+
 async function run(p) {
   const s = await load(p);
   if (s.running && Date.now() - s.running < STUCK) return;
   const tabs = await chrome.tabs.query({ url: SITES[p].match });
   if (!tabs.length) return problem(p, "closed");
-  const tab = await awake(tabs.find((t) => !t.discarded) ?? tabs[0]);
+  await save(p, { running: Date.now(), tab: 0 });
+  const tab = await reportsTab(p, tabs);
   await chrome.tabs.update(tab.id, { autoDiscardable: false });
   await save(p, { running: Date.now(), tab: tab.id, ...period(p, s.until) });
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["readers.js", "site.js"] });
@@ -98,11 +112,14 @@ async function send(body) {
   return result ?? "ما وصلنا لـ TopLink";
 }
 
-/** فتحت الموقع أو رجعت دخلت: بنقرأ على طول بدل ما نستنى ربع ساعة */
-chrome.tabs.onUpdated.addListener(async (_id, info, tab) => {
+/** فتحت الموقع أو رجعت دخلت أو حدّثت الصفحة وهي بتنقرأ: بنقرأ على طول بدل ما نستنى ربع ساعة */
+chrome.tabs.onUpdated.addListener(async (id, info, tab) => {
   if (info.status !== "complete" || !tab.url) return;
   const p = Object.keys(SITES).find((k) => tab.url.startsWith(SITES[k].match.slice(0, -1)));
-  if (p && !/login|\/resellers\/?$/.test(new URL(tab.url).pathname) && ["closed", "signed_out"].includes((await load(p)).problem)) await run(p).catch((e) => problem(p, "error", e.message));
+  if (!p || /login|\/resellers\/?$/.test(new URL(tab.url).pathname)) return;
+  const s = await load(p), cut = s.tab === id && (s.running || s.problem === "error");
+  if (cut) await save(p, { running: 0 });
+  if (cut || ["closed", "signed_out"].includes(s.problem)) await run(p).catch((e) => problem(p, "error", e.message));
 });
 
 /** kind: signed_out | closed | toplink | error */

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "تقارير TopLink",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "بتقرأ تقارير تيلي لينك والمنصة وفرح نت من الصفحات المفتوحة، وبتبعثها لـ TopLink Store. قراءة بس.",
   "minimum_chrome_version": "120",
   "permissions": ["alarms", "notifications", "scripting", "storage", "tabs"],
