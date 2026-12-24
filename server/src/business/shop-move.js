@@ -1,5 +1,5 @@
 // نقل برنامج المحل القديم (Flutter: pos_store.sqlite). الموردين والديون والصيانة المفتوحة بينتقلوا دغري،
-// والمنتجات بتستنى بقائمة، وصاحب المحل بيختار شو يضيف. كلها بتنزل مخفية عن الأونلاين. فواتير الشراء بتيجي سجل للعرض بس، وفواتير البيع بتضل بالبرنامج القديم.
+// والمنتجات بتستنى بقائمة، وصاحب المحل بيختار شو يضيف. كلها بتنزل مخفية عن الأونلاين. فواتير الشراء بتيجي سجل للعرض بس، وسجل البيع بييجي شهر شهر (shop-history.js).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,19 +7,20 @@ import { DatabaseSync } from "node:sqlite";
 import { all, one, run, tx } from "../db.js";
 import { localDate, localToWa, round2 } from "../util.js";
 import { addProduct, getProduct, logMovement, receive } from "./inventory.js";
+import { saveOldSales } from "./shop-history.js";
 import { saveOldPurchases } from "./offers.js";
 import { getShop } from "./shops.js";
 
 const JOB = "move_shop", EMPTY_JOB = "move_shop_empty", HISTORY_JOB = "move_shop_history";
 /** القديم بيخزّن بالأغورة، والتاريخ بالثواني أو بأجزاء الثانية */
-const shekels = (v) => round2(Number(v || 0) / 100);
+export const shekels = (v) => round2(Number(v || 0) / 100);
 const dateOf = (v) => {
   const n = Number(v);
   const d = v == null ? new Date() : Number.isFinite(n) ? new Date(n > 1e11 ? n : n * 1000) : new Date(v);
   return Number.isNaN(+d) ? new Date() : d;
 };
-const stamp = (v) => dateOf(v).toISOString().replace("T", " ").slice(0, 19);
-const text = (v) => String(v ?? "").trim() || null;
+export const stamp = (v) => dateOf(v).toISOString().replace("T", " ").slice(0, 19);
+export const text = (v) => String(v ?? "").trim() || null;
 const STAGES = { received: "received", diagnosing: "checking", "waiting parts": "part_ordered", fixing: "in_repair", ready: "ready" };
 
 /** بيقرأ نسخة من الملف، والأصل ما بينفتح */
@@ -34,7 +35,7 @@ function readOld(file) {
       if (db.prepare("PRAGMA integrity_check").get().integrity_check !== "ok") throw new Error("ملف البيانات خربان");
       const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
       const rows = (t) => (tables.has(t) ? db.prepare(`SELECT * FROM "${t}" ORDER BY rowid`).all() : []);
-      return Object.fromEntries(["suppliers", "products", "customers", "debts", "purchases", "purchase_payments", "purchase_returns", "purchase_items", "purchase_return_items", "repairs", "repair_parts",
+      return Object.fromEntries(["suppliers", "products", "customers", "debts", "purchases", "purchase_payments", "purchase_returns", "purchase_items", "purchase_return_items", "repairs", "repair_parts", "sales", "sale_items", "service_transactions", "side_revenue",
         "supplier_requested_products", "missing_products_notes", "service_daily_inventory"].map((t) => [t, rows(t)]));
     } finally { db.close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -174,6 +175,12 @@ export function moveHistory(shopId, file, { dryRun = false } = {}) {
   });
   const total = (kind) => round2(bills.reduce((n, b) => n + (b.kind === kind ? b.amount : 0), 0));
   return { purchases: old.purchases.length, items: bills.reduce((n, b) => n + b.lines.length, 0), purchases_total: total("purchase"), payments: old.purchase_payments.length, payments_total: total("payment") };
+}
+
+/** بعد moveShop: سجل البيع لشهر واحد، للعرض وللتقارير */
+export function moveSales(shopId, file, { dryRun = false, month } = {}) {
+  if (!one("SELECT 1 FROM job_runs WHERE shop_id = ? AND job = ?", shopId, JOB)) throw new Error("انقل بيانات المحل أول");
+  return saveOldSales(shopId, readOld(file), month, { dryRun });
 }
 
 export const words = (name) => new Set(String(name).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/جفر/g, "كفر").split(/[^\p{L}\p{N}]+/u).filter(Boolean));

@@ -766,3 +766,15 @@ td.long {
     grid-column: 1 / -1;
   }
 }
+/* تسع أرقام: ثلاثات عالشاشة الكبيرة، وعالتلفون الأخير بياخذ السطر */
+.metrics.nine {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 860px) {
+  .metrics.nine {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics.nine .stat:last-child {
+    grid-column: 1 / -1;
+  }
+}

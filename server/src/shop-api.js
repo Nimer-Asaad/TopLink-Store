@@ -7,7 +7,7 @@ import { reverseService } from "./business/services.js";
 import { offers, oldPurchases } from "./business/offers.js";
 import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
 import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repairDetails, saveRepair, setRepairStage, undoDelivery } from "./business/shop-repairs.js";
-import { addOnlineExpense, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
+import { addOnlineExpense, onlineReport, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
 import { checkout, listShopSales, returnSale, shopSale } from "./business/shop-sales.js";
 import { payPurchase, purchaseDetails, purchaseList, removePayment, removeWanted, returnPurchase, savePurchase, saveWanted, supplierAccount, supplierNamed, wantedItems } from "./business/shop-suppliers.js";
 import { addSupplier, listSuppliers, recordSupplierPayment, updateSupplier } from "./business/suppliers.js";
@@ -86,6 +86,7 @@ export function shopRoutes(wrap) {
 
   r.post("/online-expenses", wrap((req) => addOnlineExpense(req.shop.id, req.body)));
   r.delete("/online-expenses/:id", wrap((req) => removeOnlineExpense(req.shop.id, id(req))));
+  r.get("/online-report", wrap((req) => { const { from, to } = period(req); return { today: today(req), ...onlineReport(req.shop.id, from, to) }; }));
   r.get("/report", wrap((req) => { const { from, to } = period(req); return { today: today(req), ...shopReport(req.shop.id, from, to) }; }));
 
   r.get("/move", wrap((req) => moveList(req.shop.id)));

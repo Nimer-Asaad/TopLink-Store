@@ -3,6 +3,7 @@ import { all, one, run, tx } from "../db.js";
 import { normPhone, round2 } from "../util.js";
 import { getProduct, getSale, logMovement, recordSale } from "./inventory.js";
 import { getRepair, updateRepair } from "./repairs.js";
+import { notOld } from "./shop-history.js";
 import { agorot, amount } from "./shop-sales.js";
 import { recordSupplierCharge } from "./suppliers.js";
 
@@ -154,6 +155,7 @@ export function deliverRepair(shopId, id, { labor, discount, paid, payment_metho
 /** تسليم بالغلط: الجهاز بيرجع "جاهز" والفاتورة ودينها بينشالوا */
 export function undoDelivery(shopId, id) {
   const r = getRepair(shopId, id);
+  notOld(r);
   if (r?.status !== "delivered" || !r.sale_id) throw new Error("هاد التصليح ما تسلّم من هون");
   if (one("SELECT 1 FROM customer_debts WHERE shop_id = ? AND source_type = 'repair' AND source_id = ? AND paid > 0", shopId, id)) throw new Error("الزبون دفع من دين هاد التصليح، فما بينلغى التسليم");
   return tx(() => {
