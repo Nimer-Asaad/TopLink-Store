@@ -61,3 +61,6 @@ export function customerPhone(p) {
   if (/^05\d{8}$/.test(s)) return "972" + s.slice(1);
   return /^\d{9,15}$/.test(s) ? s : null;
 }
+
+/** رقم انكتب بالمحل: 0599... بيصير زي رقم الواتساب، مشان يكون نفس الزبون. الغريب بيضل زي ما هو. */
+export const localToWa = (p) => customerPhone(p) ?? normPhone(p);

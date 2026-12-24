@@ -26,7 +26,7 @@ function nextStep(o: CustomerOrder): Status | null {
   return o.status === "shipped" ? "completed" : null;
 }
 
-function ToldLine({ told, phone, text }: { told: Told; phone: string; text: string }) {
+export function ToldLine({ told, phone, text }: { told: Told; phone: string; text: string }) {
   if (!told) return null;
   if (told === "yes") return <small className="muted">✓ البوت خبّر الزبون</small>;
   return (

@@ -22,10 +22,11 @@ import { inquiriesForRepair } from "./business/suppliers.js";
 import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./business/customers.js";
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
 import { addOrderNote, moveOrder, orderNotes, removeOrderNote, sendSoon, sendStages } from "./order-stages.js";
-import { allInShop, listCustomerOrders, parseAreas } from "./business/orders.js";
+import { allInShop, heldProducts, listCustomerOrders, parseAreas } from "./business/orders.js";
 import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { askBot } from "./bot-client.js";
+import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
 import { handleIncoming } from "./agent/brain.js";
 import { localDate } from "./util.js";
@@ -112,7 +113,7 @@ export function apiRouter() {
   r.get("/admin/report", wrap((req) => {
     const report = storeReport(req.shop.id, req.query.from, req.query.to);
     const month = localDate(req.shop.timezone, new Date(Date.now() - 29 * 86400000));
-    return { ...report, today: today(req.shop), days: salesByDay(req.shop.id, month, today(req.shop)) };
+    return { ...report, today: today(req.shop), days: salesByDay(req.shop.id, month, today(req.shop), true) };
   }));
   r.get("/admin/bot/summary", wrap((req) => {
     // بدون تاريخ = اليوم، والبوت لازمه التاريخ
@@ -154,7 +155,11 @@ export function apiRouter() {
     const old = name && one("SELECT id FROM suppliers WHERE shop_id = ? AND name = ? ORDER BY active DESC, id", shop.id, name);
     return { ...body, supplier_id: name ? old?.id ?? addSupplier(shop.id, { name }).id : null };
   };
-  r.get("/products", wrap((req) => adminProducts(req.shop.id, req.query.q || "", { limit: Number(req.query.limit || 500), inStockOnly: req.query.in_stock === "1" })));
+  r.get("/products", wrap((req) => {
+    const held = heldProducts(req.shop.id);
+    return adminProducts(req.shop.id, req.query.q || "", { limit: Number(req.query.limit || 500), inStockOnly: req.query.in_stock === "1" })
+      .map((p) => ({ ...p, held: held.get(p.id) ?? 0 }));
+  }));
   r.get("/products/barcode/:code", wrap((req) => {
     const p = getProductByBarcode(req.shop.id, req.params.code);
     if (!p) throw Object.assign(new Error("ما في منتج بهاد الباركود"), { status: 404 });
@@ -273,6 +278,9 @@ export function apiRouter() {
   r.post("/cash/open", wrap((req) => openShift(req.shop.id, req.body)));
   r.post("/cash/move", wrap((req) => cashMovement(req.shop.id, req.body)));
   r.post("/cash/close", wrap((req) => closeShift(req.shop.id, req.body)));
+
+  // ----- البيع جوّا المحل -----
+  r.use("/pos", shopRoutes(wrap));
 
   // ----- التقارير -----
   r.get("/reports/daily", wrap((req) => ({ data: dailySummary(req.shop.id, req.query.date), text: formatDailyReport(req.shop.id, req.query.date) })));

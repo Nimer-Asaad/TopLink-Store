@@ -1,7 +1,7 @@
-import { useLayoutEffect, useState } from "react";
-import { Home, ShoppingBag, Package, ExternalLink, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { BarChart3, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, Package, ExternalLink, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
-import { useLocation, NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { useLocation, Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { api, sessionLogin, setKey } from "./api";
 import { useShop } from "./shop";
 import Admin from "./pages/Admin";
@@ -15,6 +15,21 @@ import { usePendingOrders } from "./orders";
 const NAV = [
   ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/settings", Gear, "الإعدادات"],
 ] as const;
+// شاشات المحل بتنزل لحالها، مشان ما تثقّل المتجر على الزبون
+const Till = lazy(() => import("./till/Till"));
+const Repairs = lazy(() => import("./till/Repairs"));
+const Invoices = lazy(() => import("./till/Invoices"));
+const Customers = lazy(() => import("./till/Customers"));
+const Suppliers = lazy(() => import("./till/Suppliers"));
+const Services = lazy(() => import("./till/Services"));
+const Reports = lazy(() => import("./till/Reports"));
+const Move = lazy(() => import("./till/Move"));
+/** وضع المحل: كل صفحاته تحت /shop */
+const SHOP_NAV = [
+  ["/shop", ScanBarcode, "نقطة البيع"], ["/shop/repairs", Wrench, "الصيانة"], ["/shop/invoices", ReceiptText, "الفواتير"], ["/shop/customers", Users, "الزبائن والديون"], ["/shop/suppliers", Truck, "الموردين"],
+  ["/shop/services", ClipboardList, "جرد الخدمات"], ["/shop/products", Package, "المنتجات"], ["/shop/reports", BarChart3, "التقارير"], ["/shop/settings", Gear, "الإعدادات"],
+] as const;
+const MODE = "admin_mode";
 
 function Login() {
   const { refresh } = useShop();
@@ -53,6 +68,11 @@ export default function App() {
   const [open, setOpen] = useState(false);
   const pending=usePendingOrders(!!me);
   const location=useLocation();
+  const inShop=/^\/shop(\/|$)/.test(location.pathname);
+  // الجهاز اللي بالمحل بيفتح دغري على نقطة البيع
+  const nav=useNavigate();
+  useEffect(()=>{if(localStorage.getItem(MODE)==="shop"&&location.pathname==="/"&&!location.search)nav("/shop",{replace:true})},[]);
+  const enter=(mode:string)=>{localStorage.setItem(MODE,mode);setOpen(false)};
   const [dark,change]=useState(localStorage.getItem("theme")==="dark");
   // الوضع العاتم لصفحة الإدارة بس، والمتجر وتسجيل الدخول فاتحين دايماً
   useLayoutEffect(()=>{document.documentElement.dataset.theme=me&&dark?"dark":"light"},[me,dark]);
@@ -67,8 +87,8 @@ export default function App() {
       <aside className={open ? "open" : ""}>
         <div className="brand"><img src="/mark.png" alt=""/> {me.shop.name}</div>
         <nav>
-          {NAV.map(([to, Icon, label]) => (
-            <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)}>
+          {(inShop ? SHOP_NAV : NAV).map(([to, Icon, label]) => (
+            <NavLink key={to} to={to} end={to === "/" || to === "/shop"} onClick={() => setOpen(false)}>
               <Icon size={20}/> {label}{to==="/orders"&&pending>0&&<span className="count">{pending}</span>}
             </NavLink>
           ))}
@@ -81,19 +101,33 @@ export default function App() {
         <div className="toolbar topbar">
           <button className="menu-btn ghost" onClick={() => setOpen(!open)}><Menu/></button>
           <span className="spacer"/>
+          <div className="mode" role="group" aria-label="وين عم تبيع؟">
+            <Link to="/" aria-current={!inShop} onClick={()=>enter("online")}><Globe size={17}/> أونلاين{inShop&&pending>0&&<span className="count">{pending}</span>}</Link>
+            <Link to="/shop" aria-current={inShop} onClick={()=>enter("shop")}><Shop size={17}/> المحل</Link>
+          </div>
           <button aria-label="تغيير المظهر" onClick={()=>{
             localStorage.setItem("theme",dark?"light":"dark");change(!dark)
           }}>{dark?<Sun/>:<Moon/>}</button>
         </div>
         <div key={location.pathname} className="page">
-        <Routes>
+        <Suspense fallback={<Skeleton />}><Routes>
           <Route path="/" element={<Admin />} />
           <Route path="/products" element={<Inventory />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/bot" element={<Bot />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/shop" element={<Till />} />
+          <Route path="/shop/repairs" element={<Repairs />} />
+          <Route path="/shop/invoices" element={<Invoices />} />
+          <Route path="/shop/customers" element={<Customers />} />
+          <Route path="/shop/suppliers" element={<Suppliers />} />
+          <Route path="/shop/services" element={<Services />} />
+          <Route path="/shop/products" element={<Inventory shop />} />
+          <Route path="/shop/reports" element={<Reports />} />
+          <Route path="/shop/settings" element={<Settings />} />
+          <Route path="/shop/move" element={<Move />} />
           <Route path="*" element={<Navigate to="/" />} />
-        </Routes></div>
+        </Routes></Suspense></div>
       </main>
     </div>
   );

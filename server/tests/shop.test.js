@@ -1,0 +1,224 @@
+// البيع جوّا المحل: الحسابات، المخزون الواحد مع الأونلاين، والنقل من البرنامج القديم.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shop-"));
+process.env.DB_PATH = path.join(dir, "shop.db");
+process.env.SIMULATE = "true";
+process.env.TELEGRAM_BOT_TOKEN = "";
+
+const { one, all } = await import("../src/db.js");
+const { createShop } = await import("../src/business/shops.js");
+const { addProduct, getProduct } = await import("../src/business/inventory.js");
+const { completeCustomerOrder, createCustomerOrder, allInShop, getCustomerOrder, heldProducts, setCustomerOrderStatus } = await import("../src/business/orders.js");
+const { checkout, returnSale, shopSale, listShopSales } = await import("../src/business/shop-sales.js");
+const repairs = await import("../src/business/shop-repairs.js");
+const { returnPurchase, supplierAccount } = await import("../src/business/shop-suppliers.js");
+const { addSupplier, recordPurchase, supplierDebt } = await import("../src/business/suppliers.js");
+const { listDebts, listCustomers, payDebt, customerProfile, renameCustomer } = await import("../src/business/customers.js");
+const { reverseService } = await import("../src/business/services.js");
+const { saveServiceCount, serviceCount, shopReport } = await import("../src/business/shop-report.js");
+const { storeReport } = await import("../src/business/reports.js");
+const { decideMove, moveList, moveShop } = await import("../src/business/shop-move.js");
+const { localDate } = await import("../src/util.js");
+
+let n = 0;
+const newShop = () => createShop({ name: "محل", owner_phone: "9705990000" + String(++n).padStart(2, "0") }).id;
+const today = localDate("Asia/Hebron");
+const stock = (shop, id) => getProduct(shop, id).quantity;
+
+test("بيعة فيها بضاعة وخدمة: الدفع للبضاعة أول والباقي دين على الخدمة", () => {
+  const shop = newShop();
+  const p = addProduct(shop, { name: "شاحن", cost_price: 10, sell_price: 25, quantity: 5 });
+  const r = checkout(shop, {
+    items: [{ product_id: p.id, quantity: 2, unit_price: 25 }], services: [{ plan: "tele_games", amount: 30, note: "ببجي" }, { plan: "side", amount: 7, note: "نقل صور" }],
+    discount: 5, paid: 60, customer_name: "سامي", due_date: "2027-01-05",
+  });
+  assert.deepEqual([r.total, r.paid, r.owed, r.change], [82, 60, 22, 0]);
+  assert.deepEqual([r.sale.total, r.sale.profit, r.sale.paid, r.sale.source], [45, 25, 45, "shop"]);
+  assert.equal(stock(shop, p.id), 3);
+  assert.deepEqual(r.services.map((s) => [s.amount, s.profit, s.balance]), [[30, 2.82, "telelink"], [7, 7, null]]);
+  assert.deepEqual(listDebts(shop).map((d) => [d.source_type, d.remaining, d.due_date]), [["service", 7, "2027-01-05"], ["service", 15, "2027-01-05"]]);
+  // إلغاء الخدمة: الدين بينشال والمدفوع بيرجع
+  assert.equal(reverseService(shop, r.services[0].id).cash_back, 15);
+  assert.equal(listCustomers(shop).find((c) => c.name === "سامي").debt, 7);
+  payDebt(shop, { customer_name: "سامي", amount: 7 });
+  assert.equal(listDebts(shop).length, 0);
+  assert.equal(customerProfile(shop, "", "سامي").payments.length, 1);
+  renameCustomer(shop, { name: "سامي", new_name: "سامي علي", new_phone: "970599111222" });
+  assert.equal(customerProfile(shop, "970599111222").sales.length, 1);
+});
+
+test("الخصم تحت التكلفة بينرفض، والبيعة ما بتنحفظ مرتين", () => {
+  const shop = newShop();
+  const a = addProduct(shop, { name: "كفر", cost_price: 9, sell_price: 10, quantity: 5 });
+  const b = addProduct(shop, { name: "تصفية", cost_price: 50, sell_price: 30, quantity: 5 });
+  const sell = (more) => checkout(shop, { items: [{ product_id: a.id, quantity: 1, unit_price: 10 }], ...more });
+  assert.throws(() => sell({ discount: 1.5 }), /تحت التكلفة بـ 0.5/);
+  assert.throws(() => sell({ discount: 11 }), /أكبر من مجموع/);
+  assert.throws(() => sell({ discount: -1 }), /رقم غلط/);
+  assert.throws(() => sell({ paid: 2 }), /اسم الزبون/);
+  assert.throws(() => sell({ items: [{ product_id: a.id, quantity: 9 }] }), /موجود منه 5/);
+  assert.throws(() => checkout(shop, { items: [], services: [{ plan: "fawry", amount: 10 }], discount: 1 }), /مش على الخدمات/);
+  assert.throws(() => checkout(shop, { items: [{ product_id: a.id, quantity: 1 }], services: [{ plan: "x", amount: 10 }] }), /غير معروفة/);
+  assert.equal(stock(shop, a.id), 5, "الغلط ما بيغيّر إشي");
+  assert.equal(all("SELECT 1 FROM sales WHERE shop_id = ?", shop).length, 0);
+  checkout(shop, { items: [{ product_id: b.id, quantity: 1, unit_price: 30 }] });
+  assert.throws(() => checkout(shop, { items: [{ product_id: b.id, quantity: 1, unit_price: 29 }] }), /تحت التكلفة/);
+  assert.equal(sell({ discount: 1, key: "k1", paid: 20 }).change, 11);
+  assert.throws(() => sell({ discount: 1, key: "k1" }), /من قبل/);
+  assert.equal(stock(shop, a.id), 4);
+});
+
+test("الإرجاع: حصته من الخصم، من الدين أول، والباقي كاش", () => {
+  const shop = newShop();
+  const a = addProduct(shop, { name: "سماعة", cost_price: 20, sell_price: 60, quantity: 3 });
+  const b = addProduct(shop, { name: "كيبل", cost_price: 5, sell_price: 20, quantity: 3 });
+  const { sale } = checkout(shop, { items: [{ product_id: a.id, quantity: 2 }, { product_id: b.id, quantity: 1 }], discount: 14, paid: 100, customer_name: "ليلى" });
+  assert.equal(sale.debt, 26);
+  const line = sale.items.find((i) => i.product_id === a.id);
+  assert.throws(() => returnSale(shop, sale.id, [{ item_id: line.id, quantity: 3 }]), /2 بس/);
+  assert.deepEqual(returnSale(shop, sale.id, [{ item_id: line.id, quantity: 1 }]), { refund: 54, off_debt: 26, cash: 28 });
+  const left = shopSale(shop, sale.id);
+  assert.deepEqual([left.total, left.discount, left.total_cost, left.profit, left.paid, left.debt], [72, 8, 25, 47, 72, 0]);
+  assert.equal(stock(shop, a.id), 2);
+  assert.equal(returnSale(shop, sale.id, left.items.map((i) => ({ item_id: i.id, quantity: i.quantity }))).cash, 72);
+  assert.equal(listShopSales(shop, { from: today, to: today }).length, 0);
+  assert.deepEqual([stock(shop, a.id), stock(shop, b.id), listDebts(shop).length], [3, 3, 0]);
+});
+
+test("مخزون واحد: طلب الأونلاين بيحجز، والإلغاء بيرجّع، والتسليم ما بيخصم مرتين", () => {
+  const shop = newShop();
+  const p = addProduct(shop, { name: "سماعة بلوتوث", cost_price: 20, sell_price: 50, quantity: 2 });
+  const order = (quantity) => createCustomerOrder(shop, { customer_phone: "970599000111", items: [{ product_id: p.id, quantity }] });
+  const one1 = order(1);
+  assert.equal(stock(shop, p.id), 1);
+  assert.equal(heldProducts(shop).get(p.id), 1);
+  assert.ok(allInShop(shop, one1));
+  assert.throws(() => checkout(shop, { items: [{ product_id: p.id, quantity: 2 }] }), /موجود منه 1/);
+  checkout(shop, { items: [{ product_id: p.id, quantity: 1 }] });
+  assert.ok(allInShop(shop, getCustomerOrder(shop, one1.id)), "قطعته محجوزة حتى لو خلص الباقي");
+  setCustomerOrderStatus(shop, one1.id, "arrived");
+  assert.equal(stock(shop, p.id), 0);
+  const { sale } = completeCustomerOrder(shop, one1.id);
+  assert.deepEqual([stock(shop, p.id), sale.items.length, heldProducts(shop).size], [0, 1, 0]);
+  returnSale(shop, sale.id, [{ item_id: sale.items[0].id, quantity: 1 }]);
+  const two = order(1);
+  assert.equal(stock(shop, p.id), 0);
+  setCustomerOrderStatus(shop, two.id, "cancelled");
+  assert.equal(stock(shop, p.id), 1);
+  const moves = one("SELECT SUM(qty_delta) AS n FROM stock_movements WHERE product_id = ?", p.id).n;
+  assert.equal(moves, 1, "سجل الحركة مطابق للكمية");
+});
+
+test("الصيانة: قطع من المخزون ومن مورد، تسليم بدين، تراجع، وإلغاء", () => {
+  const shop = newShop();
+  const screen = addProduct(shop, { name: "شاشة A10", cost_price: 60, sell_price: 100, quantity: 1 });
+  const supplier = addSupplier(shop, { name: "مورد القطع" });
+  assert.throws(() => repairs.saveRepair(shop, null, { device: "A10", issue: "شاشة" }), /اسم الزبون/);
+  const r = repairs.saveRepair(shop, null, { customer_name: "أحمد", device: "سامسونج", model: "A10", issue: "شاشة مكسورة", labor: 40, deposit: 50 });
+  assert.equal(r.price, 40);
+  repairs.addPart(shop, r.id, { product_id: screen.id });
+  assert.throws(() => repairs.addPart(shop, r.id, { product_id: screen.id }), /موجود منه 0/);
+  let now = repairs.addPart(shop, r.id, { name: "فلاتة", unit_price: 20, unit_cost: 8, supplier_id: supplier.id });
+  assert.deepEqual([now.price, now.part_cost, supplierDebt(shop, supplier.id), stock(shop, screen.id)], [160, 68, 8, 0]);
+  now = repairs.removePart(shop, r.id, now.parts[1].id);
+  assert.deepEqual([now.price, supplierDebt(shop, supplier.id)], [140, 0]);
+  repairs.setRepairStage(shop, r.id, "ready");
+  assert.equal(shopReport(shop, today, today).repairs, 80);
+  const done = repairs.deliverRepair(shop, r.id, { discount: 10, paid: 30 });
+  assert.deepEqual([done.repair.price, done.owed, done.repair.debt, done.repair.status], [130, 50, 50, "delivered"]);
+  assert.equal(shopReport(shop, today, today).repairs, 70);
+  assert.throws(() => returnSale(shop, done.repair.sale_id, [{ item_id: 1, quantity: 1 }]), /شاشة الصيانة/);
+  assert.throws(() => repairs.addPart(shop, r.id, { name: "x", unit_price: 1 }), /ما بيتعدل/);
+  assert.equal(repairs.undoDelivery(shop, r.id).price, 140);
+  assert.deepEqual([listDebts(shop).length, all("SELECT 1 FROM sales WHERE shop_id = ?", shop).length], [0, 0]);
+  const again = repairs.deliverRepair(shop, r.id, { labor: 50, paid: 150 });
+  assert.deepEqual([again.change, again.owed], [50, 0]);
+  const other = repairs.saveRepair(shop, null, { customer_name: "أحمد", device: "x", issue: "y", deposit: 20 });
+  assert.equal(repairs.cancelRepair(shop, other.id).cash_back, 20);
+  assert.deepEqual(repairs.listShopRepairs(shop).length, 0);
+});
+
+test("الموردين: فاتورة بخصم ودفعة، وإرجاع بيطلع من المخزون ومن الحساب", () => {
+  const shop = newShop();
+  const s = addSupplier(shop, { name: "مورد" });
+  const bill = recordPurchase(shop, { supplier_id: s.id, items: [{ name: "لزقة", quantity: 10, unit_cost: 3, sell_price: 10, online: 0 }], paid: 10, discount: 2 });
+  assert.equal(bill.debt_now, 18);
+  const p = one("SELECT * FROM products WHERE shop_id = ?", shop);
+  assert.deepEqual([p.quantity, p.online, p.cost_price], [10, 0, 3]);
+  const [line] = supplierAccount(shop, s.id).entries.find((e) => e.kind === "purchase").lines;
+  assert.equal(returnPurchase(shop, bill.invoice_id, { items: [{ line_id: line.id, quantity: 4 }] }).debt_now, 6);
+  assert.equal(stock(shop, p.id), 6);
+  assert.throws(() => returnPurchase(shop, bill.invoice_id, { items: [{ line_id: line.id, quantity: 7 }] }), /6 بس/);
+});
+
+test("جرد الخدمات والتقرير: المحل لحاله والأونلاين لحاله", () => {
+  const shop = newShop();
+  const p = addProduct(shop, { name: "بطارية", cost_price: 10, sell_price: 40, quantity: 5 });
+  checkout(shop, { items: [{ product_id: p.id, quantity: 1 }], services: [{ plan: "mada", amount: 200 }, { plan: "side", amount: 5 }] });
+  completeCustomerOrder(shop, createCustomerOrder(shop, { customer_phone: "970599000111", items: [{ product_id: p.id, quantity: 2 }] }).id);
+  const r = shopReport(shop, today, today);
+  assert.deepEqual([r.shop.profit, r.online.profit, r.services.profit, r.side, r.total, r.third, r.total_with_online], [30, 60, 1, 5, 36, 12, 96]);
+  assert.equal(storeReport(shop, today, today).sales.profit, 6000, "صفحة الأونلاين بدون بيع المحل");
+  const mine = () => serviceCount(shop, today).balances.find((b) => b.balance === "palpay");
+  assert.deepEqual([mine().sales, mine().profit, mine().last_closing], [200, 1, null]);
+  saveServiceCount(shop, { date: "2026-01-01", balance: "palpay", opening: 900, closing: 800 });
+  assert.equal(mine().last_closing, null, "إغلاق قديم ما بينفع افتتاحي");
+  saveServiceCount(shop, { date: localDate("Asia/Hebron", new Date(Date.now() - 864e5)), balance: "palpay", opening: 500, closing: 450 });
+  saveServiceCount(shop, { date: today, balance: "palpay", opening: 450, closing: 250 });
+  saveServiceCount(shop, { date: today, balance: "palpay", opening: 450, closing: 249 });
+  assert.deepEqual([mine().last_closing, mine().saved.closing], [450, 249]);
+  assert.throws(() => saveServiceCount(shop, { date: "2999-01-01", balance: "palpay", opening: 1, closing: 1 }), /التاريخ/);
+});
+
+test("النقل من البرنامج القديم: الأرصدة والديون والصيانة، والمنتجات بالاختيار ومخفية", () => {
+  const file = path.join(dir, "pos_store.sqlite");
+  const old = new DatabaseSync(file);
+  const T = 1734771600;
+  old.exec(`
+    CREATE TABLE suppliers (id, name, phone, address, created_at); CREATE TABLE products (id, name, barcode, category, supplier_id, sell_price, cost_price, qty);
+    CREATE TABLE customers (id, name, phone, balance); CREATE TABLE debts (id, customer_id, customer_name, customer_phone, source_type, amount, due_date, note, created_at, is_settled);
+    CREATE TABLE purchases (id, supplier_id, total, paid, discount); CREATE TABLE purchase_payments (id, purchase_id, supplier_id, amount, discount);
+    CREATE TABLE purchase_returns (id, purchase_id, total);
+    CREATE TABLE repairs (id, customer_id, customer_name, customer_phone, device, model, imei, issue, status, estimated_cost, paid_at_receive, created_at, transaction_status);
+    CREATE TABLE repair_parts (id, repair_id, product_id, qty, unit_price);
+    CREATE TABLE service_daily_inventory (id, date, provider, opening_balance_cents, closing_balance_cents, notes);
+    CREATE TABLE missing_products_notes (id, item_name, requested_qty, customer_note, status);
+    INSERT INTO suppliers VALUES ('s1','مورد','0599100100',NULL,${T});
+    INSERT INTO products VALUES ('p1','شاشة A10','111','قطع صيانه','s1',15000,9000,4), ('p2','شاحن سريع 25W','222','اكسسوارات',NULL,3500,1500,10), ('p3','خلصان','333','x',NULL,1,1,0), ('p4','كفر iPhone 13','','اكسسوارات',NULL,2000,500,2);
+    INSERT INTO customers VALUES ('c1','أبو أحمد','0599111222',99999), ('c2','بدون رقم',NULL,0);
+    INSERT INTO debts VALUES ('d1','c1','أبو أحمد',NULL,'sale',5000,NULL,NULL,${T},0), ('d2','c2','بدون رقم',NULL,'service',2050,NULL,'كهربا',${T},0), ('d3',NULL,'مسدد',NULL,'sale',999,NULL,NULL,${T},1);
+    INSERT INTO purchases VALUES ('P1','s1',90000,40000,1000); INSERT INTO purchase_payments VALUES ('x','P1','s1',40000,500), ('y',NULL,'s1',10000,0); INSERT INTO purchase_returns VALUES ('r','P1',3000);
+    INSERT INTO repairs VALUES ('r1','c1','أبو أحمد','0599111222','سامسونج','A10',NULL,'شاشة','Fixing',5000,2000,${T},'normal'), ('r2',NULL,'زبون',NULL,'x',NULL,NULL,'y','Delivered',1,1,${T},'normal');
+    INSERT INTO repair_parts VALUES ('rp','r1','p1',1,15000);
+    INSERT INTO service_daily_inventory VALUES ('a',${T}000,'telelink',10000,8000,NULL), ('b',${T + 86400}000,'telelink',8000,7000,NULL);
+    INSERT INTO missing_products_notes VALUES ('m','كيبل',3,'علي','open');`);
+  old.close();
+  const before = fs.readFileSync(file);
+  const shop = newShop();
+  const here = addProduct(shop, { name: "شاحن سريع 25W", cost_price: 14, sell_price: 39, quantity: 1 });
+  addProduct(shop, { name: "كفر iPhone 14", cost_price: 5, sell_price: 20 });
+  const stats = moveShop(shop, file, { dryRun: true });
+  assert.equal(all("SELECT 1 FROM suppliers WHERE shop_id = ?", shop).length, 0, "التجربة ما بتكتب");
+  assert.deepEqual(moveShop(shop, file), stats);
+  assert.deepEqual(stats, { suppliers: 1, suppliers_debt: 355, customers: 2, debts: 2, debts_total: 70.5, repairs: 1, products: 3, products_empty: 1, wanted: 1, service_counts: 1 });
+  assert.deepEqual(fs.readFileSync(file), before);
+  assert.throws(() => moveShop(shop, file), /من قبل/);
+  assert.equal(supplierDebt(shop, one("SELECT id FROM suppliers WHERE shop_id = ?", shop).id), 355);
+  const [r] = repairs.listShopRepairs(shop);
+  assert.deepEqual([r.status, r.price, r.part_cost, r.deposit, r.parts.length], ["in_repair", 200, 90, 20, 1]);
+  const list = moveList(shop), by = (name) => list.find((m) => m.name === name);
+  assert.deepEqual([by("شاحن سريع 25W").like.id, by("شاحن سريع 25W").like.same, by("كفر iPhone 13").like], [here.id, true, null]);
+  decideMove(shop, { add: [{ id: by("شاحن سريع 25W").id, product_id: here.id }, { id: by("شاشة A10").id }], skip: [by("كفر iPhone 13").id] });
+  assert.deepEqual([getProduct(shop, here.id).quantity, getProduct(shop, here.id).sell_price, getProduct(shop, here.id).scan_code], [11, 39, "222"]);
+  const screen = one("SELECT * FROM products WHERE shop_id = ? AND scan_code = '111'", shop);
+  assert.deepEqual([screen.online, screen.quantity, screen.cost_price, screen.sell_price], [0, 4, 90, 150]);
+  decideMove(shop, { add: [{ id: by("شاشة A10").id }] });
+  assert.equal(stock(shop, screen.id), 4, "ما بينضاف مرتين");
+  assert.equal(decideMove(shop, { restore: [by("كفر iPhone 13").id] }).waiting, 1);
+});

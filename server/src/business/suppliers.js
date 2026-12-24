@@ -76,7 +76,7 @@ export function recordPurchase(shopId, { supplier_id, items, paid = 0, note, dis
       if (!p) {
         p = addProduct(shopId, {
           name: it.name, category: it.category, cost_price: cost, sell_price: it.sell_price || 0,
-          quantity: 0, min_quantity: it.min_quantity || 0, supplier_id,
+          quantity: 0, min_quantity: it.min_quantity || 0, supplier_id, online: it.online,
         });
       }
       run("INSERT INTO stock_movements (shop_id, product_id, qty_delta, reason) VALUES (?,?,?, 'purchase')", shopId, p.id, qty);
@@ -88,25 +88,26 @@ export function recordPurchase(shopId, { supplier_id, items, paid = 0, note, dis
     }
     total = round2(total);
     const d = localDate(shop.timezone);
-    const desc = note || lines.map((l) => `${l.quantity}× ${l.name}`).join("، ");
+    const desc = note || lines.map((l) => `\u2068${l.quantity}× ${l.name}\u2069`).join("، ");
     const invoice = run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,?,?)",
       shopId, supplier_id, "purchase", total, desc, d);
     for (const line of lines) savePrice(shopId,line.product_id,supplier_id,line.unit_cost,line.quantity,"purchase",Number(invoice.lastInsertRowid));
     if (!Number.isFinite(Number(paid)) || Number(paid)<0) throw new Error("الدفعة غير صالحة");
-    saveDiscount(shopId,supplier_id,discount,total,d,"خصم شراء");
+    const invoiceId = Number(invoice.lastInsertRowid);
+    saveDiscount(shopId,supplier_id,discount,total,d,"خصم شراء",invoiceId);
     if (Number(paid) > 0) {
-      run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,?,?)",
-        shopId, supplier_id, "payment", Number(paid), "دفعة مع البضاعة", d);
+      run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date, invoice_id) VALUES (?,?,?,?,?,?,?)",
+        shopId, supplier_id, "payment", Number(paid), "دفعة مع البضاعة", d, invoiceId);
     }
-    return { total, paid: Number(paid) || 0, lines, debt_now: supplierDebt(shopId, supplier_id) };
+    return { invoice_id: invoiceId, total, paid: Number(paid) || 0, lines, debt_now: supplierDebt(shopId, supplier_id) };
   });
 }
 
-function saveDiscount(shopId,supplierId,discount,max,date,note) {
+function saveDiscount(shopId,supplierId,discount,max,date,note,invoiceId=null) {
   const value=Number(discount);
   if (!Number.isFinite(value) || value<0 || value>max) throw new Error("تحقق من مبلغ الخصم");
-  if (value>0) run("INSERT INTO supplier_ledger (shop_id,supplier_id,kind,amount,note,local_date) VALUES (?,?,'discount',?,?,?)",
-    shopId,supplierId,round2(value),note,date);
+  if (value>0) run("INSERT INTO supplier_ledger (shop_id,supplier_id,kind,amount,note,local_date,invoice_id) VALUES (?,?,'discount',?,?,?,?)",
+    shopId,supplierId,round2(value),note,date,invoiceId);
 }
 
 export function recordSupplierPayment(shopId, supplierId, amount, note, discount=0) {

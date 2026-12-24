@@ -5,11 +5,17 @@ export interface Shop {
   wa_phone_number_id: string | null; has_whatsapp_token: boolean; wa_template_name: string | null; wa_template_lang: string | null;
   receipt_phone: string | null; receipt_address: string | null; receipt_footer: string | null; receipt_format: string | null;
 }
-export interface Me { shop: Shop }
+export interface Me {
+  shop: Shop;
+  /** [الاسم، التصنيف، النسبة بالعشرة آلاف، زيادة بالأغورة، محسوبة من التكلفة] */
+  service_plans: Record<string, [string, string, number, number?, boolean?]>;
+}
 export interface Product {
   /** card = المنتج اللي الصنف منه، وchoices كم صنف فيه، وmodel اللون أو الموديل */
   card: string; card_name: string; model: string;
   supplier: string | null; choices: number; stopped: number; supplied: number | null; image_url: string | null; online: number; tag: "new" | "sale" | null; brand: string | null;
+  /** scan_code = باركود السكانر، وheld = محجوز لطلبات أونلاين (مش محسوب بالكمية) */
+  scan_code: string | null; held: number;
   id: number; name: string; category: string | null; barcode: string | null; cost_price: number; sell_price: number;
   quantity: number; min_quantity: number; supplier_id: number | null; notes: string | null; track_imei: number;
 }

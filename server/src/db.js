@@ -481,3 +481,80 @@ db.exec(`
     UNIQUE (shop_id, code)
   );
 `);
+
+// ---------- البيع جوّا المحل ----------
+addColumn("customer_orders", "held", "TEXT"); // JSON [{product_id, quantity}]: اللي انحجز من المخزون للطلب. فاضي = طلب قبل ما ينعمل الحجز
+addColumn("products", "scan_code", "TEXT"); // الباركود اللي بينقرأ بالسكانر (barcode فيه رقم المنتج عند المستودع)
+addColumn("service_transactions", "balance", "TEXT"); // من أي رصيد طلعت: telelink | platform | fawry | farahnet | palpay
+addColumn("service_transactions", "sale_id", "INTEGER"); // الفاتورة اللي انباعت معها
+addColumn("supplier_ledger", "invoice_id", "INTEGER"); // الدفعة أو الخصم أو المرتجع تبع أي فاتورة شراء
+addColumn("repairs", "labor", "REAL NOT NULL DEFAULT 0"); // أجرة الشغل بدون القطع
+addColumn("repairs", "discount", "REAL NOT NULL DEFAULT 0");
+addColumn("repairs", "sale_id", "INTEGER");
+addColumn("repairs", "stage_at", "TEXT"); // متى تغيّرت الحالة، وstage_sent آخر حالة وصلت للبوت
+addColumn("repairs", "stage_sent", "TEXT");
+addColumn("repairs", "customer_told", "TEXT"); // زي الطلبات: yes | never_wrote | day_over
+db.exec(`
+  CREATE INDEX IF NOT EXISTS products_scan_code ON products(shop_id, scan_code);
+  CREATE TABLE IF NOT EXISTS repair_parts (
+    id INTEGER PRIMARY KEY,
+    repair_id INTEGER NOT NULL REFERENCES repairs(id) ON DELETE CASCADE,
+    product_id INTEGER REFERENCES products(id), -- فاضي = قطعة مش من المخزون
+    name TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    unit_price REAL NOT NULL,
+    unit_cost REAL NOT NULL,
+    ledger_id INTEGER -- إذا انحسبت على حساب مورد
+  );
+  CREATE INDEX IF NOT EXISTS repair_parts_repair ON repair_parts(repair_id);
+  CREATE TABLE IF NOT EXISTS sale_returns (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    sale_id INTEGER NOT NULL,
+    items TEXT NOT NULL, -- JSON [{name, quantity, unit_price}]
+    refund REAL NOT NULL,
+    cash REAL NOT NULL,
+    local_date TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  -- قديش رجع للمورد من كل سطر بفاتورة الشراء
+  CREATE TABLE IF NOT EXISTS purchase_returns (
+    line_id INTEGER NOT NULL REFERENCES supplier_prices(id),
+    ledger_id INTEGER NOT NULL REFERENCES supplier_ledger(id),
+    quantity INTEGER NOT NULL
+  );
+  -- جرد أرصدة الخدمات كل يوم
+  CREATE TABLE IF NOT EXISTS service_counts (
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    local_date TEXT NOT NULL,
+    balance TEXT NOT NULL,
+    opening REAL NOT NULL,
+    closing REAL NOT NULL,
+    note TEXT,
+    PRIMARY KEY (shop_id, local_date, balance)
+  );
+  -- النواقص وطلبات الزباين
+  CREATE TABLE IF NOT EXISTS wanted_items (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    name TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    note TEXT,
+    status TEXT NOT NULL DEFAULT 'wanted', -- wanted | ordered
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  -- منتجات برنامج المحل القديم بانتظار اختيار صاحب المحل
+  CREATE TABLE IF NOT EXISTS move_products (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    name TEXT NOT NULL,
+    category TEXT,
+    barcode TEXT,
+    cost REAL NOT NULL,
+    price REAL NOT NULL,
+    quantity INTEGER NOT NULL,
+    supplier_id INTEGER REFERENCES suppliers(id),
+    state TEXT NOT NULL DEFAULT 'waiting', -- waiting | added | skipped
+    product_id INTEGER REFERENCES products(id)
+  );
+`);

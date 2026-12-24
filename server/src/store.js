@@ -4,6 +4,7 @@ import {couponWorks,offers,publicReviews,quote,record,review,withSale} from "./c
 import express from "express";
 import { all, one, run } from "./db.js";
 import { config } from "./config.js";
+import { repairsOf } from "./repair-news.js";
 import { allInShop, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
 import { storeReport } from "./business/reports.js";
@@ -166,6 +167,14 @@ export function storeRoutes(router) {
   });
   const botOnly = (req, res, next) => (isBot(req) ? next() : res.sendStatus(401));
   // فيه أرباح المحل: البوت بيعرضه لصاحب المحل بس
+  // الزبون سأل عن جهازه: بس اللي على رقمه
+  router.get("/bot-repairs", botOnly, (req, res) => {
+    const shop = openShop();
+    if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
+    if (typeof req.query.phone !== "string" || !/^\d{8,15}$/.test(req.query.phone)) return res.status(400).json({ error: "phone" });
+    res.set("Cache-Control", "no-store").json({ repairs: repairsOf(shop.id, req.query.phone) });
+  });
+
   router.get("/bot-report", botOnly, (req, res) => {
     const shop = openShop();
     if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });

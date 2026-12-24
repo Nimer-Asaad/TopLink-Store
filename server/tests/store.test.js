@@ -139,13 +139,18 @@ test("طلب من الموقع: السعر من عنا، ومرة وحدة، و�
   assert.equal(product("atoz-2").quantity, 0, "القطعة إجت من التاجر وطلعت للزبون");
 });
 
-test("بضاعة المحل نفسه بتنطلب بس قد الكمية، والطلبات الكثيرة بتوقف", async () => {
+test("بضاعة المحل نفسه بتنحجز من لحظة الطلب، والطلبات الكثيرة بتوقف", async () => {
   const p = await owner("POST", "/products", { name: "سماعة عندي", sell_price: 10, cost_price: 4, quantity: 1 });
   assert.equal((await catalog())[0].id, "p" + p.id);
   assert.equal((await order({ items: [{ id: "p" + p.id, qty: 2 }], total: 2000 })).status, 409);
+  const one = async (id) => (await order({ items: [{ id, qty: 1 }], total: 1000 }, "10.0.0.1")).status;
+  assert.deepEqual([await one("p" + p.id), await one("p" + p.id)], [200, 409], "القطعة الوحيدة انحجزت لأول طلب");
+  const many = await owner("POST", "/products", { name: "كفر عندي", sell_price: 10, cost_price: 4, quantity: 20 });
   const codes = [];
-  for (let i = 0; i < 11; i++) codes.push((await order({ items: [{ id: "p" + p.id, qty: 1 }], total: 1000 }, "10.0.0.1")).status);
-  assert.deepEqual(codes, [...Array(10).fill(200), 429]);
+  for (let i = 0; i < 10; i++) codes.push(await one("p" + many.id));
+  assert.deepEqual(codes, [...Array(9).fill(200), 429]);
+  await owner("PATCH", "/products/" + many.id, { online: 0 });
+  assert.equal((await owner("GET", "/products?limit=-1")).find((x) => x.id === p.id).quantity, 0);
 });
 
 test("التوصيل حسب المنطقة: بينضاف للمجموع وما بينحسب ربح", async () => {
@@ -427,4 +432,56 @@ test("بضاعة Ovi بس بتطلع بالقائمة مع original: false", asy
   const cards = await catalog();
   assert.ok(cards.length > 1);
   assert.deepEqual(cards.filter((c) => "original" in c).map((c) => [c.id, c.original]), [["ovi-9", false]]);
+});
+
+test("الصيانة والبوت: آخر حالة بتوصل مرة، والرجوع ما بيطلع، والزبون بيشوف أجهزة رقمه بس", async () => {
+  const { createServer } = await import("node:http");
+  const { config } = await import("../src/config.js");
+  const { sendRepairNews } = await import("../src/repair-news.js");
+  const got = [];
+  const bot = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => (raw += d)).on("end", () => {
+      const body = JSON.parse(raw);
+      if (req.url === "/store-orders/repair") got.push(body);
+      res.end(JSON.stringify(body.stage === "ready" ? { told: false, why: "day_over" } : { told: true }));
+    });
+  });
+  bot.listen(0, "127.0.0.1");
+  await new Promise((r) => bot.once("listening", r));
+  config.storeOrdersUrl = `http://127.0.0.1:${bot.address().port}/store-orders`;
+  config.stageHoldSeconds = 10;
+  const add = (more) => owner("POST", "/pos/repairs", { customer_name: "ليلى", customer_phone: "0599222333", device: "آيفون", model: "11", issue: "البطارية", notes: "سر", ...more });
+  const stage = (id, status) => owner("POST", `/pos/repairs/${id}/stage`, { status });
+  const news = async () => { await sendRepairNews(); return got.splice(0).map((x) => [x.id, x.stage]); };
+  const ask = (phone, token = "bot-secret") => fetch(`${base}/bot-repairs?phone=${phone}`, { headers: { Authorization: "Bearer " + token } });
+  try {
+    const { id } = await add();
+    await add({ customer_phone: "" });
+    assert.deepEqual(await news(), [], "بمهلة التراجع");
+    config.stageHoldSeconds = 0;
+    await stage(id, "in_repair");
+    await owner("POST", `/pos/repairs/${id}/parts`, { name: "بطارية", unit_price: 60, unit_cost: 35 });
+    await sendRepairNews();
+    assert.deepEqual(got.splice(0), [{ id: String(id), stage: "in_repair", device: "آيفون 11", issue: "البطارية", total: 6000, paid: 0, phone: "970599222333", name: "ليلى", currency: "شيكل" }]);
+    assert.equal((await owner("GET", "/pos/repairs/" + id)).customer_told, "yes");
+    await stage(id, "ready");
+    assert.deepEqual(await news(), [[String(id), "ready"]]);
+    assert.equal((await owner("GET", "/pos/repairs/" + id)).customer_told, "day_over");
+    await stage(id, "checking");
+    assert.deepEqual(await news(), [], "الرجوع لورا");
+    await owner("POST", `/pos/repairs/${id}/deliver`, { labor: 20, paid: 50 });
+    assert.deepEqual(await news(), [[String(id), "delivered"]]);
+    assert.deepEqual(await news(), []);
+
+    assert.equal((await ask("970599222333", "x")).status, 401);
+    assert.equal((await ask("")).status, 400);
+    assert.deepEqual((await (await ask("970599000999")).json()).repairs, []);
+    const [mine, ...rest] = (await (await ask("970599222333")).json()).repairs;
+    assert.deepEqual([rest.length, mine.id, mine.stage, mine.total, mine.paid], [0, String(id), "delivered", 8000, 5000]);
+    assert.ok(!JSON.stringify(mine).includes("سر"));
+  } finally {
+    config.storeOrdersUrl = "";
+    bot.close();
+  }
 });
