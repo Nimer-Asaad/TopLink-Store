@@ -170,7 +170,7 @@ export function storeReport(shopId, from, to) {
      GROUP BY si.name ORDER BY qty DESC LIMIT 10`, shopId, from, to);
   const unknown = one(
     `SELECT COUNT(*) AS n FROM sale_items si JOIN sales s ON s.id = si.sale_id
-     WHERE s.shop_id = ? AND s.local_date BETWEEN ? AND ? AND si.unit_cost = 0 AND NOT (si.product_id IS NULL AND si.name LIKE 'توصيل%')`, shopId, from, to).n;
+     WHERE s.shop_id = ? AND s.${ONLINE} AND s.local_date BETWEEN ? AND ? AND si.unit_cost = 0 AND NOT (si.product_id IS NULL AND si.name LIKE 'توصيل%')`, shopId, from, to).n;
   // created_at بتوقيت غرينتش، فمناخد يوم زيادة من كل جهة وبعدين منحسب اليوم المحلي
   const orders = all(
     `SELECT status, source, customer_phone, items, total, created_at FROM customer_orders

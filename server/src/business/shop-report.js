@@ -32,24 +32,35 @@ export function removeOnlineExpense(shopId, id) {
   if (!run("DELETE FROM online_expenses WHERE shop_id = ? AND id = ?", shopId, id).changes) throw new Error("المصروف مش موجود");
 }
 
-/** أرباح المحل وثلثها، والأونلاين لحاله ونصه */
+/** ربح الأونلاين لحاله: مصاريفه، ونصه */
+export function onlineReport(shopId, from, to) {
+  const args = [shopId, from, to];
+  const sales = one(`SELECT COUNT(*) AS count, IFNULL(SUM(total),0) AS total, IFNULL(SUM(profit),0) AS profit FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND ${ONLINE}`, ...args);
+  return { from, to, ...sales, ...onlineShare(shopId, from, to, sales.profit), top: topSold(...args, ONLINE) };
+}
+
+const topSold = (shopId, from, to, where) => all(`SELECT i.name, SUM(i.quantity) AS quantity, SUM(i.quantity * (i.unit_price - i.unit_cost)) AS profit FROM sale_items i JOIN sales s ON s.id = i.sale_id
+  WHERE s.shop_id = ? AND s.local_date BETWEEN ? AND ? AND (i.product_id IS NOT NULL OR s.source = 'old_shop') AND ${where}
+  GROUP BY IFNULL(CAST(i.product_id AS TEXT), i.name) ORDER BY quantity DESC, profit DESC LIMIT 10`, shopId, from, to);
+
+/** أرباح المحل وثلثها، بدون أي إشي من الأونلاين */
 export function shopReport(shopId, from, to) {
   const share = profitShare(shopId, from, to);
   const args = [shopId, from, to];
   const sales = (where) => one(`SELECT COUNT(*) AS count, IFNULL(SUM(total),0) AS total, IFNULL(SUM(profit),0) AS profit, IFNULL(SUM(discount),0) AS discount,
-    IFNULL(SUM(total - paid),0) AS unpaid FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND ${where}`, ...args);
-  const shop = sales(`repair_id IS NULL AND NOT ${ONLINE}`), online = sales(ONLINE);
+    IFNULL(SUM(total - paid),0) AS unpaid, IFNULL(SUM(total_cost),0) AS cost FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND ${where}`, ...args);
+  const shop = sales(`repair_id IS NULL AND NOT ${ONLINE}`), fixed = sales("repair_id IS NOT NULL");
   const services = one("SELECT COUNT(*) AS count, IFNULL(SUM(amount),0) AS amount FROM service_transactions WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND status = 'done' AND category <> 'side'", ...args);
   const cents = ["services", "side", "discounts", "repairs"].reduce((n, k) => n + agorot(share[k]), agorot(shop.profit));
   return {
-    from, to, shop, online: { ...online, ...onlineShare(shopId, from, to, online.profit) },
+    from, to, shop, parts_cost: round2(shop.cost + fixed.cost),
+    repairs_open: one("SELECT COUNT(*) AS n FROM repairs WHERE shop_id = ? AND status NOT IN ('delivered','cancelled','rejected')", shopId).n,
     services: { ...services, profit: share.services }, side: share.side, supplier_discounts: share.discounts, repairs: share.repairs,
     total: cents / 100, third: Math.round(cents / 3) / 100,
     methods: Object.fromEntries(all(`SELECT payment_method AS method, SUM(paid) AS n FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND NOT ${ONLINE} GROUP BY payment_method`, ...args).map((r) => [r.method, round2(r.n)])),
     providers: all(`SELECT IFNULL(provider, 'خدمة') AS name, COUNT(*) AS count, SUM(amount) AS amount, SUM(profit) AS profit FROM service_transactions
       WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND status = 'done' GROUP BY provider ORDER BY profit DESC`, ...args),
-    top: all(`SELECT i.name, SUM(i.quantity) AS quantity, SUM(i.quantity * (i.unit_price - i.unit_cost)) AS profit FROM sale_items i JOIN sales s ON s.id = i.sale_id
-      WHERE s.shop_id = ? AND s.local_date BETWEEN ? AND ? AND i.product_id IS NOT NULL GROUP BY i.product_id ORDER BY quantity DESC, profit DESC LIMIT 10`, ...args),
+    top: topSold(...args, `NOT ${ONLINE}`),
     stock: inventoryValue(shopId), customers_owe: totalCustomerDebt(shopId), suppliers_owed: totalSupplierDebt(shopId),
   };
 }

@@ -54,7 +54,7 @@ export default function Services() {
           <thead><tr><th>الوقت</th><th>الخدمة</th><th>الزبون</th><th>المبلغ</th><th>الربح</th><th></th></tr></thead>
           <tbody>{data.services.map((s) => (
             <tr key={s.id} className={s.status === "reversed" ? "off" : ""}><td>{clock(s.created_at)}</td><td>{s.provider} {s.note && <small className="muted">{s.note}</small>}</td><td>{s.customer_name}</td><td>{m(s.amount)}</td><td>{m(s.profit)}</td>
-              <td className="acts">{s.status === "reversed" ? <span className="badge bad">ملغية</span> : <button className="danger" disabled={busy} onClick={() => confirm(`إلغاء ${s.provider} بقيمة ${m(s.amount)}؟`) && act(async () => {
+              <td className="acts">{s.status === "reversed" ? <span className="badge bad">ملغية</span> : s.old_id ? <span className="badge">قديمة</span> : <button className="danger" disabled={busy} onClick={() => confirm(`إلغاء ${s.provider} بقيمة ${m(s.amount)}؟`) && act(async () => {
                 const r = await api.post<{ cash_back: number }>(`/pos/services/${s.id}/reverse`); toast(r.cash_back ? `انلغت. رجّع للزبون ${m(r.cash_back)}` : "انلغت، وانشال دينها"); reload();
               })}>إلغاء</button>}</td></tr>
           ))}</tbody>

@@ -141,7 +141,7 @@ function RepairDialog({ id, home, onClose, onChange }: { id: number; home: TillH
             <tr><td>أجرة التصليح</td><td>{m(r.labor)}</td><td /></tr>
             {r.discount > 0 && <tr><td>الخصم</td><td>-{m(r.discount)}</td><td /></tr>}
             <tr><td><b>المجموع</b></td><td><b>{m(r.price)}</b></td><td /></tr>
-            <tr><td>{open ? "دفع مقدم" : "المدفوع"}</td><td>{m(open ? r.deposit : r.status === "delivered" ? (r.price ?? 0) - r.debt : 0)}</td><td /></tr>
+            {!r.old_id && <tr><td>{open ? "دفع مقدم" : "المدفوع"}</td><td>{m(open ? r.deposit : r.status === "delivered" ? (r.price ?? 0) - r.debt : 0)}</td><td /></tr>}
             {r.debt > 0 && <tr><td>الباقي دين</td><td><b className="bad">{m(r.debt)}</b></td><td /></tr>}
           </tbody></table></div>
           {open && mode !== "deliver" && <AddPart r={r} home={home} onDone={refresh} />}
@@ -155,7 +155,7 @@ function RepairDialog({ id, home, onClose, onChange }: { id: number; home: TillH
               const done = await api.post<{ cash_back: number }>(`/pos/repairs/${id}/cancel`);
               toast(done.cash_back ? `انلغى. رجّع للزبون ${m(done.cash_back)}` : "انلغى"); refresh();
             })}>إلغاء التصليح</button>}
-            {r.status === "delivered" && r.sale_id && <button disabled={busy} onClick={() => confirm("التسليم كان بالغلط؟ بيرجع \"جاهز\" وفاتورته بتنشال.") && act(async () => { await api.post(`/pos/repairs/${id}/undo`); refresh(); })}>تراجع عن التسليم</button>}
+            {r.status === "delivered" && r.sale_id && !r.old_id && <button disabled={busy} onClick={() => confirm("التسليم كان بالغلط؟ بيرجع \"جاهز\" وفاتورته بتنشال.") && act(async () => { await api.post(`/pos/repairs/${id}/undo`); refresh(); })}>تراجع عن التسليم</button>}
           </div>
         </div>
       )}

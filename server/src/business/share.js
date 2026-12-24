@@ -1,6 +1,7 @@
 import { one, all } from "../db.js";
 import { getShop } from "./shops.js";
 import { localDate, round2 } from "../util.js";
+import { oldDiscounts } from "./shop-history.js";
 
 // Toplink attributes a ready or delivered repair to its intake day.
 // A delivery also creates a sale, so exclude those sales from the goods subtotal.
@@ -33,7 +34,7 @@ export function profitShare(shopId, from, to) {
     goods: round2(sales.n),
     services: round2(services.normal),
     side: round2(services.side),
-    discounts: round2(discounts.n),
+    discounts: round2((discounts.n ?? 0) + oldDiscounts(shopId, from, to)),
     repairs: round2(
       repairs.reduce((sum, r) => {
         const day = localDate(timezone, new Date(r.created_at.replace(" ", "T") + "Z"));

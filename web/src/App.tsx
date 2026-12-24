@@ -13,7 +13,7 @@ import { StoreFront } from "./store/Store";
 import { usePendingOrders } from "./orders";
 
 const NAV = [
-  ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/settings", Gear, "الإعدادات"],
+  ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/reports", BarChart3, "التقارير"], ["/settings", Gear, "الإعدادات"],
 ] as const;
 // شاشات المحل بتنزل لحالها، مشان ما تثقّل المتجر على الزبون
 const Till = lazy(() => import("./till/Till"));
@@ -24,6 +24,7 @@ const Suppliers = lazy(() => import("./till/Suppliers"));
 const Purchases = lazy(() => import("./till/Purchases"));
 const Services = lazy(() => import("./till/Services"));
 const Reports = lazy(() => import("./till/Reports"));
+const OnlineReport = lazy(() => import("./till/OnlineReport"));
 const Count = lazy(() => import("./till/Count"));
 const Move = lazy(() => import("./till/Move"));
 /** وضع المحل: كل صفحاته تحت /shop */
@@ -117,6 +118,7 @@ export default function App() {
           <Route path="/products" element={<Inventory />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/bot" element={<Bot />} />
+          <Route path="/reports" element={<OnlineReport />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/shop" element={<Till />} />
           <Route path="/shop/repairs" element={<Repairs />} />

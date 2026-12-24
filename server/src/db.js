@@ -590,3 +590,5 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS old_purchase_items_bill ON old_purchase_items(purchase_id);
   CREATE INDEX IF NOT EXISTS old_purchase_items_move ON old_purchase_items(move_id);
 `);
+// رقم السجل بالبرنامج القديم: سجل للعرض وللتقارير، ما بيترجّع ولا بينلغى من هون
+for (const table of ["sales", "service_transactions", "repairs"]) addColumn(table, "old_id", "TEXT");

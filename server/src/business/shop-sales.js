@@ -6,6 +6,7 @@ import { getProduct, getSale, logMovement, recordSale } from "./inventory.js";
 import { ONLINE } from "./reports.js";
 import { addService } from "./services.js";
 import { getShop } from "./shops.js";
+import { notOld } from "./shop-history.js";
 
 export const agorot = (n) => Math.round((Number(n || 0) + Number.EPSILON) * 100);
 export const amount = (value, what) => {
@@ -112,10 +113,10 @@ export function listShopSales(shopId, { from, to, q = "", channel = "" }) {
   return all(
     `SELECT s.*, (SELECT group_concat(char(8296) || quantity || '× ' || name || char(8297), '، ') FROM sale_items WHERE sale_id = s.id) AS summary FROM sales s
      WHERE shop_id = ? AND local_date BETWEEN ? AND ?
-       ${channel === "online" ? `AND ${ONLINE}` : channel === "shop" ? `AND NOT ${ONLINE} AND repair_id IS NULL` : channel === "repair" ? "AND repair_id IS NOT NULL" : ""}
+       ${channel === "online" ? `AND ${ONLINE}` : channel === "shop" ? `AND NOT ${ONLINE} AND repair_id IS NULL` : channel === "repair" ? "AND repair_id IS NOT NULL" : `AND NOT ${ONLINE}`}
        AND (CAST(id AS TEXT) = ? OR IFNULL(customer_name,'') LIKE ? OR IFNULL(customer_phone,'') LIKE ?
          OR EXISTS (SELECT 1 FROM sale_items WHERE sale_id = s.id AND name LIKE ?))
-     ORDER BY id DESC LIMIT 500`, shopId, from, to, String(q).trim(), word, word, word)
+     ORDER BY created_at DESC, id DESC LIMIT 500`, shopId, from, to, String(q).trim(), word, word, word)
     .map((s) => ({ ...s, online: /_order$/.test(s.source) }));
 }
 
@@ -126,6 +127,7 @@ export function listShopSales(shopId, { from, to, q = "", channel = "" }) {
 export function returnSale(shopId, saleId, items) {
   const sale = getSale(shopId, saleId);
   if (!sale) throw new Error(`ما في فاتورة رقم ${saleId}`);
+  notOld(sale);
   if (sale.repair_id) throw new Error("فاتورة الصيانة بتنلغى من شاشة الصيانة");
   const wanted = new Map();
   for (const i of items ?? []) if (Number(i.quantity)) wanted.set(Number(i.item_id), (wanted.get(Number(i.item_id)) ?? 0) + Number(i.quantity));

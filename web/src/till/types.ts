@@ -6,11 +6,11 @@ export interface Person { name: string | null; phone: string; debt: number }
 export interface TillHome { today: string; products: TillProduct[]; best: number[]; customers: Person[]; moving: number }
 export interface Service {
   id: number; provider: string | null; category: string; amount: number; profit: number; note: string | null; reference: string | null;
-  customer_name: string | null; status: "done" | "reversed"; created_at: string; sale_id: number | null;
+  customer_name: string | null; status: "done" | "reversed"; created_at: string; sale_id: number | null; old_id: string | null;
 }
 export interface SaleRow {
   id: number; total: number; profit: number; paid: number; discount: number; customer_name: string | null; customer_phone: string | null;
-  payment_method: string; source: string; repair_id: number | null; created_at: string; local_date: string; online: boolean; summary?: string;
+  payment_method: string; source: string; repair_id: number | null; created_at: string; local_date: string; online: boolean; old_id: string | null; summary?: string;
 }
 export interface Sale extends SaleRow {
   items: { id: number; product_id: number | null; name: string; quantity: number; unit_price: number }[];
@@ -47,7 +47,7 @@ export interface RepairPart { id: number; product_id: number | null; name: strin
 export interface Repair {
   id: number; customer_name: string | null; customer_phone: string; device: string; model: string | null; imei: string | null; issue: string;
   status: string; labor: number; price: number | null; discount: number; deposit: number; paid: number; debt: number; due_at: string | null;
-  notes: string | null; created_at: string; sale_id: number | null; parts: RepairPart[]; parts_total: number;
+  notes: string | null; created_at: string; sale_id: number | null; old_id: string | null; parts: RepairPart[]; parts_total: number;
   stage_sent: string | null; customer_told: Told;
 }
 export interface Balance { balance: string; name: string; sales: number; profit: number; saved: { opening: number; closing: number; note: string | null } | null; last_closing: number | null }
@@ -55,11 +55,15 @@ export interface ServicesDay { today: string; date: string; balances: Balance[];
 interface Totals { count: number; total: number; profit: number; discount: number; unpaid: number }
 export interface Report {
   today: string; from: string; to: string; shop: Totals;
-  online: Totals & { expenses: { id: number; name: string; amount: number; local_date: string }[]; spent: number; net: number; half: number };
+  parts_cost: number; repairs_open: number;
   services: { count: number; amount: number; profit: number };
   side: number; supplier_discounts: number; repairs: number; total: number; third: number;
   methods: Record<string, number>; providers: { name: string; count: number; amount: number; profit: number }[];
   top: { name: string; quantity: number; profit: number }[]; stock: { cost_value: number; sell_value: number; units: number }; customers_owe: number; suppliers_owed: number;
+}
+export interface OnlineSales {
+  today: string; from: string; to: string; count: number; total: number; profit: number;
+  expenses: { id: number; name: string; amount: number; local_date: string }[]; spent: number; net: number; half: number; top: Report["top"];
 }
 export interface MoveItem {
   id: number; name: string; category: string | null; barcode: string | null; cost: number; price: number; quantity: number; supplier: string | null;

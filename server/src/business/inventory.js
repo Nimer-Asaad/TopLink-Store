@@ -3,6 +3,7 @@ import { savePrice } from "./prices.js";
 import { one, all, run, tx } from "../db.js";
 import { localDate, round2, normPhone } from "../util.js";
 import { getShop } from "./shops.js";
+import { notOld } from "./shop-history.js";
 
 // ---------- المنتجات ----------
 
@@ -281,6 +282,7 @@ export function getSale(shopId, id) {
 export function cancelSale(shopId, id) {
   const s = getSale(shopId, id);
   if (!s) throw new Error(`ما في بيعة رقم ${id}`);
+  notOld(s);
   return tx(() => {
     for (const it of s.items) {
       if (it.product_id) {

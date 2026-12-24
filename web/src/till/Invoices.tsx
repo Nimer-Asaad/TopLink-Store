@@ -32,7 +32,7 @@ export function SaleDialog({ id, onClose, onChange }: { id: number; onClose: () 
       {!s && !error && <Skeleton />}
       {s && (
         <>
-          <p className="muted">{when(s.created_at)} · {from(s)} · {METHODS[s.payment_method] ?? s.payment_method}{s.customer_name && ` · ${s.customer_name}`} <bdi dir="ltr">{localPhone(s.customer_phone)}</bdi></p>
+          <p className="muted">{when(s.created_at)} · {from(s)}{s.old_id && " · من البرنامج القديم، للعرض بس"} · {METHODS[s.payment_method] ?? s.payment_method}{s.customer_name && ` · ${s.customer_name}`} <bdi dir="ltr">{localPhone(s.customer_phone)}</bdi></p>
           <div className="table-wrap"><table>
             <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>المجموع</th>{back && <th>كم رجع؟</th>}</tr></thead>
             <tbody>
@@ -51,7 +51,7 @@ export function SaleDialog({ id, onClose, onChange }: { id: number; onClose: () 
               <button className="primary" disabled={busy || !picked} onClick={giveBack}>رجّع بقيمة {m(refund)}</button><button onClick={() => setBack(null)}>تراجع</button>
             </> : <>
               <button className="primary" onClick={() => printSale(me!.shop, savedReceipt(s))}><Printer size={18} /> اطبع</button>
-              {!s.repair_id && <button onClick={() => setBack({})}><Undo2 size={18} /> إرجاع</button>}
+              {!s.repair_id && !s.old_id && <button onClick={() => setBack({})}><Undo2 size={18} /> إرجاع</button>}
               {s.repair_id && <Link to={`/shop/repairs?id=${s.repair_id}`}>افتح التصليح #{s.repair_id} ←</Link>}
             </>}
           </div>
@@ -79,7 +79,7 @@ export default function Invoices() {
         {quick.map(([label, days]) => <button key={label} className={range.to === today && range.from === dayBefore(today, days) ? "primary" : ""} onClick={() => setRange({ from: dayBefore(today, days), to: today })}>{label}</button>)}
         <Field label="من"><input type="date" max={range.to} value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></Field>
         <Field label="إلى"><input type="date" min={range.from} value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></Field>
-        <Field label="من وين"><select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">الكل</option><option value="shop">المحل</option><option value="online">أونلاين</option><option value="repair">صيانة</option></select></Field>
+        <Field label="من وين"><select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">المحل والصيانة</option><option value="shop">المحل</option><option value="repair">صيانة</option><option value="online">أونلاين</option></select></Field>
       </div>
       <ErrorBox error={error} />
       {!data && !error && <Skeleton />}
@@ -89,7 +89,7 @@ export default function Invoices() {
           <thead><tr><th>رقم</th><th>الوقت</th><th>شو فيها</th><th>الزبون</th><th>المجموع</th><th>الربح</th></tr></thead>
           <tbody>{data.map((s) => (
             <tr key={s.id} className="clickable" onClick={() => setShow(s.id)}>
-              <td>#{s.id} {(s.online || s.repair_id) && <span className="badge">{from(s)}</span>}</td><td>{when(s.created_at)}</td><td className="long">{s.summary}</td><td>{s.customer_name}</td>
+              <td>#{s.id} {(s.online || s.repair_id) && <span className="badge">{from(s)}</span>}{s.old_id && <span className="badge">قديمة</span>}</td><td>{when(s.created_at)}</td><td className="long">{s.summary}</td><td>{s.customer_name}</td>
               <td>{m(s.total)}{s.total - s.paid > 0.001 && <> <span className="badge warn">فيها دين</span></>}</td><td>{m(s.profit)}</td>
             </tr>
           ))}</tbody>
