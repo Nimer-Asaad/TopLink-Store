@@ -22,6 +22,7 @@ import { inquiriesForRepair } from "./business/suppliers.js";
 import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./business/customers.js";
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
 import { addOrderNote, moveOrder, orderNotes, removeOrderNote, sendSoon, sendStages } from "./order-stages.js";
+import { canClean, cleanPhoto } from "./photo-clean.js";
 import { allInShop, heldProducts, listCustomerOrders, parseAreas } from "./business/orders.js";
 import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
@@ -146,6 +147,8 @@ export function apiRouter() {
     if (!image) return res.sendStatus(404);
     res.set({"X-Content-Type-Options":"nosniff","Cache-Control":"private, no-store"}).type("jpeg").send(Buffer.from(image.bytes));
   });
+  r.get("/photos/clean", wrap(() => ({ ready: canClean() })));
+  r.post("/photos/clean", wrap(async (req) => ({ photo: await cleanPhoto(req.body.photo) })));
   r.get("/best-sellers", wrap(req => all(`SELECT product_id, SUM(quantity) AS sold FROM sale_items
     JOIN sales ON sales.id=sale_items.sale_id WHERE sales.shop_id=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY sold DESC LIMIT 30`, req.shop.id)));
   // صاحب المتجر بيكتب اسم التاجر، وإذا جديد بينضاف

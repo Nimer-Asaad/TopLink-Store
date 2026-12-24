@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
 import { ErrorBox, Skeleton, toast, useLoad, useMoney } from "../ui";
 import { useAction } from "./shared";
@@ -28,7 +29,7 @@ export default function Move() {
   return (
     <>
       <div className="toolbar"><h1>منتجات البرنامج القديم</h1><span className="spacer" /><input placeholder="ابحث" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      <p className="muted">شيل الصح عن اللي ما بدك ياه، وبعدها اكبس "ضيف". كله بينزل بالمحل بس ومخفي عن الأونلاين، وبتختار من شاشة المنتجات شو ينعرض.</p>
+      <p className="muted">شيل الصح عن اللي ما بدك ياه، وبعدها اكبس "ضيف". كله بينزل بالمحل بس ومخفي عن الأونلاين، وبتختار من شاشة المنتجات شو ينعرض. الكميات والصور بتعدّلها بعد ما تضيف من <Link to="/shop/count">الجرد والصور</Link>.</p>
       <div className="chips">{([["waiting", "بيستنوا"], ["added", "انضافوا"], ["skipped", "ما بدي ياهم"]] as const).map(([k, label]) => <button key={k} className={k === state ? "primary" : ""} onClick={() => { setState(k); setCategory(""); }}>{label} ({count(k)})</button>)}</div>
       {categories.length > 1 && <div className="chips"><button className={category ? "" : "primary"} onClick={() => setCategory("")}>كل التصنيفات</button>{categories.map((c) => <button key={c} className={c === category ? "primary" : ""} onClick={() => setCategory(c)}>{c}</button>)}</div>}
       <ErrorBox error={error ?? failed} />

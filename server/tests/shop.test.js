@@ -23,7 +23,7 @@ const { listDebts, listCustomers, payDebt, customerProfile, renameCustomer } = a
 const { reverseService } = await import("../src/business/services.js");
 const { addOnlineExpense, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } = await import("../src/business/shop-report.js");
 const { storeReport } = await import("../src/business/reports.js");
-const { decideMove, moveList, moveShop } = await import("../src/business/shop-move.js");
+const { decideMove, moveEmpty, moveList, moveShop } = await import("../src/business/shop-move.js");
 const { localDate } = await import("../src/util.js");
 
 let n = 0;
@@ -229,4 +229,11 @@ test("النقل من البرنامج القديم: الأرصدة والديو
   decideMove(shop, { add: [{ id: by("شاشة A10").id }] });
   assert.equal(stock(shop, screen.id), 4, "ما بينضاف مرتين");
   assert.equal(decideMove(shop, { restore: [by("كفر iPhone 13").id] }).waiting, 1);
+  assert.throws(() => moveEmpty(newShop(), file), /أول/);
+  assert.deepEqual(moveEmpty(shop, file, { dryRun: true }), { products: 1, below_zero: 0 });
+  assert.equal(moveList(shop).length, 3, "التجربة ما بتكتب");
+  moveEmpty(shop, file);
+  const gone = moveList(shop).find((m) => m.name === "خلصان");
+  assert.deepEqual([gone.state, gone.quantity], ["waiting", 0]);
+  assert.throws(() => moveEmpty(shop, file), /من قبل/);
 });

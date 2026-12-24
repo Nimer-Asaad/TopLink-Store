@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { getKey, sessionLogin } from "./api";
+import { api, getKey, sessionLogin } from "./api";
 import { Package, Cable, Headphones, BatteryCharging, Smartphone, PlugZap, Shield } from "lucide-react";
-import { toast } from "./ui";
+import { toast, useLoad } from "./ui";
 
 export function Picture({ url, name = "" }: { url?: string | null; name?: string }) {
   if (!url) {
@@ -82,14 +82,27 @@ function Thumbnail({ url }: { url?: string | null }) {
   );
 }
 
+/** قص الخلفية: إذا مركّب على السيرفر، وبنتذكر اختيار صاحب المحل */
+export function useClean() {
+  const { data } = useLoad(() => api.get<{ ready: boolean }>("/photos/clean"));
+  const [wanted, setWanted] = useState(localStorage.getItem("photo_clean") !== "no");
+  const change = (on: boolean) => { localStorage.setItem("photo_clean", on ? "yes" : "no"); setWanted(on); };
+  return { ready: !!data?.ready, on: !!data?.ready && wanted, change };
+}
+export const CleanSwitch = ({ ready, on, change }: ReturnType<typeof useClean>) => ready ? (
+  <label className="clean"><input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} /> إزالة الخلفية من الصور الجديدة <small className="muted">بيضل المنتج لحاله على أبيض. بتاخد كم ثانية.</small></label>
+) : null;
+
 export function Upload({
   onPhoto,
+  clean = false,
   camera = false,
   onBusy,
 }: {
   onBusy?: (busy: boolean) => void;
   onPhoto: (s: string) => void;
   camera?: boolean;
+  clean?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -107,7 +120,7 @@ export function Upload({
         try {
           const image = await createImageBitmap(file);
           const canvas = document.createElement("canvas");
-          const scale = Math.min(1, (camera ? 1280 : 720) / Math.max(image.width, image.height));
+          const scale = Math.min(1, (camera || clean ? 1280 : 720) / Math.max(image.width, image.height));
           canvas.width = image.width * scale;
           canvas.height = image.height * scale;
           canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -115,7 +128,13 @@ export function Upload({
           for (const quality of [0.84, 0.69, 0.5, 0.33]) {
             const photo = canvas.toDataURL("image/jpeg", quality);
             if (photo.length <= 450000) {
-              onPhoto(photo);
+              if (!clean) return onPhoto(photo);
+              try {
+                onPhoto((await api.post<{ photo: string }>("/photos/clean", { photo })).photo);
+              } catch (e) {
+                toast(`${(e as Error).message}. حطيت الصورة زي ما هي`);
+                onPhoto(photo);
+              }
               return;
             }
           }

@@ -1566,3 +1566,13 @@ td .badge {
   .pager button { min-width: 0; flex: 0 1 35px; }
   .pager span { font-size: 12px; }
 }
+.clean {
+  display: block;
+  margin: 8px 0;
+}
+.clean input {
+  width: auto;
+}
+.clean small {
+  display: block;
+}

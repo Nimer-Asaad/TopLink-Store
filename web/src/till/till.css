@@ -303,3 +303,54 @@ td.long {
 .expense {
   margin-top: 14px;
 }
+.count-list {
+  display: grid;
+  margin-bottom: 14px;
+}
+.count-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.count-line .long {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.count-line > input {
+  width: 78px;
+  text-align: center;
+  font-size: 18px;
+}
+.count-line .kept {
+  font-size: 13px;
+  color: var(--primary);
+}
+.shot {
+  position: relative;
+  flex: none;
+  width: 64px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--primary);
+  cursor: pointer;
+}
+.shot .picture {
+  width: 64px;
+  height: 54px;
+}
+.shot input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.shot:focus-within {
+  outline: 2px solid var(--primary);
+  border-radius: 8px;
+}
+.chips select {
+  width: auto;
+}

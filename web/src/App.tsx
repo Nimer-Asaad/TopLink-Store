@@ -23,6 +23,7 @@ const Customers = lazy(() => import("./till/Customers"));
 const Suppliers = lazy(() => import("./till/Suppliers"));
 const Services = lazy(() => import("./till/Services"));
 const Reports = lazy(() => import("./till/Reports"));
+const Count = lazy(() => import("./till/Count"));
 const Move = lazy(() => import("./till/Move"));
 /** وضع المحل: كل صفحاته تحت /shop */
 const SHOP_NAV = [
@@ -126,6 +127,7 @@ export default function App() {
           <Route path="/shop/reports" element={<Reports />} />
           <Route path="/shop/settings" element={<Settings />} />
           <Route path="/shop/move" element={<Move />} />
+          <Route path="/shop/count" element={<Count />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes></Suspense></div>
       </main>

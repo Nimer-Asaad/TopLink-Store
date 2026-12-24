@@ -8,6 +8,8 @@ export const config = {
   dbPath: env("DB_PATH", "./data/shop.db"),
   // صور منتجات التجار (ملفات). الافتراضي: مجلد images جنب قاعدة البيانات
   imagesDir: path.resolve(env("IMAGES_DIR", path.join(path.dirname(env("DB_PATH", "./data/shop.db")), "images"))),
+  // موديل قص خلفية صور المنتجات (isnet-general-use.onnx). فاضي = بدون قص
+  backgroundModel: env("BACKGROUND_MODEL_PATH", ""),
   adminToken: env("ADMIN_TOKEN", ""),
   // سر بوت الواتساب الخارجي مشان يسجّل طلبات (POST /api/bot-orders). فاضي = مسكّر
   storeBotKey: env("STORE_BOT_KEY", ""),

@@ -9,7 +9,7 @@ import { localDate, localToWa, round2 } from "../util.js";
 import { addProduct, getProduct, logMovement } from "./inventory.js";
 import { getShop } from "./shops.js";
 
-const JOB = "move_shop";
+const JOB = "move_shop", EMPTY_JOB = "move_shop_empty";
 /** القديم بيخزّن بالأغورة، والتاريخ بالثواني أو بأجزاء الثانية */
 const shekels = (v) => round2(Number(v || 0) / 100);
 const dateOf = (v) => {
@@ -129,6 +129,24 @@ export function moveShop(shopId, file, { dryRun = false } = {}) {
     });
   } catch (e) { if (e !== undo) throw e; }
   return stats;
+}
+
+/** المنتجات اللي كميتها صفر أو أقل، بعد moveShop: بتنضاف للقائمة بكمية صفر. مرة وحدة لكل محل. */
+export function moveEmpty(shopId, file, { dryRun = false } = {}) {
+  const done = (job) => one("SELECT 1 FROM job_runs WHERE shop_id = ? AND job = ?", shopId, job);
+  if (!done(JOB)) throw new Error("انقل بيانات المحل أول");
+  if (done(EMPTY_JOB)) throw new Error("المنتجات الخلصانة انتقلت من قبل");
+  const old = readOld(file), names = new Map(old.suppliers.map((s) => [s.id, text(s.name)]));
+  const empty = old.products.filter((p) => !(p.qty > 0));
+  if (!dryRun) tx(() => {
+    for (const p of empty) {
+      const supplier = names.get(p.supplier_id) && one("SELECT id FROM suppliers WHERE shop_id = ? AND active = 1 AND name = ?", shopId, names.get(p.supplier_id));
+      run("INSERT INTO move_products (shop_id, name, category, barcode, cost, price, quantity, supplier_id) VALUES (?,?,?,?,?,?,0,?)", shopId, text(p.name) ?? "منتج",
+        text(p.category), text(p.barcode), shekels(p.cost_price), shekels(p.sell_price), supplier?.id ?? null);
+    }
+    run("INSERT INTO job_runs (shop_id, job, run_key) VALUES (?,?,?)", shopId, EMPTY_JOB, new Date().toISOString());
+  });
+  return { products: empty.length, below_zero: empty.filter((p) => p.qty < 0).length };
 }
 
 const words = (name) => new Set(String(name).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
