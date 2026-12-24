@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
-import { BarChart3, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, Package, ExternalLink, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
+import { BarChart3, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { api, sessionLogin, setKey } from "./api";
@@ -21,13 +21,14 @@ const Repairs = lazy(() => import("./till/Repairs"));
 const Invoices = lazy(() => import("./till/Invoices"));
 const Customers = lazy(() => import("./till/Customers"));
 const Suppliers = lazy(() => import("./till/Suppliers"));
+const Purchases = lazy(() => import("./till/Purchases"));
 const Services = lazy(() => import("./till/Services"));
 const Reports = lazy(() => import("./till/Reports"));
 const Count = lazy(() => import("./till/Count"));
 const Move = lazy(() => import("./till/Move"));
 /** وضع المحل: كل صفحاته تحت /shop */
 const SHOP_NAV = [
-  ["/shop", ScanBarcode, "نقطة البيع"], ["/shop/repairs", Wrench, "الصيانة"], ["/shop/invoices", ReceiptText, "الفواتير"], ["/shop/customers", Users, "الزبائن والديون"], ["/shop/suppliers", Truck, "الموردين"],
+  ["/shop", ScanBarcode, "نقطة البيع"], ["/shop/repairs", Wrench, "الصيانة"], ["/shop/invoices", ReceiptText, "فواتير المبيعات"], ["/shop/customers", Users, "الزبائن والديون"], ["/shop/suppliers", Truck, "الموردين"], ["/shop/purchases", ShoppingCart, "فواتير المشتريات"],
   ["/shop/services", ClipboardList, "جرد الخدمات"], ["/shop/products", Package, "المنتجات"], ["/shop/reports", BarChart3, "التقارير"], ["/shop/settings", Gear, "الإعدادات"],
 ] as const;
 const MODE = "admin_mode";
@@ -122,6 +123,7 @@ export default function App() {
           <Route path="/shop/invoices" element={<Invoices />} />
           <Route path="/shop/customers" element={<Customers />} />
           <Route path="/shop/suppliers" element={<Suppliers />} />
+          <Route path="/shop/purchases" element={<Purchases />} />
           <Route path="/shop/services" element={<Services />} />
           <Route path="/shop/products" element={<Inventory shop />} />
           <Route path="/shop/reports" element={<Reports />} />

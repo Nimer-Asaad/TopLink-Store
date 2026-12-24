@@ -488,6 +488,7 @@ addColumn("products", "scan_code", "TEXT"); // الباركود اللي بين�
 addColumn("service_transactions", "balance", "TEXT"); // من أي رصيد طلعت: telelink | platform | fawry | farahnet | palpay
 addColumn("service_transactions", "sale_id", "INTEGER"); // الفاتورة اللي انباعت معها
 addColumn("supplier_ledger", "invoice_id", "INTEGER"); // الدفعة أو الخصم أو المرتجع تبع أي فاتورة شراء
+addColumn("supplier_ledger", "invoice_no", "TEXT"); // رقم فاتورة الشراء
 addColumn("repairs", "labor", "REAL NOT NULL DEFAULT 0"); // أجرة الشغل بدون القطع
 addColumn("repairs", "discount", "REAL NOT NULL DEFAULT 0");
 addColumn("repairs", "sale_id", "INTEGER");

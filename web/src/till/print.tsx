@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Shop } from "../types";
 import { localPhone, METHODS, when } from "./shared";
-import type { Account, Entry, Profile, Receipt, Repair, Sale } from "./types";
+import type { Account, Entry, Profile, PurchaseBill, Receipt, Repair, Sale } from "./types";
 
 let root: Root | null = null;
 type Size = "80mm" | "a4" | "sticker";
@@ -146,4 +146,21 @@ export function printSupplier(shop: Shop, a: Account) {
       </table>
       <Line className="r-total" label="الباقي إله" value={m(a.debt)} />
     </Paper>, "a4");
+}
+
+export function printPurchase(shop: Shop, b: PurchaseBill) {
+  const m = (n: number) => money(n, shop);
+  print(
+    <Paper shop={shop} title={`فاتورة شراء \u2068${b.invoice_no ?? `#${b.id}`}\u2069`} date={b.created_at}>
+      <Line label="المورد" value={b.supplier} />
+      <table className="r-items">
+        <thead><tr><th>الصنف</th><th>كمية</th><th>السعر</th><th>المجموع</th></tr></thead>
+        <tbody>{b.lines.map((l) => <tr key={l.id}><td>{l.name}</td><td>{l.quantity}</td><td>{l.unit_cost}</td><td>{Math.round(l.quantity * l.unit_cost * 100) / 100}</td></tr>)}</tbody>
+      </table>
+      <Line className="r-total" label="الإجمالي" value={m(b.amount)} />
+      {b.returned > 0 && <Line label="رجع للمورد" value={`-${m(b.returned)}`} />}
+      {b.discount > 0 && <Line label="الخصم" value={`-${m(b.discount)}`} />}
+      <Line label="المدفوع" value={m(b.paid)} />
+      <Line className="r-debt" label="المتبقي" value={m(b.left)} />
+    </Paper>, shop.receipt_format === "a4" ? "a4" : "80mm");
 }
