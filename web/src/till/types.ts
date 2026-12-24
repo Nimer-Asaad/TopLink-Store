@@ -73,3 +73,13 @@ export interface MoveItem {
   id: number; name: string; category: string | null; barcode: string | null; cost: number; price: number; quantity: number; supplier: string | null;
   state: "waiting" | "added" | "skipped"; product_id: number | null; own: number; like: { id: number; name: string; sell_price: number; quantity: number; site_price: number | null; same: boolean } | null;
 }
+/** رد إرجاع فاتورة. unknown = قطع من فاتورة قديمة ما زادت كميتها */
+export interface SaleBack { refund: number; off_debt: number; cash: number; unknown: string[] }
+export interface DayRow {
+  kind: "sale" | "repair" | "service" | "side"; id: number; at: string; title: string; detail: string | null; customer: string | null; amount: number; profit: number; discount: number;
+  debt: boolean; old: boolean; reversed: boolean; redo: number | null;
+}
+export interface ShopDay {
+  today: string; date: string; count: number; revenue: number; profit: number; before_discount: number; discount: number; net: number; cost: number; sales_profit: number;
+  services_profit: number; side: number; repairs: number; supplier_discounts: number; rows: DayRow[]; first: string | null;
+}

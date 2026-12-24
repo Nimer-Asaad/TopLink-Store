@@ -1608,6 +1608,7 @@ td .badge {
   overflow-wrap: anywhere;
 }
 .op-row.undone b,
+.op-row.undone .day-money small,
 .op-row.undone .op-detail {
   opacity: 0.6;
   text-decoration: line-through;

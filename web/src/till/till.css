@@ -787,3 +787,52 @@ td.long {
     grid-column: 1 / -1;
   }
 }
+/* سجل اليوم */
+.day-pick input {
+  min-width: 0;
+}
+.day-pick button {
+  display: flex;
+  align-items: center;
+}
+.metrics.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.day-profits {
+  margin-bottom: 16px;
+}
+.day-profits .minus td:last-child {
+  color: var(--bad);
+}
+.day-profits .plus td:last-child {
+  color: var(--good);
+}
+.day-profits .net-line td {
+  font-weight: 700;
+}
+.op-row > .day-money {
+  display: grid;
+  margin-inline-start: auto;
+  text-align: end;
+  white-space: nowrap;
+}
+.op-row > .day-acts {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+@media (max-width: 860px) {
+  .metrics.three .stat:first-child {
+    grid-column: 1 / -1;
+  }
+  .metrics.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .op-row:has(.day-acts) {
+    flex-wrap: wrap;
+  }
+  .op-row > .day-acts {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

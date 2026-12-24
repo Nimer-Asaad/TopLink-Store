@@ -4,9 +4,10 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useShop } from "../shop";
 import { ErrorBox, Field, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
+import { backMessage } from "./Day";
 import { printSale, savedReceipt } from "./print";
 import { dayBefore, localPhone, METHODS, useAction, useSettled, when } from "./shared";
-import type { Sale, SaleRow } from "./types";
+import type { Sale, SaleBack, SaleRow } from "./types";
 
 const from = (s: SaleRow) => (s.online ? "أونلاين" : s.repair_id ? "صيانة" : "المحل");
 
@@ -16,12 +17,14 @@ export function SaleDialog({ id, onClose, onChange }: { id: number; onClose: () 
   const { data: s, error, reload } = useLoad(() => api.get<Sale>("/pos/sales/" + id), [id]);
   const [back, setBack] = useState<Record<number, number> | null>(null);
   const { busy, error: failed, act } = useAction();
-  const gross = s?.items.reduce((n, i) => n + (i.product_id ? i.quantity * i.unit_price : 0), 0) ?? 0;
+  // سطر الفاتورة القديمة بدون رقم منتج
+  const goods = (i: Sale["items"][number]) => !!(i.product_id || s?.old_id);
+  const gross = s?.items.reduce((n, i) => n + (goods(i) ? i.quantity * i.unit_price : 0), 0) ?? 0;
   const picked = s?.items.reduce((n, i) => n + (back?.[i.id] ?? 0) * i.unit_price, 0) ?? 0;
   const refund = s && gross ? picked - (s.discount * picked) / gross : 0;
   const giveBack = () => act(async () => {
-    const r = await api.post<{ cash: number; off_debt: number }>(`/pos/sales/${id}/return`, { items: Object.entries(back!).map(([item_id, quantity]) => ({ item_id, quantity })) });
-    toast(`رجعت للمخزون${r.off_debt ? `، ونزل من الدين ${m(r.off_debt)}` : ""}${r.cash ? `، ورجّع للزبون ${m(r.cash)}` : ""}`);
+    const r = await api.post<SaleBack>(`/pos/sales/${id}/return`, { items: Object.entries(back!).map(([item_id, quantity]) => ({ item_id, quantity })) });
+    toast(backMessage(r, m));
     onChange();
     // الفاتورة اللي رجعت كلها بتنشال
     if (s!.items.every((i) => (back![i.id] ?? 0) === i.quantity)) onClose(); else { setBack(null); reload(); }
@@ -32,13 +35,13 @@ export function SaleDialog({ id, onClose, onChange }: { id: number; onClose: () 
       {!s && !error && <Skeleton />}
       {s && (
         <>
-          <p className="muted">{when(s.created_at)} · {from(s)}{s.old_id && " · من البرنامج القديم، للعرض بس"} · {METHODS[s.payment_method] ?? s.payment_method}{s.customer_name && ` · ${s.customer_name}`} <bdi dir="ltr">{localPhone(s.customer_phone)}</bdi></p>
+          <p className="muted">{when(s.created_at)} · {from(s)}{s.old_id && " · من البرنامج القديم"} · {METHODS[s.payment_method] ?? s.payment_method}{s.customer_name && ` · ${s.customer_name}`} <bdi dir="ltr">{localPhone(s.customer_phone)}</bdi></p>
           <div className="table-wrap"><table>
             <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>المجموع</th>{back && <th>كم رجع؟</th>}</tr></thead>
             <tbody>
               {s.items.map((i) => (
                 <tr key={i.id}><td>{i.name}</td><td>{i.quantity}</td><td>{m(i.unit_price)}</td><td>{m(i.quantity * i.unit_price)}</td>
-                  {back && <td>{i.product_id && <input type="number" min={0} max={i.quantity} aria-label={`كم رجع من ${i.name}`} value={back[i.id] ?? 0} onChange={(e) => setBack({ ...back, [i.id]: Math.max(0, Math.min(i.quantity, Math.trunc(Number(e.target.value)))) })} />}</td>}
+                  {back && <td>{goods(i) && <input type="number" min={0} max={i.quantity} aria-label={`كم رجع من ${i.name}`} value={back[i.id] ?? 0} onChange={(e) => setBack({ ...back, [i.id]: Math.max(0, Math.min(i.quantity, Math.trunc(Number(e.target.value)))) })} />}</td>}
                 </tr>
               ))}
               {s.services.map((x) => <tr key={"s" + x.id}><td colSpan={3}>{x.provider} {x.note && <small className="muted">{x.note}</small>}</td><td>{m(x.amount)}</td>{back && <td />}</tr>)}
@@ -51,7 +54,7 @@ export function SaleDialog({ id, onClose, onChange }: { id: number; onClose: () 
               <button className="primary" disabled={busy || !picked} onClick={giveBack}>رجّع بقيمة {m(refund)}</button><button onClick={() => setBack(null)}>تراجع</button>
             </> : <>
               <button className="primary" onClick={() => printSale(me!.shop, savedReceipt(s))}><Printer size={18} /> اطبع</button>
-              {!s.repair_id && !s.old_id && <button onClick={() => setBack({})}><Undo2 size={18} /> إرجاع</button>}
+              {!s.repair_id && <button onClick={() => setBack({})}><Undo2 size={18} /> إرجاع</button>}
               {s.repair_id && <Link to={`/shop/repairs?id=${s.repair_id}`}>افتح التصليح #{s.repair_id} ←</Link>}
             </>}
           </div>

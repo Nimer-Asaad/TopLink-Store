@@ -1,5 +1,5 @@
 // سجل البيع من برنامج المحل القديم: الفواتير والخدمات والربح الجانبي والصيانة اللي تسلّمت، شهر شهر.
-// للعرض وللتقارير بس: ما بيلمس المخزون ولا ديون الزباين ولا حساب الموردين (هدول انتقلوا بـ moveShop).
+// النقل ما بيلمس المخزون ولا ديون الزباين ولا حساب الموردين (هدول انتقلوا بـ moveShop). الفاتورة القديمة بتنرجع زي أي فاتورة (returnSale).
 import { all, run, tx } from "../db.js";
 import { localDate, localToWa, round2 } from "../util.js";
 import { currentShift } from "./cash.js";
@@ -13,7 +13,17 @@ const SERVICE = { telelink: ["recharge", "telelink"], platform: ["recharge", "pl
 /** الشهور اللي انتقل سجلها (YYYY-MM) */
 export const oldMonths = (shopId) => all("SELECT run_key FROM job_runs WHERE shop_id = ? AND job = ?", shopId, JOB).map((r) => r.run_key);
 
-/** سجل قديم ما بيتغير */
+/** المنتج عنا اللي صار بدل منتج البرنامج القديم (سطر الفاتورة القديمة فيه الاسم بس). اسم مكرر أو منتج انحذف = ما منعرف. */
+export function oldProduct(shopId, name) {
+  const found = all("SELECT DISTINCT p.id FROM move_products m JOIN products p ON p.id = m.product_id WHERE m.shop_id = ? AND m.name = ? AND m.state = 'added' AND p.active = 1", shopId, name);
+  return found.length === 1 ? found[0].id : null;
+}
+
+/** دين الفاتورة القديمة انتقل لحاله (moveShop) بدون رقمها، وبنفس وقتها */
+export const oldDebts = (shopId, sale) => all(`SELECT * FROM customer_debts WHERE shop_id = ? AND settled = 0 AND source_type = 'manual' AND note LIKE 'من البرنامج القديم · فاتورة%'
+  AND customer_name IS ? AND ABS(strftime('%s', created_at) - strftime('%s', ?)) <= 2`, shopId, sale.customer_name, sale.created_at);
+
+/** تصليح قديم للعرض بس */
 export function notOld(row) {
   if (row?.old_id) throw new Error("هاد من سجل البرنامج القديم، للعرض بس");
 }

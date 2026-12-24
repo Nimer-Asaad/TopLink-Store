@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Redo2, Undo2, X } from "lucide-react";
 import { api } from "../api";
 import { ordersChanged } from "../orders";
@@ -7,7 +7,7 @@ import { ErrorBox, Skeleton, toast, useLoad } from "../ui";
 interface Operation { id: number; side: "" | "shop" | "online"; title: string; detail: string; created_at: string; undone_at: string | null; redo: number | null }
 const when = (stamp: string) => new Date(stamp.replace(" ", "T") + "Z").toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }).replace(",", "");
 
-async function undo(id: number, done: string) {
+export async function undoOperation(id: number, done: string) {
   try {
     await api.post(`/operations/${id}/undo`);
     toast(done);
@@ -32,27 +32,27 @@ export function UndoBar() {
   if (!id) return null;
   return (
     <div className="undo saved" role="status"><span>انحفظت</span>
-      <button onClick={() => { setId(null); void undo(id, "تراجعنا عنها"); }}><Undo2 size={17} /> تراجع</button>
+      <button onClick={() => { setId(null); void undoOperation(id, "تراجعنا عنها"); }}><Undo2 size={17} /> تراجع</button>
       <button aria-label="إخفاء" onClick={() => setId(null)}><X size={17} /></button>
     </div>
   );
 }
 
 /** كل اللي انعمل بهاي الجهة، وتراجع عن أي وحدة */
-export default function Operations({ side }: { side: "shop" | "online" }) {
+export default function Operations({ side, tabs }: { side: "shop" | "online"; tabs?: ReactNode }) {
   const { data, error } = useLoad(() => api.get<Operation[]>("/operations?side=" + side), [side]);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const act = async (id: number, question: string, done: string) => {
     if (!confirm(question)) return;
     setBusy(true);
-    await undo(id, done);
+    await undoOperation(id, done);
     setBusy(false);
   };
   const rows = data?.filter((o) => `${o.title} ${o.detail}`.includes(q.trim()));
   return (
     <>
-      <div className="toolbar"><h1>سجل العمليات</h1><span className="spacer" /><input placeholder="دوّر: فاتورة، اسم، مبلغ" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="toolbar"><h1>سجل العمليات</h1>{tabs}<span className="spacer" /><input placeholder="دوّر: فاتورة، اسم، مبلغ" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <p className="muted">غلطت بإشي؟ اكبس "تراجع" جنبه، والكميات والديون والأرباح بترجع زي قبله. وإذا تراجعت بالغلط، اكبس "رجّعها".</p>
       <ErrorBox error={error} />
       {!data && !error && <Skeleton />}
