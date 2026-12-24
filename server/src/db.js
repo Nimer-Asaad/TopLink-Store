@@ -652,12 +652,14 @@ if (!one("SELECT 1 AS x FROM sqlite_master WHERE name = 'provider_days'")) db.ex
 `);
 // الخدمات المحسوبة بالأرباح، كل عملية مرة وحدة. اليوم اللي انقرأ تقريره بينحسب من الموقع، والمكتوب بالإيد بيضل للدين وللكاش بس.
 // فواتير تيلي لينك مش بتقريرهم، فبتضل من المكتوب.
+// بالبرنامج القديم ربح تيلي لينك كان ينكتب مجموع بالدخل الجانبي، وملاحظته "تيلي لينك".
 db.exec(`
   DROP VIEW IF EXISTS counted_services;
   CREATE VIEW counted_services AS
     SELECT t.shop_id, t.id, t.category, t.provider, t.balance, t.amount, t.profit, t.local_date FROM service_transactions t
       WHERE t.status = 'done' AND (t.provider = 'تيليلينك · فواتير' OR NOT EXISTS
-        (SELECT 1 FROM provider_days d JOIN provider_sync y USING (shop_id, provider) WHERE y.counts = 1 AND d.shop_id = t.shop_id AND d.provider = t.balance AND d.day = t.local_date))
+        (SELECT 1 FROM provider_days d JOIN provider_sync y USING (shop_id, provider) WHERE y.counts = 1 AND d.shop_id = t.shop_id AND d.day = t.local_date
+          AND d.provider = CASE WHEN t.category = 'side' AND t.old_id IS NOT NULL AND (t.note LIKE '%تيلي لينك%' OR t.note LIKE '%تلي لينك%') THEN 'telelink' ELSE t.balance END))
     UNION ALL
     SELECT o.shop_id, NULL, 'site', CASE o.provider WHEN 'telelink' THEN 'تيليلينك' WHEN 'platform' THEN 'المنصة' ELSE 'فرح نت' END || ' · من الموقع', o.provider, o.amount, o.profit, substr(o.at, 1, 10)
       FROM provider_ops o JOIN provider_days d ON d.shop_id = o.shop_id AND d.provider = o.provider AND d.day = substr(o.at, 1, 10)

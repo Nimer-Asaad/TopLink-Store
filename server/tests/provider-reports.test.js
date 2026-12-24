@@ -9,7 +9,7 @@ import vm from "node:vm";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "providers-"));
 process.env.DB_PATH = path.join(dir, "shop.db");
 process.env.SIMULATE = "true";
-const { all } = await import("../src/db.js");
+const { all, run } = await import("../src/db.js");
 const { createShop } = await import("../src/business/shops.js");
 const { saveProviderReport, setSiteProfit } = await import("../src/business/provider-reports.js");
 const { serviceCount, shopReport } = await import("../src/business/shop-report.js");
@@ -142,8 +142,14 @@ test("ربح الخدمات من الموقع: كل عملية مرة وحدة،
   assert.equal(list.balances.find((b) => b.balance === "telelink").profit, 2.1);
   const row = shopDay(shop, today).rows.find((x) => x.site);
   assert.equal(localTime("Asia/Hebron", new Date(row.at.replace(" ", "T") + "Z")), "10:00");
+  // ربح تيلي لينك المكتوب دخل جانبي بالبرنامج القديم
+  const side = (note, old) => run("UPDATE service_transactions SET old_id = ? WHERE id = ?", old, addService(shop, { plan: "side", amount: 40, note }).id);
+  side("تيلي لينك", "x1"); side("تلي لينك", "x2");
+  assert.deepEqual(total(), [3, 130, 2.4, 7.4]);
+  side("صيانة", "x3"); side("تيلي لينك", null);
+  assert.equal(total()[3], 87.4);
   setSiteProfit(shop, "telelink", false);
-  assert.deepEqual(total(), typed);
+  assert.deepEqual(total(), [3, 160, 3.3, 168.3]);
   assert.throws(() => setSiteProfit(shop, "platform", true));
 });
 
