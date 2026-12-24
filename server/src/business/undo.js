@@ -87,6 +87,29 @@ export function operations(shopId, { side = "", limit = 150 } = {}) {
     FROM undo_ops o WHERE o.shop_id = ? AND o.undoes IS NULL AND (? = '' OR o.side IN ('', ?)) ORDER BY o.id DESC LIMIT ?`, shopId, side, side, limit);
 }
 
+/** فواتير وخدمات هداك اليوم اللي انلغت: آخر شكل إلها، ورقم العملية اللي بالتراجع عنها بترجع */
+export function removedOn(shopId, date) {
+  const rows = all(`SELECT l.*, o.id AS op, o.undoes FROM undo_log l JOIN undo_ops o ON o.id = l.op_id
+    WHERE o.shop_id = ? AND l.tbl IN ('sales', 'service_transactions') AND json_extract(l.before, '$.local_date') = ?
+      AND (l.after IS NULL OR (l.tbl = 'service_transactions' AND json_extract(l.after, '$.status') = 'reversed'))
+      AND json_extract(l.before, '$.status') IS NOT 'reversed'
+      AND l.id = (SELECT MAX(id) FROM undo_log WHERE tbl = l.tbl AND row_id = l.row_id)`, shopId, date);
+  return rows.map((l) => ({
+    tbl: l.tbl, op: rootOf(l.op, l.undoes), row: { id: l.row_id, ...JSON.parse(l.before) },
+    items: l.tbl === "sales" ? logOf(l.op_id).filter((x) => x.tbl === "sale_items" && !x.after && x.before.sale_id === l.row_id).map((x) => x.before) : [],
+  }));
+}
+
+/** تراجع عن التراجع = العملية الأصلية، فهي اللي منتراجع عنها */
+function rootOf(id, undoes) {
+  for (;;) {
+    const first = undoes && one("SELECT undoes FROM undo_ops WHERE id = ?", undoes)?.undoes;
+    if (!first) return id;
+    id = first;
+    undoes = one("SELECT undoes FROM undo_ops WHERE id = ?", id)?.undoes;
+  }
+}
+
 const same = (a, b) => a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-6);
 
 /** بترجّع كل إشي غيّرته العملية. إذا صار بعدها إشي على نفس السطور بترفض وبتقول شو. */
@@ -125,8 +148,8 @@ export function undo(shopId, opId) {
   });
 }
 
-/** سطور انعملت بعمليات بعدها ولسا موجودة */
-const after = (op, t, where, ...args) => one(`SELECT 1 FROM ${t} WHERE ${where} AND rowid IN (SELECT row_id FROM undo_log WHERE tbl = '${t}' AND op_id > ? AND before IS NULL)`, ...args, op.id);
+/** سطور انعملت بعمليات بعدها ولسا موجودة. التراجع الحالي نفسه مش منهم */
+const after = (op, t, where, ...args) => one(`SELECT 1 FROM ${t} WHERE ${where} AND rowid IN (SELECT row_id FROM undo_log WHERE tbl = '${t}' AND op_id > ? AND op_id <> undo_op() AND before IS NULL)`, ...args, op.id);
 
 function back(op, l, stock) {
   const cols = columns.get(l.tbl), now = one(`SELECT * FROM ${l.tbl} WHERE rowid = ?`, l.row_id);

@@ -3,7 +3,6 @@ import { one, all, run, tx } from "../db.js";
 import { forgiveDebt } from "./customers.js";
 import { localDate, round2 } from "../util.js";
 import { getShop } from "./shops.js";
-import { notOld } from "./shop-history.js";
 
 export const SERVICE_CATEGORIES = {
   side: "دخل جانبي",
@@ -82,7 +81,6 @@ export function addService(shopId, s) {
 export function reverseService(shopId, id) {
   const t = one("SELECT * FROM service_transactions WHERE shop_id = ? AND id = ?", shopId, id);
   if (!t) throw new Error(`ما في عملية رقم ${id}`);
-  notOld(t);
   if (t.status === "reversed") throw new Error("العملية ملغاة من قبل");
   return tx(() => {
     run("UPDATE service_transactions SET status = 'reversed', reversed_at = datetime('now') WHERE id = ?", id);
