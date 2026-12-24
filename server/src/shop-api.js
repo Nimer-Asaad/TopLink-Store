@@ -1,0 +1,97 @@
+// طلبات شاشات المحل: ‎/api/pos/...‎ (بعد تسجيل دخول صاحب المحل)
+import express from "express";
+import { all, one } from "./db.js";
+import { addDebt, customerProfile, listCustomers, payDebt, removeDebt, renameCustomer } from "./business/customers.js";
+import { reverseService } from "./business/services.js";
+import { decideMove, moveList } from "./business/shop-move.js";
+import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repairDetails, saveRepair, setRepairStage, undoDelivery } from "./business/shop-repairs.js";
+import { addOnlineExpense, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
+import { checkout, listShopSales, returnSale, shopSale } from "./business/shop-sales.js";
+import { removePayment, removeWanted, returnPurchase, saveWanted, supplierAccount, wantedItems } from "./business/shop-suppliers.js";
+import { addSupplier, listSuppliers, recordPurchase, recordSupplierPayment, updateSupplier } from "./business/suppliers.js";
+import { sendRepairsSoon } from "./repair-news.js";
+import { localDate, localToWa } from "./util.js";
+
+export function shopRoutes(wrap) {
+  const r = express.Router();
+  const id = (req) => Number(req.params.id);
+  const today = (req) => localDate(req.shop.timezone);
+  const period = (req) => ({ from: req.query.from || today(req), to: req.query.to || today(req) });
+  r.use((req, _res, next) => {
+    for (const k of ["phone", "new_phone", "customer_phone"]) if (req.body?.[k]) req.body[k] = localToWa(req.body[k]);
+    next();
+  });
+  // الأرقام محفوظة 970599...، والبحث بينكتب 0599...
+  const search = (req) => ({ ...req.query, q: String(req.query.q ?? "").trim().replace(/^0(?=5\d)/, "") });
+  // اسم المورد انكتب، وإذا جديد بينضاف
+  const supplierId = (shopId, name) => {
+    const clean = String(name ?? "").trim();
+    if (!clean) throw new Error("اكتب اسم المورد");
+    return one("SELECT id FROM suppliers WHERE shop_id = ? AND active = 1 AND name = ?", shopId, clean)?.id ?? addSupplier(shopId, { name: clean }).id;
+  };
+
+  r.get("/home", wrap((req) => ({
+    today: today(req),
+    // اللي بدون سعر أو علّمه صاحب المحل غير متوفر بيضل يبان، والكاشير بيقرر
+    products: all(`SELECT id, name, category, sell_price, quantity, scan_code, barcode, image_url FROM products
+      WHERE shop_id = ? AND active = 1 AND quantity > 0 ORDER BY name`, req.shop.id),
+    best: all(`SELECT i.product_id AS id FROM sale_items i JOIN sales s ON s.id = i.sale_id
+      WHERE s.shop_id = ? AND i.product_id IS NOT NULL AND s.local_date >= date('now', '-60 days') GROUP BY i.product_id ORDER BY SUM(i.quantity) DESC LIMIT 40`, req.shop.id).map((x) => x.id),
+    customers: listCustomers(req.shop.id, { limit: 2000 }).map(({ name, phone, debt }) => ({ name, phone, debt })),
+    moving: one("SELECT COUNT(*) AS n FROM move_products WHERE shop_id = ? AND state = 'waiting'", req.shop.id).n,
+  })));
+  r.post("/checkout", wrap((req) => checkout(req.shop.id, req.body)));
+  r.get("/sales", wrap((req) => listShopSales(req.shop.id, { ...period(req), q: search(req).q, channel: req.query.channel })));
+  r.get("/sales/:id", wrap((req) => shopSale(req.shop.id, id(req))));
+  r.post("/sales/:id/return", wrap((req) => returnSale(req.shop.id, id(req), req.body.items)));
+
+  r.get("/customers", wrap((req) => listCustomers(req.shop.id, { q: search(req).q, withDebtOnly: req.query.debt === "1", limit: 2000 })));
+  r.get("/customer", wrap((req) => customerProfile(req.shop.id, req.query.phone, req.query.name)));
+  r.patch("/customer", wrap((req) => renameCustomer(req.shop.id, req.body)));
+  r.post("/debts", wrap((req) => addDebt(req.shop.id, req.body)));
+  r.post("/debts/pay", wrap((req) => payDebt(req.shop.id, req.body)));
+  r.delete("/debts/:id", wrap((req) => removeDebt(req.shop.id, id(req))));
+
+  r.get("/suppliers", wrap((req) => listSuppliers(req.shop.id)));
+  r.post("/suppliers", wrap((req) => addSupplier(req.shop.id, req.body)));
+  r.patch("/suppliers/:id", wrap((req) => updateSupplier(req.shop.id, id(req), req.body)));
+  r.get("/suppliers/:id", wrap((req) => supplierAccount(req.shop.id, id(req))));
+  // المنتج الجديد من فاتورة شراء بينزل مخفي عن الأونلاين
+  r.post("/purchases", wrap((req) => recordPurchase(req.shop.id, {
+    supplier_id: supplierId(req.shop.id, req.body.supplier), paid: req.body.paid || 0, discount: req.body.discount || 0, note: req.body.note || undefined,
+    items: (req.body.items ?? []).map((i) => ({ ...i, online: 0 })),
+  })));
+  r.post("/purchases/:id/return", wrap((req) => returnPurchase(req.shop.id, id(req), req.body)));
+  r.post("/suppliers/:id/payment", wrap((req) => recordSupplierPayment(req.shop.id, id(req), req.body.amount, req.body.note, req.body.discount || 0)));
+  r.delete("/supplier-payments/:id", wrap((req) => removePayment(req.shop.id, id(req))));
+  r.get("/wanted", wrap((req) => wantedItems(req.shop.id)));
+  r.post("/wanted", wrap((req) => saveWanted(req.shop.id, req.body)));
+  r.delete("/wanted/:id", wrap((req) => removeWanted(req.shop.id, id(req))));
+
+  // الحالة تغيّرت، فالزبون بيوصله خبر
+  const moves = (f) => wrap((req) => { const done = f(req); sendRepairsSoon(); return done; });
+  r.get("/repairs", wrap((req) => listShopRepairs(req.shop.id, search(req))));
+  r.post("/repairs", moves((req) => saveRepair(req.shop.id, null, req.body)));
+  r.get("/repairs/:id", wrap((req) => repairDetails(req.shop.id, id(req))));
+  r.patch("/repairs/:id", wrap((req) => saveRepair(req.shop.id, id(req), req.body)));
+  r.post("/repairs/:id/stage", moves((req) => setRepairStage(req.shop.id, id(req), req.body.status)));
+  r.post("/repairs/:id/parts", wrap((req) => addPart(req.shop.id, id(req), {
+    ...req.body, supplier_id: req.body.supplier?.trim() ? supplierId(req.shop.id, req.body.supplier) : null,
+  })));
+  r.delete("/repairs/:id/parts/:part", wrap((req) => removePart(req.shop.id, id(req), Number(req.params.part))));
+  r.post("/repairs/:id/deliver", moves((req) => deliverRepair(req.shop.id, id(req), req.body)));
+  r.post("/repairs/:id/undo", wrap((req) => undoDelivery(req.shop.id, id(req))));
+  r.post("/repairs/:id/cancel", moves((req) => cancelRepair(req.shop.id, id(req))));
+
+  r.get("/services", wrap((req) => ({ today: today(req), ...serviceCount(req.shop.id, req.query.date || today(req)) })));
+  r.post("/services/count", wrap((req) => saveServiceCount(req.shop.id, req.body)));
+  r.post("/services/:id/reverse", wrap((req) => reverseService(req.shop.id, id(req))));
+
+  r.post("/online-expenses", wrap((req) => addOnlineExpense(req.shop.id, req.body)));
+  r.delete("/online-expenses/:id", wrap((req) => removeOnlineExpense(req.shop.id, id(req))));
+  r.get("/report", wrap((req) => { const { from, to } = period(req); return { today: today(req), ...shopReport(req.shop.id, from, to) }; }));
+
+  r.get("/move", wrap((req) => moveList(req.shop.id)));
+  r.post("/move", wrap((req) => decideMove(req.shop.id, req.body)));
+  return r;
+}

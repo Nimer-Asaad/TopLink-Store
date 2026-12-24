@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
 import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
 import "./styles.css";
 import "./design.css";
+import "./till/till.css";
 import { StorePage } from "./store/Store";
 document.documentElement.dataset.theme="light";
 

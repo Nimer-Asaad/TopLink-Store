@@ -21,8 +21,8 @@ export function searchProducts(shopId, query = "", { limit = 25, inStockOnly = f
   let sql = "SELECT *, (SELECT listed AND available FROM store_items WHERE product_id = products.id) AS supplied FROM products WHERE shop_id = ? AND active = 1";
   const params = [shopId];
   for (const w of words) {
-    sql += " AND (name LIKE ? OR IFNULL(category,'') LIKE ? OR IFNULL(notes,'') LIKE ? OR IFNULL(barcode,'') = ?)";
-    params.push(`%${w}%`, `%${w}%`, `%${w}%`, w);
+    sql += " AND (name LIKE ? OR IFNULL(category,'') LIKE ? OR IFNULL(notes,'') LIKE ? OR barcode = ? OR scan_code = ?)";
+    params.push(`%${w}%`, `%${w}%`, `%${w}%`, w, w);
   }
   if (inStockOnly) sql += " AND quantity > 0";
   sql += " ORDER BY name LIMIT ?";
@@ -43,6 +43,7 @@ export function addProduct(shopId, p) {
   const id = Number(r.lastInsertRowid);
   run("UPDATE products SET online=?, brand=? WHERE id=?", p.online === 0 ? 0 : 1, p.brand || null, id);
   if (p.tag) setTag(shopId, id, p.tag);
+  if (p.scan_code) setScanCode(shopId, id, p.scan_code);
   if (p.barcode || p.track_imei || p.image_url) {
     run("UPDATE products SET barcode = ?, track_imei = ?, image_url = ? WHERE id = ?",
       p.barcode || null, p.track_imei ? 1 : 0, p.image_url || null, id);
@@ -51,6 +52,14 @@ export function addProduct(shopId, p) {
     savePrice(shopId,id,p.supplier_id,p.cost_price,Math.trunc(Number(p.quantity)),"inventory");
   if (Number(p.quantity) > 0) logMovement(shopId, id, Math.trunc(Number(p.quantity)), "adjust");
   return getProduct(shopId, id);
+}
+
+/** الباركود لازم يكون لمنتج واحد، وإلا الكاشير ما بيعرف أي واحد */
+function setScanCode(shopId, id, code) {
+  const clean = String(code ?? "").trim() || null;
+  const other = clean && one("SELECT name FROM products WHERE shop_id = ? AND active = 1 AND scan_code = ? AND id <> ?", shopId, clean, id);
+  if (other) throw new Error(`الباركود هاد مستعمل للمنتج "${other.name}"`);
+  run("UPDATE products SET scan_code = ? WHERE id = ?", clean, id);
 }
 
 const TAGS = [null, "new", "sale"];
@@ -131,6 +140,7 @@ export function updateProduct(shopId, id, patch) {
   const added = Math.trunc(Number(patch.quantity ?? p.quantity))-p.quantity;
   if (supplier && cost>0 && (added>0 || supplier!==p.supplier_id || cost!==p.cost_price))
     savePrice(shopId,id,supplier,cost,added>0?added:null,"inventory");
+  if (patch.scan_code !== undefined) setScanCode(shopId, id, patch.scan_code);
   if (patch.tag !== undefined) setTag(shopId, id, patch.tag);
   for (const [k, v] of Object.entries(patch)) {
     if (!PRODUCT_FIELDS.includes(k) || v === undefined) continue;

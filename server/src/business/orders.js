@@ -1,4 +1,4 @@
-// طلبات الزباين (حجز/توصيل) — ما بتنقص المخزون إلا لما تكتمل وتصير بيعة
+// طلبات الزباين (حجز/توصيل). الموجود بالمحل بينحجز من المخزون من لحظة الطلب، وبيرجع إذا انلغى.
 import { one, all, run, tx } from "../db.js";
 import { normPhone, round2 } from "../util.js";
 import { atSupplier, getProduct, logMovement, recordSale } from "./inventory.js";
@@ -14,17 +14,50 @@ export function parseAreas(text) {
   });
 }
 
-/** بيحفظ الطلب زي ما هو. items: [{product_id, name, quantity, unit_price}] */
+/** بيشيل من المخزون الموجود من كل منتج، مشان ما ينباع بالمحل وهو مطلوب. بيرجع اللي انحجز. */
+function holdStock(shopId, orderId, items) {
+  const held = [];
+  for (const i of items) {
+    const quantity = i.product_id ? Math.min(i.quantity, getProduct(shopId, i.product_id)?.quantity ?? 0) : 0;
+    if (quantity <= 0) continue;
+    run("UPDATE products SET quantity = quantity - ? WHERE id = ?", quantity, i.product_id);
+    logMovement(shopId, i.product_id, -quantity, "order_hold", orderId);
+    held.push({ product_id: i.product_id, quantity });
+  }
+  run("UPDATE customer_orders SET held = ? WHERE id = ?", JSON.stringify(held), orderId);
+}
+
+function releaseStock(shopId, order) {
+  for (const h of order.held ?? []) {
+    run("UPDATE products SET quantity = quantity + ? WHERE id = ?", h.quantity, h.product_id);
+    logMovement(shopId, h.product_id, h.quantity, "order_release", order.id);
+  }
+  run("UPDATE customer_orders SET held = '[]' WHERE id = ?", order.id);
+}
+
+/** كم قطعة من كل منتج محجوزة لطلبات مفتوحة: Map(product_id -> quantity) */
+export function heldProducts(shopId) {
+  const total = new Map();
+  for (const { held } of all("SELECT held FROM customer_orders WHERE shop_id = ? AND held IS NOT NULL AND status NOT IN ('completed','cancelled')", shopId))
+    for (const h of JSON.parse(held)) total.set(h.product_id, (total.get(h.product_id) ?? 0) + h.quantity);
+  return total;
+}
+
+/** بيحفظ الطلب زي ما هو، وبيحجز الموجود من بضاعته. items: [{product_id, name, quantity, unit_price}] */
 export function saveCustomerOrder(shopId, o) {
   const fee = Number(o.delivery_fee || 0);
-  const r = run(
-    `INSERT INTO customer_orders (shop_id, customer_phone, customer_name, items, total, fulfillment, address, area, delivery_fee, note, source, client_key)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    shopId, normPhone(o.customer_phone), o.customer_name || null, JSON.stringify(o.items),
-    round2(o.items.reduce((a, i) => a + i.quantity * i.unit_price, 0) + fee),
-    o.fulfillment === "delivery" ? "delivery" : "pickup", o.address || null, o.area || null, fee,
-    o.note || null, o.source || "whatsapp", o.client_key || null);
-  return getCustomerOrder(shopId, Number(r.lastInsertRowid));
+  return tx(() => {
+    const r = run(
+      `INSERT INTO customer_orders (shop_id, customer_phone, customer_name, items, total, fulfillment, address, area, delivery_fee, note, source, client_key)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      shopId, normPhone(o.customer_phone), o.customer_name || null, JSON.stringify(o.items),
+      round2(o.items.reduce((a, i) => a + i.quantity * i.unit_price, 0) + fee),
+      o.fulfillment === "delivery" ? "delivery" : "pickup", o.address || null, o.area || null, fee,
+      o.note || null, o.source || "whatsapp", o.client_key || null);
+    const id = Number(r.lastInsertRowid);
+    holdStock(shopId, id, o.items);
+    return getCustomerOrder(shopId, id);
+  });
 }
 
 export function createCustomerOrder(shopId, o) {
@@ -43,13 +76,16 @@ export function createCustomerOrder(shopId, o) {
 
 export function getCustomerOrder(shopId, id) {
   const o = one("SELECT * FROM customer_orders WHERE shop_id = ? AND id = ?", shopId, id);
-  if (o) { o.items = JSON.parse(o.items); o.status_label = ORDER_STATUS[o.status]; }
+  if (o) { o.items = JSON.parse(o.items); o.held = o.held && JSON.parse(o.held); o.status_label = ORDER_STATUS[o.status]; }
   return o;
 }
 
 /** كل المنتجات موجودة بالمحل، فما في داعي نطلبها من التاجر */
 export const allInShop = (shopId, order) =>
-  order.items.every((i) => i.product_id && getProduct(shopId, i.product_id)?.quantity >= i.quantity);
+  order.items.every((i) => {
+    const held = (order.held ?? []).reduce((n, h) => (h.product_id === i.product_id ? n + h.quantity : n), 0);
+    return i.product_id && held + (getProduct(shopId, i.product_id)?.quantity ?? 0) >= i.quantity;
+  });
 
 export function listCustomerOrders(shopId, { status, phone, limit = 30 } = {}) {
   let sql = "SELECT id FROM customer_orders WHERE shop_id = ?";
@@ -66,8 +102,11 @@ export function setCustomerOrderStatus(shopId, id, status) {
   if (!o) throw new Error(`ما في طلب رقم ${id}`);
   if (!ORDER_STATUS[status]) throw new Error(`حالة غير معروفة: ${status}`);
   if (o.status === "completed" || o.status === "cancelled") throw new Error(`الطلب ${o.status_label} من قبل`);
-  run("UPDATE customer_orders SET status = ?, updated_at = datetime('now') WHERE id = ?", status, id);
-  return getCustomerOrder(shopId, id);
+  return tx(() => {
+    if (status === "cancelled") releaseStock(shopId, o);
+    run("UPDATE customer_orders SET status = ?, updated_at = datetime('now') WHERE id = ?", status, id);
+    return getCustomerOrder(shopId, id);
+  });
 }
 
 /** إكمال الطلب = تسجيل بيعة ونقص المخزون. اللي ناقص من بضاعة التاجر بيدخل المخزون أول، كأنه وصل هلق. */
@@ -76,6 +115,7 @@ export function completeCustomerOrder(shopId, id, { paid, payment_method } = {})
   if (!o) throw new Error(`ما في طلب رقم ${id}`);
   if (o.status === "completed" || o.status === "cancelled") throw new Error(`الطلب ${o.status_label} من قبل`);
   return tx(() => {
+    releaseStock(shopId, o);
     for (const i of o.items) {
       const p = i.product_id && getProduct(shopId, i.product_id);
       if (!p) continue;

@@ -1,0 +1,305 @@
+/* وضع المحل: الكبسة اللي فوق وشاشات البيع */
+.mode {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.mode a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+.mode a[aria-current="true"] {
+  color: white;
+  background: linear-gradient(140deg, #3992ff, #135aff);
+}
+[data-theme="dark"] .mode a[aria-current="true"] {
+  background: linear-gradient(140deg, #916cff, #4938eb);
+}
+.pos {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+.pcard {
+  box-shadow: none;
+  align-content: start;
+}
+.pcard.picked {
+  border-color: var(--primary);
+  background: var(--tint);
+}
+.pcard .picture {
+  height: 84px;
+}
+.pcard .name {
+  overflow-wrap: anywhere;
+}
+.big-search {
+  padding: 13px 16px;
+  font-size: 17px;
+}
+.tabs {
+  padding: 0;
+}
+.cart {
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+}
+.cart > * {
+  min-width: 0;
+}
+.cart-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.cart-item .ghost {
+  padding: 5px;
+  color: var(--muted);
+}
+.qty {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.qty button {
+  padding: 4px 8px;
+}
+.qty input {
+  width: 84px;
+  padding: 5px 8px;
+}
+.total-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.row.paid {
+  align-items: stretch;
+}
+.row.paid button {
+  flex: 0 0 auto;
+}
+.change {
+  color: var(--good);
+}
+.change b,
+.sold b {
+  font-size: 1.25em;
+}
+.sold {
+  text-align: center;
+}
+.sell {
+  padding: 14px;
+  font-size: 19px;
+}
+kbd {
+  font: inherit;
+  font-size: 12px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  opacity: 0.7;
+}
+.to-cart {
+  display: none;
+}
+.who {
+  position: relative;
+}
+.who .need {
+  border-color: var(--warn);
+}
+.suggest {
+  position: absolute;
+  z-index: 8;
+  inset-inline: 0;
+  top: 100%;
+  margin-top: 4px;
+  display: grid;
+  gap: 2px;
+  padding: 5px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px #101c3533;
+}
+.suggest.inline {
+  position: static;
+  box-shadow: none;
+}
+.suggest button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: right;
+  border-color: transparent;
+  background: transparent;
+}
+.suggest button:enabled:hover {
+  background: var(--tint);
+  transform: none;
+  box-shadow: none;
+}
+.sums {
+  font-size: 17px;
+}
+.bought {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr) auto;
+  gap: 8px;
+  align-items: end;
+  margin: 10px 0;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+}
+.check.like {
+  color: var(--primary);
+  font-size: 14px;
+}
+tr.off td {
+  opacity: 0.45;
+}
+.move-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 0;
+  background: var(--bg);
+}
+.tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.job {
+  display: grid;
+  gap: 7px;
+  text-align: right;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.spread {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.spread h3 {
+  margin: 0;
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.figure {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.figure b {
+  color: var(--ink);
+  font-size: 17px;
+  padding: 7px 0;
+}
+.profits td:last-child {
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .pos {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+@media (max-width: 860px) {
+  .pos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cart {
+    position: static;
+    max-height: none;
+  }
+  .to-cart {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    position: sticky;
+    top: 8px;
+    z-index: 4;
+    width: 100%;
+    margin-bottom: 10px;
+    color: var(--primary);
+  }
+  .bought {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bought .who {
+    grid-column: 1 / -1;
+  }
+}
+
+.toolbar .field input,
+.toolbar .field select {
+  flex: none;
+}
+td.long {
+  min-width: 170px;
+}
+
+/* لزقة الجهاز بالصيانة: 7.2 × 5.1 سم */
+.sticker {
+  box-sizing: border-box;
+  width: 72mm;
+  height: 51mm;
+  padding: 3mm;
+  overflow: hidden;
+  direction: rtl;
+  color: #000;
+  background: #fff;
+  font: 10pt/1.35 Tahoma, Arial, sans-serif;
+}
+.sticker > span {
+  float: left;
+  font-size: 8pt;
+}
+.sticker > div {
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sticker > .issue {
+  white-space: normal;
+}
+.r-qr {
+  font-size: 9pt;
+}
+.r-qr svg {
+  display: block;
+  width: 32mm;
+  margin: 2mm auto 1mm;
+}
+.expense {
+  margin-top: 14px;
+}

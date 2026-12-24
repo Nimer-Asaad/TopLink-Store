@@ -50,7 +50,7 @@ export default function Admin() {
             <Stat label="الزبائن اللي طلبوا" value={<><Users />{data.orders.customers}</>} />
           </div>
           <p className="muted">
-            المبيعات والربح للطلبات اللي تسلّمت وانقبض حقها. أجرة التوصيل محسوبة بالمبيعات مش بالربح.
+            مبيعات الأونلاين بس، وبيع المحل بتقاريره. المبيعات والربح للطلبات اللي تسلّمت وانقبض حقها. أجرة التوصيل محسوبة بالمبيعات مش بالربح.
             {data.sales.without_cost > 0 && ` في ${data.sales.without_cost} صنف مباع بدون سعر تكلفة، فالربح الحقيقي أقل.`}
           </p>
           <div className="grid overview">

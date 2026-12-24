@@ -1,5 +1,6 @@
 // الخدمات: شحن رصيد، كهربا، محافظ إلكترونية، إنترنت... (بدل شاشات البرامج بتطبيق Flutter)
-import { one, all, run } from "../db.js";
+import { one, all, run, tx } from "../db.js";
+import { forgiveDebt } from "./customers.js";
 import { localDate, round2 } from "../util.js";
 import { getShop } from "./shops.js";
 
@@ -32,6 +33,14 @@ export const SERVICE_PLANS = {
   side: ["دخل جانبي", "side", 10000],
 };
 
+/** الأرصدة اللي بينعمل إلها جرد كل يوم */
+export const BALANCES = { telelink: "تيليلينك", palpay: "بال باي", platform: "المنصة", fawry: "فوري", farahnet: "فرح نت" };
+
+/** كهربا ومدى والمحافظ كلها بتطلع من رصيد بال باي */
+const balanceOf = (plan) =>
+  plan?.startsWith("tele_") ? "telelink" : plan?.startsWith("platform_") ? "platform" : plan === "internet" ? "farahnet" : plan === "fawry" ? "fawry"
+    : ["palpay", "electricity", "mada", "wallet"].includes(plan) ? "palpay" : null;
+
 export function addService(shopId, s) {
   const shop = getShop(shopId);
   const amount = Math.round((Number(s.amount) + Number.EPSILON) * 100) / 100;
@@ -52,7 +61,7 @@ export function addService(shopId, s) {
   const cost = round2(amount - profit + (plan?.[3] ?? 0) / 100);
   const r = run(
     `INSERT INTO service_transactions (shop_id, category, provider, customer_name, reference, amount,
-                   provider_cost, profit, note, local_date) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+                   provider_cost, profit, note, local_date, balance, sale_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
     shopId,
     cat,
     plan?.[0] || s.provider || null,
@@ -63,6 +72,8 @@ export function addService(shopId, s) {
     profit,
     s.note || null,
     localDate(shop.timezone),
+    balanceOf(s.plan),
+    s.sale_id || null,
   );
   return one("SELECT * FROM service_transactions WHERE id = ?", Number(r.lastInsertRowid));
 }
@@ -71,8 +82,12 @@ export function reverseService(shopId, id) {
   const t = one("SELECT * FROM service_transactions WHERE shop_id = ? AND id = ?", shopId, id);
   if (!t) throw new Error(`ما في عملية رقم ${id}`);
   if (t.status === "reversed") throw new Error("العملية ملغاة من قبل");
-  run("UPDATE service_transactions SET status = 'reversed', reversed_at = datetime('now') WHERE id = ?", id);
-  return { ...t, status: "reversed" };
+  return tx(() => {
+    run("UPDATE service_transactions SET status = 'reversed', reversed_at = datetime('now') WHERE id = ?", id);
+    // اللي ما اندفع كان دين: بينشال، والباقي بيرجع كاش
+    const open = forgiveDebt(shopId, "service", id, t.amount);
+    return { ...t, status: "reversed", cash_back: round2(t.amount - open) };
+  });
 }
 
 export function servicesOn(shopId, date) {

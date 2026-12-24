@@ -10,6 +10,7 @@ export default function Settings() {
   const { v, bind } = useForm({
     name: s.name, currency: s.currency, store_whatsapp: s.store_whatsapp || "", store_contact: s.store_contact || "",
     store_hours: s.store_hours || "", delivery_areas: s.delivery_areas || "",
+    receipt_phone: s.receipt_phone || "", receipt_address: s.receipt_address || "", receipt_footer: s.receipt_footer || "", receipt_format: s.receipt_format || "80mm", partner_name: s.partner_name || "",
   });
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
@@ -36,6 +37,16 @@ export default function Settings() {
           </Field>
         </div>
         <Field label="مناطق التوصيل، كل منطقة بسطر: الاسم = السعر = متى بيوصل بعد ما يصير المنتج بالمحل"><textarea rows={4} {...bind("delivery_areas")} placeholder={"الضفة الغربية = 20 = ثاني يوم أو اللي بعده\nالقدس = 30"} /></Field>
+      </div>
+      <div className="card" style={{ marginTop: 12 }}>
+        <h3>🧾 المحل: الفاتورة والتقارير</h3>
+        <div className="form">
+          <Field label="نوع الورق"><select {...bind("receipt_format")}><option value="80mm">طابعة فواتير 80 ملم</option><option value="a4">ورق A4</option></select></Field>
+          <Field label="الرقم على الفاتورة"><input {...bind("receipt_phone")} dir="ltr" placeholder={s.store_contact || ""} /></Field>
+          <Field label="العنوان على الفاتورة"><input {...bind("receipt_address")} /></Field>
+          <Field label="السطر اللي بالآخر"><input {...bind("receipt_footer")} placeholder="شكراً لزيارتكم" /></Field>
+          <Field label="اسم شريكك بربح الأونلاين (بيطلع بالتقارير بس)"><input {...bind("partner_name")} /></Field>
+        </div>
       </div>
       <ErrorBox error={err} />
       <div className="actions"><button className="primary" onClick={save}>حفظ</button></div>

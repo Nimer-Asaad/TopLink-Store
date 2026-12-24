@@ -138,11 +138,14 @@ export function supplierVisitBrief(shopId, supplier) {
   return lines.join("\n");
 }
 
-/** مبيعات وأرباح كل يوم بين تاريخين (للرسم البياني) */
-export function salesByDay(shopId, from, to) {
+/** البيعة اللي إجت من طلب بالموقع أو الواتساب، مش من المحل */
+export const ONLINE = "source LIKE '%\\_order' ESCAPE '\\'";
+
+/** مبيعات وأرباح كل يوم بين تاريخين (للرسم البياني). onlineOnly = طلبات الأونلاين بس، بدون بيع المحل وخدماته. */
+export function salesByDay(shopId, from, to, onlineOnly = false) {
   const sales = all(`SELECT local_date AS date, COUNT(*) AS count, SUM(total) AS revenue, SUM(profit) AS profit
-                     FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? GROUP BY local_date`, shopId, from, to);
-  const services = all(`SELECT local_date AS date, SUM(profit) AS profit FROM service_transactions
+                     FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? ${onlineOnly ? `AND ${ONLINE}` : ""} GROUP BY local_date`, shopId, from, to);
+  const services = onlineOnly ? [] : all(`SELECT local_date AS date, SUM(profit) AS profit FROM service_transactions
                         WHERE shop_id = ? AND status = 'done' AND local_date BETWEEN ? AND ? GROUP BY local_date`, shopId, from, to);
   const sp = Object.fromEntries(services.map((x) => [x.date, x.profit]));
   const dates=new Set(sales.map(x=>x.date));
@@ -150,7 +153,7 @@ export function salesByDay(shopId, from, to) {
   return sales.sort((a,b)=>a.date.localeCompare(b.date)).map((x) => ({ ...x, revenue: round2(x.revenue), profit: round2(x.profit), services_profit: round2(sp[x.date] || 0) }));
 }
 
-/** ملخص المتجر لصفحة الإدارة ولبوت الواتساب الخارجي. المبالغ بالأغورة. */
+/** ملخص المتجر الأونلاين لصفحة الإدارة ولبوت الواتساب الخارجي (بيع المحل بتقارير المحل: shop-report.js). المبالغ بالأغورة. */
 export function storeReport(shopId, from, to) {
   const shop = getShop(shopId);
   const today = localDate(shop.timezone);
@@ -158,12 +161,12 @@ export function storeReport(shopId, from, to) {
   to ||= from > today ? from : today;
   if (![from, to].every((s) => /^\d{4}-\d\d-\d\d$/.test(s)) || from > to) throw new Error("تأكد من فترة التقرير");
   const agorot = (n) => Math.round((n || 0) * 100);
-  const days = salesByDay(shopId, from, to);
+  const days = salesByDay(shopId, from, to, true);
   const sum = (key) => agorot(days.reduce((n, d) => n + d[key], 0));
   const sold = all(
     `SELECT si.name, SUM(si.quantity) AS qty, SUM(si.quantity * (si.unit_price - si.unit_cost)) AS profit
      FROM sale_items si JOIN sales s ON s.id = si.sale_id
-     WHERE s.shop_id = ? AND s.local_date BETWEEN ? AND ? AND NOT (si.product_id IS NULL AND si.name LIKE 'توصيل%')
+     WHERE s.shop_id = ? AND s.${ONLINE} AND s.local_date BETWEEN ? AND ? AND NOT (si.product_id IS NULL AND si.name LIKE 'توصيل%')
      GROUP BY si.name ORDER BY qty DESC LIMIT 10`, shopId, from, to);
   const unknown = one(
     `SELECT COUNT(*) AS n FROM sale_items si JOIN sales s ON s.id = si.sale_id

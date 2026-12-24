@@ -1,0 +1,184 @@
+// نقل برنامج المحل القديم (Flutter: pos_store.sqlite). الموردين والديون والصيانة المفتوحة بينتقلوا دغري،
+// والمنتجات بتستنى بقائمة، وصاحب المحل بيختار شو يضيف. كلها بتنزل مخفية عن الأونلاين. الفواتير القديمة بتضل بالبرنامج القديم.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { all, one, run, tx } from "../db.js";
+import { localDate, localToWa, round2 } from "../util.js";
+import { addProduct, getProduct, logMovement } from "./inventory.js";
+import { getShop } from "./shops.js";
+
+const JOB = "move_shop";
+/** القديم بيخزّن بالأغورة، والتاريخ بالثواني أو بأجزاء الثانية */
+const shekels = (v) => round2(Number(v || 0) / 100);
+const dateOf = (v) => {
+  const n = Number(v);
+  const d = v == null ? new Date() : Number.isFinite(n) ? new Date(n > 1e11 ? n : n * 1000) : new Date(v);
+  return Number.isNaN(+d) ? new Date() : d;
+};
+const stamp = (v) => dateOf(v).toISOString().replace("T", " ").slice(0, 19);
+const text = (v) => String(v ?? "").trim() || null;
+const STAGES = { received: "received", diagnosing: "checking", "waiting parts": "part_ordered", fixing: "in_repair", ready: "ready" };
+
+/** بيقرأ نسخة من الملف، والأصل ما بينفتح */
+function readOld(file) {
+  if (!file || !fs.existsSync(file)) throw new Error(`ما لقيت الملف: ${file}`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "move-shop-"));
+  try {
+    const copy = path.join(dir, "old.sqlite");
+    for (const end of ["", "-wal"]) if (fs.existsSync(file + end)) fs.copyFileSync(file + end, copy + end);
+    const db = new DatabaseSync(copy);
+    try {
+      if (db.prepare("PRAGMA integrity_check").get().integrity_check !== "ok") throw new Error("ملف البيانات خربان");
+      const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
+      const rows = (t) => (tables.has(t) ? db.prepare(`SELECT * FROM "${t}" ORDER BY rowid`).all() : []);
+      return Object.fromEntries(["suppliers", "products", "customers", "debts", "purchases", "purchase_payments", "purchase_returns", "repairs", "repair_parts",
+        "supplier_requested_products", "missing_products_notes", "service_daily_inventory"].map((t) => [t, rows(t)]));
+    } finally { db.close(); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** رصيد المورد زي ما بيحسبه البرنامج القديم: المشتريات بعد المرتجع، ناقص المدفوع والخصومات */
+function supplierBalance(old, id) {
+  const sum = (rows, key) => rows.reduce((n, r) => n + Number(r[key] || 0), 0);
+  const purchases = old.purchases.filter((p) => p.supplier_id === id), ids = new Set(purchases.map((p) => p.id));
+  const payments = old.purchase_payments.filter((p) => p.supplier_id === id);
+  return sum(purchases, "total") - sum(old.purchase_returns.filter((r) => ids.has(r.purchase_id)), "total")
+    - sum(purchases, "paid") - sum(purchases, "discount") - sum(payments.filter((p) => p.purchase_id == null), "amount") - sum(payments, "discount");
+}
+
+/** dryRun = بيحسب وبيرجّع كل إشي زي ما كان. مرة وحدة لكل محل. */
+export function moveShop(shopId, file, { dryRun = false } = {}) {
+  const shop = getShop(shopId);
+  if (!shop) throw new Error(`ما في محل رقم ${shopId}`);
+  if (one("SELECT 1 FROM job_runs WHERE shop_id = ? AND job = ?", shopId, JOB)) throw new Error("بيانات المحل انتقلت من قبل");
+  const old = readOld(file);
+  const day = (v) => (v == null ? null : localDate(shop.timezone, dateOf(v)));
+  const stats = { suppliers: 0, suppliers_debt: 0, customers: 0, debts: 0, debts_total: 0, repairs: 0, products: 0, products_empty: 0, wanted: 0, service_counts: 0 };
+  const undo = new Error("dry run");
+  try {
+    tx(() => {
+      const supplierIds = new Map();
+      for (const s of old.suppliers) {
+        const name = text(s.name) ?? "مورد";
+        const same = one("SELECT id FROM suppliers WHERE shop_id = ? AND active = 1 AND name = ?", shopId, name);
+        const id = same?.id ?? Number(run("INSERT INTO suppliers (shop_id, name, phone, address) VALUES (?,?,?,?)", shopId, name, localToWa(s.phone) || null, text(s.address)).lastInsertRowid);
+        supplierIds.set(s.id, id);
+        const owed = shekels(supplierBalance(old, s.id));
+        if (owed) run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,?,?,'رصيد من البرنامج القديم',?)",
+          shopId, id, owed > 0 ? "purchase" : "payment", Math.abs(owed), localDate(shop.timezone));
+        stats.suppliers++;
+        stats.suppliers_debt = round2(stats.suppliers_debt + owed);
+      }
+      const customers = new Map(old.customers.map((c) => [c.id, { name: text(c.name), phone: localToWa(c.phone) || null }]));
+      for (const c of customers.values()) {
+        if (c.phone) run("INSERT INTO contacts (shop_id, phone, name) VALUES (?,?,?) ON CONFLICT (shop_id, phone) DO UPDATE SET name = COALESCE(contacts.name, excluded.name)", shopId, c.phone, c.name);
+        stats.customers++;
+      }
+      const LABEL = { sale: "فاتورة", repair: "صيانة", service: "خدمة" };
+      for (const d of old.debts) {
+        const owed = shekels(d.amount);
+        if (d.is_settled || !(owed > 0)) continue;
+        const c = customers.get(d.customer_id);
+        // manual: الفاتورة نفسها بالبرنامج القديم
+        run("INSERT INTO customer_debts (shop_id, customer_name, customer_phone, source_type, amount, note, due_date, created_at) VALUES (?,?,?,'manual',?,?,?,?)",
+          shopId, c?.name ?? text(d.customer_name), c?.phone ?? (localToWa(d.customer_phone) || null), owed,
+          ["من البرنامج القديم", LABEL[d.source_type], text(d.note)].filter(Boolean).join(" · "), day(d.due_date), stamp(d.created_at));
+        stats.debts++;
+        stats.debts_total = round2(stats.debts_total + owed);
+      }
+      const productById = new Map(old.products.map((p) => [p.id, p]));
+      for (const r of old.repairs) {
+        const status = STAGES[String(r.status ?? "").trim().toLowerCase()];
+        if (!status || r.transaction_status === "reversed") continue;
+        const c = customers.get(r.customer_id);
+        const parts = old.repair_parts.filter((p) => p.repair_id === r.id);
+        const partsPrice = parts.reduce((n, p) => n + Number(p.unit_price) * p.qty, 0), partsCost = parts.reduce((n, p) => n + Number(productById.get(p.product_id)?.cost_price ?? 0) * p.qty, 0);
+        const id = Number(run(`INSERT INTO repairs (shop_id, customer_name, customer_phone, device, model, imei, issue, labor, price, part_cost, deposit, status, notes, created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'من البرنامج القديم',?)`, shopId, text(r.customer_name) ?? c?.name ?? "زبون", localToWa(r.customer_phone) || c?.phone || "", text(r.device) ?? "جهاز",
+          text(r.model), text(r.imei), text(r.issue) ?? "-", shekels(r.estimated_cost), shekels(Number(r.estimated_cost || 0) + partsPrice), shekels(partsCost), shekels(r.paid_at_receive), status, stamp(r.created_at)).lastInsertRowid);
+        // القطعة طلعت من مخزون القديم من قبل، فما بنربطها بمنتج هون
+        for (const p of parts) run("INSERT INTO repair_parts (repair_id, name, quantity, unit_price, unit_cost) VALUES (?,?,?,?,?)", id,
+          text(productById.get(p.product_id)?.name) ?? "قطعة", p.qty, shekels(p.unit_price), shekels(productById.get(p.product_id)?.cost_price));
+        stats.repairs++;
+      }
+      for (const p of old.products) {
+        if (!(p.qty > 0)) { stats.products_empty++; continue; }
+        run("INSERT INTO move_products (shop_id, name, category, barcode, cost, price, quantity, supplier_id) VALUES (?,?,?,?,?,?,?,?)", shopId, text(p.name) ?? "منتج",
+          text(p.category), text(p.barcode), shekels(p.cost_price), shekels(p.sell_price), p.qty, supplierIds.get(p.supplier_id) ?? null);
+        stats.products++;
+      }
+      for (const w of [...old.supplier_requested_products, ...old.missing_products_notes]) {
+        const status = String(w.status ?? "").toLowerCase();
+        const name = text(w.product_name ?? w.item_name);
+        if (!name || ["arrived", "received", "cancelled", "canceled", "done"].includes(status)) continue;
+        run("INSERT INTO wanted_items (shop_id, name, quantity, note, status) VALUES (?,?,?,?,?)", shopId, name, Math.max(1, Math.trunc(w.requested_qty ?? 1)), text(w.customer_note), status === "ordered" ? "ordered" : "wanted");
+        stats.wanted++;
+      }
+      // آخر إغلاق لكل رصيد، مشان يطلع افتتاحي أول يوم
+      const last = new Map();
+      for (const c of old.service_daily_inventory) if (!(last.get(c.provider)?.date >= c.date)) last.set(c.provider, c);
+      for (const c of last.values()) {
+        run("INSERT OR IGNORE INTO service_counts (shop_id, local_date, balance, opening, closing, note) VALUES (?,?,?,?,?,?)", shopId, day(c.date), c.provider,
+          shekels(c.opening_balance_cents), shekels(c.closing_balance_cents), text(c.notes));
+        stats.service_counts++;
+      }
+      run("INSERT INTO job_runs (shop_id, job, run_key) VALUES (?,?,?)", shopId, JOB, new Date().toISOString());
+      if (dryRun) throw undo;
+    });
+  } catch (e) { if (e !== undo) throw e; }
+  return stats;
+}
+
+const words = (name) => new Set(String(name).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+/** قديش الاسمين زي بعض (0 لـ 1). رقم موديل مختلف = مش نفس المنتج. */
+function likeness(a, b) {
+  const numbers = (s) => [...s].filter((w) => /\d/.test(w)).sort().join();
+  if (numbers(a) !== numbers(b)) return 0;
+  const common = [...a].filter((w) => b.has(w)).length;
+  return common / (a.size + b.size - common || 1);
+}
+
+/** المنتجات اللي بتستنى، ومع كل واحد المنتج الموجود اللي بيشبهه */
+export function moveList(shopId) {
+  const mine = all("SELECT id, name, sell_price, quantity FROM products WHERE shop_id = ? AND active = 1", shopId).map((p) => ({ ...p, words: words(p.name) }));
+  return all(`SELECT m.*, s.name AS supplier FROM move_products m LEFT JOIN suppliers s ON s.id = m.supplier_id WHERE m.shop_id = ? ORDER BY m.category, m.name`, shopId).map((m) => {
+    if (m.state !== "waiting") return { ...m, like: null };
+    const w = words(m.name);
+    let best = null, score = 0.6;
+    for (const p of mine) { const n = likeness(w, p.words); if (n >= score) { best = p; score = n; } }
+    return { ...m, like: best && { id: best.id, name: best.name, sell_price: best.sell_price, quantity: best.quantity, same: score === 1 } };
+  });
+}
+
+/**
+ * add: [{id, product_id}] (product_id = زيد كميته على منتج موجود، بدونه = منتج جديد)، skip/restore: [id].
+ * الموجود بيضل على سعره وتكلفته.
+ */
+export function decideMove(shopId, { add = [], skip = [], restore = [] }) {
+  return tx(() => {
+    for (const { id, product_id } of add) {
+      const m = one("SELECT * FROM move_products WHERE shop_id = ? AND id = ? AND state <> 'added'", shopId, id);
+      if (!m) continue;
+      // باركود مكرر بالقديم بضل لأول منتج
+      const code = m.barcode && !one("SELECT 1 FROM products WHERE shop_id = ? AND active = 1 AND scan_code = ?", shopId, m.barcode) ? m.barcode : null;
+      let target = product_id;
+      if (target) {
+        const p = getProduct(shopId, target);
+        if (!p?.active) throw new Error(`"${m.name}": المنتج اللي اخترته مش موجود`);
+        run("UPDATE products SET quantity = quantity + ?, scan_code = COALESCE(scan_code, ?), updated_at = datetime('now') WHERE id = ?", m.quantity, code, target);
+        logMovement(shopId, target, m.quantity, "move");
+      } else {
+        let name = m.name;
+        for (let n = 2; one("SELECT 1 FROM products WHERE shop_id = ? AND active = 1 AND name = ?", shopId, name); n++) name = `${m.name} (${n})`;
+        target = addProduct(shopId, { name, category: m.category, cost_price: m.cost, sell_price: m.price, quantity: m.quantity, supplier_id: m.supplier_id, scan_code: code, online: 0 }).id;
+      }
+      run("UPDATE move_products SET state = 'added', product_id = ? WHERE id = ?", target, id);
+    }
+    const mark = (ids, from, to) => { for (const id of ids) run("UPDATE move_products SET state = ? WHERE shop_id = ? AND id = ? AND state = ?", to, shopId, id, from); };
+    mark(skip, "waiting", "skipped");
+    mark(restore, "skipped", "waiting");
+    return { waiting: one("SELECT COUNT(*) AS n FROM move_products WHERE shop_id = ? AND state = 'waiting'", shopId).n };
+  });
+}

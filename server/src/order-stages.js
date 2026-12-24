@@ -60,7 +60,7 @@ export function removeOrderNote(shopId, id) {
 }
 
 /** yes، أو ليش ما وصل: never_wrote | day_over. null = البوت ما قال */
-const toldOf = ({ told, why } = {}) => (told === true ? "yes" : ["never_wrote", "day_over"].includes(why) ? why : null);
+export const toldOf = ({ told, why } = {}) => (told === true ? "yes" : ["never_wrote", "day_over"].includes(why) ? why : null);
 
 let sending = null;
 /** المراحل والملاحظات -> البوت. اللي ما وصل بينعاد كل دقيقة لمدة يوم. */
