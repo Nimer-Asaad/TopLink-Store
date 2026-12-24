@@ -610,3 +610,32 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS undo_log_op ON undo_log(op_id);
   CREATE INDEX IF NOT EXISTS undo_log_row ON undo_log(tbl, row_id);
 `);
+// تقارير تيلي لينك والمنصة وفرح نت من مواقعهم (إضافة كروم بمجلد extension). للمقارنة: مش محسوبة بالتقارير ولا بالكاش
+db.exec(`
+  CREATE TABLE IF NOT EXISTS provider_ops (
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    provider TEXT NOT NULL,          -- telelink | platform | farahnet
+    ref TEXT NOT NULL,               -- رقم العملية عندهم
+    at TEXT NOT NULL,                -- بتوقيت المحل YYYY-MM-DD HH:MM
+    name TEXT NOT NULL,
+    amount REAL NOT NULL,            -- سعرها للزبون عندهم
+    cost REAL NOT NULL,              -- اللي انخصم من رصيدنا
+    profit REAL NOT NULL,
+    phone TEXT NOT NULL,             -- الرقم أو اسم المشترك
+    status TEXT NOT NULL,            -- done | pending | cancelled | failed
+    balance_after REAL,
+    PRIMARY KEY (shop_id, provider, ref)
+  );
+  CREATE INDEX IF NOT EXISTS provider_ops_day ON provider_ops(shop_id, at);
+  -- آخر رصيد انقرأ بكل يوم
+  CREATE TABLE IF NOT EXISTS provider_balances (
+    shop_id INTEGER NOT NULL REFERENCES shops(id), provider TEXT NOT NULL, local_date TEXT NOT NULL, balance REAL NOT NULL,
+    PRIMARY KEY (shop_id, provider, local_date)
+  );
+  CREATE TABLE IF NOT EXISTS provider_sync (
+    shop_id INTEGER NOT NULL REFERENCES shops(id), provider TEXT NOT NULL,
+    synced_at TEXT,                  -- آخر نجاح
+    problem TEXT NOT NULL DEFAULT '', -- signed_out | closed
+    PRIMARY KEY (shop_id, provider)
+  );
+`);
