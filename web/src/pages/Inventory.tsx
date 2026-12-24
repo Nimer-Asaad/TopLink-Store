@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Skeleton } from "../ui";
 import { Upload, Picture } from "../Media";
@@ -70,6 +71,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
 /** shop = من وضع المحل: بيبلّش بالبضاعة الموجودة عندك، والمنتج الجديد بينزل مخفي عن الأونلاين */
 export default function Inventory({ shop }: { shop?: boolean }) {
   const m = useMoney();
+  const go = useNavigate();
   const {me,refresh}=useShop();
   const link=location.origin;
   const live=!!me!.shop.catalog_enabled;
@@ -187,6 +189,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
         <input placeholder="بحث بالاسم أو التصنيف أو الباركود" value={q} onChange={(e) => setQ(e.target.value)} />
         <label><input type="checkbox" style={{ width: "auto" }} checked={mine} onChange={(e) => setMine(e.target.checked)} /> اللي ضفتها أنا بس</label>
         <label><input type="checkbox" checked={out} onChange={(e) => setOut(e.target.checked)} /> اللي علّمتها غير متوفرة</label>
+        {shop && <button onClick={() => go("/shop/count")}>جرد وصور</button>}
         <button className="primary" onClick={() => setEdit("new")}>+ منتج جديد</button>
       </div>
       {!shop && <div className="toolbar">
