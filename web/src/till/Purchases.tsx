@@ -5,6 +5,8 @@ import { Picture } from "../Media";
 import { useShop } from "../shop";
 import type { Product } from "../types";
 import { ErrorBox, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
+import { Offers } from "./Offers";
+import { OldPurchases } from "./OldPurchases";
 import { printPurchase } from "./print";
 import { round, useAction, useSettled, when } from "./shared";
 import type { PurchaseBill, PurchaseRow, Supplier } from "./types";
@@ -71,6 +73,7 @@ export function NewPurchase({ suppliers, supplier, onClose, onDone }: { supplier
               <label><small>سعر البيع</small><input type="number" min="0" step="0.01" value={l.sell} onChange={(e) => change(l.key, { sell: e.target.value })} /></label>
               <b className="sum">{m(sum(l))}</b>
               <button type="button" className="ghost" aria-label={`شيل ${l.name}`} onClick={() => setLines(lines.filter((x) => x !== l))}><Trash2 size={17} /></button>
+              <Offers compact productId={l.product?.id} name={l.name} cost={Number(l.cost)} />
             </div>
           ))}</div>
           <datalist id="shop-categories">{[...new Set(products?.map((p) => p.category))].map((c) => c && <option key={c} value={c} />)}</datalist>
@@ -171,6 +174,7 @@ export default function Purchases() {
   const word = useSettled(q);
   const { data, error, reload } = useLoad(() => api.get<PurchaseRow[]>(`/pos/purchases?from=${range.from}&to=${range.to}&q=${encodeURIComponent(word)}`), [range, word]);
   const suppliers = useLoad(() => api.get<Supplier[]>("/pos/suppliers"));
+  const [old, setOld] = useState(false);
   const [show, setShow] = useState<number | null>(null);
   const [adding, setAdding] = useState<"bill" | "payment" | null>(null);
   const { busy, error: failed, act } = useAction();
@@ -179,12 +183,14 @@ export default function Purchases() {
   return (
     <>
       <div className="toolbar"><h1>فواتير المشتريات</h1><span className="spacer" /><button onClick={() => setAdding("payment")}>+ دفعة للمورد</button><button className="primary" onClick={() => setAdding("bill")}>+ فاتورة جديدة</button></div>
+      <div className="chips"><button className={old ? "" : "primary"} aria-pressed={!old} onClick={() => setOld(false)}>الفواتير</button><button className={old ? "primary" : ""} aria-pressed={old} onClick={() => setOld(true)}>سجل البرنامج القديم</button></div>
       <div className="toolbar bill-filter">
-        <input placeholder="اسم المورد أو رقم الفاتورة" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder={old ? "اسم المورد أو المنتج" : "اسم المورد أو رقم الفاتورة"} value={q} onChange={(e) => setQ(e.target.value)} />
         <Field label="من"><input type="date" max={range.to} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
         <Field label="إلى"><input type="date" min={range.from} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
         {(q || range.from || range.to) && <button onClick={() => { setQ(""); setRange({ from: "", to: "" }); }}>مسح الفلتر</button>}
       </div>
+      {old ? <OldPurchases q={q} {...range} /> : <>
       <ErrorBox error={error ?? failed} />
       {!data && !error && <Skeleton />}
       {bills.length > 0 && <p className="muted">{bills.length} فاتورة، مجموعها <b>{sum((b) => b.amount)}</b>، والمدفوع عليها <b>{sum((b) => b.paid)}</b>، والمتبقي <b>{sum((b) => b.left)}</b></p>}
@@ -203,6 +209,7 @@ export default function Purchases() {
             <button className="ghost" aria-label={`احذف دفعة ${b.supplier}`} disabled={busy} onClick={() => confirm(`حذف دفعة ${m(b.amount)} لـ${b.supplier}؟ للي انكتب بالغلط بس.`) && act(async () => { await api.del("/pos/supplier-payments/" + b.id); refresh(); })}><Trash2 size={16} /></button></span>
         </div>
       ))}</div>
+      </>}
       {show && <PurchaseDialog id={show} onClose={() => setShow(null)} onChange={refresh} />}
       {adding === "bill" && <NewPurchase suppliers={suppliers.data ?? []} onClose={() => setAdding(null)} onDone={refresh} />}
       {adding === "payment" && <PaymentDialog suppliers={suppliers.data ?? []} onClose={() => setAdding(null)} onDone={refresh} />}

@@ -1,5 +1,5 @@
 // نقل برنامج المحل القديم (Flutter: pos_store.sqlite). الموردين والديون والصيانة المفتوحة بينتقلوا دغري،
-// والمنتجات بتستنى بقائمة، وصاحب المحل بيختار شو يضيف. كلها بتنزل مخفية عن الأونلاين. الفواتير القديمة بتضل بالبرنامج القديم.
+// والمنتجات بتستنى بقائمة، وصاحب المحل بيختار شو يضيف. كلها بتنزل مخفية عن الأونلاين. فواتير الشراء بتيجي سجل للعرض بس، وفواتير البيع بتضل بالبرنامج القديم.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,9 +7,10 @@ import { DatabaseSync } from "node:sqlite";
 import { all, one, run, tx } from "../db.js";
 import { localDate, localToWa, round2 } from "../util.js";
 import { addProduct, getProduct, logMovement, receive } from "./inventory.js";
+import { saveOldPurchases } from "./offers.js";
 import { getShop } from "./shops.js";
 
-const JOB = "move_shop", EMPTY_JOB = "move_shop_empty";
+const JOB = "move_shop", EMPTY_JOB = "move_shop_empty", HISTORY_JOB = "move_shop_history";
 /** القديم بيخزّن بالأغورة، والتاريخ بالثواني أو بأجزاء الثانية */
 const shekels = (v) => round2(Number(v || 0) / 100);
 const dateOf = (v) => {
@@ -33,7 +34,7 @@ function readOld(file) {
       if (db.prepare("PRAGMA integrity_check").get().integrity_check !== "ok") throw new Error("ملف البيانات خربان");
       const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
       const rows = (t) => (tables.has(t) ? db.prepare(`SELECT * FROM "${t}" ORDER BY rowid`).all() : []);
-      return Object.fromEntries(["suppliers", "products", "customers", "debts", "purchases", "purchase_payments", "purchase_returns", "repairs", "repair_parts",
+      return Object.fromEntries(["suppliers", "products", "customers", "debts", "purchases", "purchase_payments", "purchase_returns", "purchase_items", "purchase_return_items", "repairs", "repair_parts",
         "supplier_requested_products", "missing_products_notes", "service_daily_inventory"].map((t) => [t, rows(t)]));
     } finally { db.close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -149,9 +150,35 @@ export function moveEmpty(shopId, file, { dryRun = false } = {}) {
   return { products: empty.length, below_zero: empty.filter((p) => p.qty < 0).length };
 }
 
-const words = (name) => new Set(String(name).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+/** بعد moveShop: فواتير الشراء والدفعات القديمة، سجل للعرض ولمقارنة الأسعار. ما بتلمس المخزون ولا حساب الموردين. */
+export function moveHistory(shopId, file, { dryRun = false } = {}) {
+  const done = (job) => one("SELECT 1 FROM job_runs WHERE shop_id = ? AND job = ?", shopId, job);
+  if (!done(JOB)) throw new Error("انقل بيانات المحل أول");
+  if (done(HISTORY_JOB)) throw new Error("سجل المشتريات انتقل من قبل");
+  const old = readOld(file);
+  const supplier = new Map(old.suppliers.map((s) => [s.id, text(s.name)])), product = new Map(old.products.map((p) => [p.id, p]));
+  const items = Map.groupBy(old.purchase_items, (i) => i.purchase_id), back = new Map(), backTotal = new Map();
+  for (const r of old.purchase_return_items) back.set(r.purchase_item_id, (back.get(r.purchase_item_id) ?? 0) + r.qty);
+  for (const r of old.purchase_returns) backTotal.set(r.purchase_id, (backTotal.get(r.purchase_id) ?? 0) + Number(r.total));
+  const bills = [
+    ...old.purchases.map((b) => ({
+      kind: "purchase", supplier: supplier.get(b.supplier_id) ?? "بدون مورد", amount: shekels(b.total), paid: shekels(b.paid), discount: shekels(b.discount),
+      returned: shekels(backTotal.get(b.id)), note: text(b.invoice_number), created_at: stamp(b.created_at),
+      lines: (items.get(b.id) ?? []).map((i) => ({ name: text(product.get(i.product_id)?.name) ?? "منتج", barcode: text(product.get(i.product_id)?.barcode), quantity: i.qty, unit_cost: shekels(i.unit_cost), returned: back.get(i.id) ?? 0 })),
+    })),
+    ...old.purchase_payments.map((p) => ({ kind: "payment", supplier: supplier.get(p.supplier_id) ?? "بدون مورد", amount: shekels(p.amount), paid: 0, discount: shekels(p.discount), returned: 0, note: text(p.description), created_at: stamp(p.payment_date), lines: [] })),
+  ].sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  if (!dryRun) tx(() => {
+    saveOldPurchases(shopId, bills);
+    run("INSERT INTO job_runs (shop_id, job, run_key) VALUES (?,?,?)", shopId, HISTORY_JOB, new Date().toISOString());
+  });
+  const total = (kind) => round2(bills.reduce((n, b) => n + (b.kind === kind ? b.amount : 0), 0));
+  return { purchases: old.purchases.length, items: bills.reduce((n, b) => n + b.lines.length, 0), purchases_total: total("purchase"), payments: old.purchase_payments.length, payments_total: total("payment") };
+}
+
+export const words = (name) => new Set(String(name).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/جفر/g, "كفر").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
 /** أرقام الاسم. رقم موديل مختلف = مش نفس المنتج. */
-const numbers = (s) => [...s].filter((w) => /\d/.test(w)).sort().join();
+export const numbers = (s) => [...s].filter((w) => /\d/.test(w)).sort().join();
 
 /**
  * بترجّع دالة بتلاقي أقرب منتج للاسم (تشابه 0.6 وفوق). الفهرس بالكلمة مشان نقارن بس مع اللي فيهم كلمة مشتركة:

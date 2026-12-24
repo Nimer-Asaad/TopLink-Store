@@ -4,6 +4,7 @@ import { all, one } from "./db.js";
 import { addDebt, customerProfile, listCustomers, payDebt, removeDebt, renameCustomer } from "./business/customers.js";
 import { joinProducts } from "./business/inventory.js";
 import { reverseService } from "./business/services.js";
+import { offers, oldPurchases } from "./business/offers.js";
 import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
 import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repairDetails, saveRepair, setRepairStage, undoDelivery } from "./business/shop-repairs.js";
 import { addOnlineExpense, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
@@ -52,6 +53,8 @@ export function shopRoutes(wrap) {
   r.patch("/suppliers/:id", wrap((req) => updateSupplier(req.shop.id, id(req), req.body)));
   r.get("/suppliers/:id", wrap((req) => supplierAccount(req.shop.id, id(req))));
   r.get("/purchases", wrap((req) => purchaseList(req.shop.id, { q: String(req.query.q ?? ""), from: String(req.query.from ?? ""), to: String(req.query.to ?? "") })));
+  r.get("/old-purchases", wrap((req) => oldPurchases(req.shop.id)));
+  r.get("/offers", wrap((req) => offers(req.shop.id, { product_id: Number(req.query.product_id || 0), name: String(req.query.name ?? "") })));
   r.get("/purchases/:id", wrap((req) => purchaseDetails(req.shop.id, id(req))));
   r.post("/purchases", wrap((req) => savePurchase(req.shop.id, req.body)));
   r.post("/purchases/:id/payment", wrap((req) => payPurchase(req.shop.id, id(req), req.body)));

@@ -23,7 +23,8 @@ const { listDebts, listCustomers, payDebt, customerProfile, renameCustomer } = a
 const { reverseService } = await import("../src/business/services.js");
 const { addOnlineExpense, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } = await import("../src/business/shop-report.js");
 const { storeReport } = await import("../src/business/reports.js");
-const { decideMove, lookalikes, moveEmpty, moveList, moveShop } = await import("../src/business/shop-move.js");
+const { offers, oldPurchases } = await import("../src/business/offers.js");
+const { decideMove, lookalikes, moveEmpty, moveHistory, moveList, moveShop } = await import("../src/business/shop-move.js");
 const { localDate } = await import("../src/util.js");
 
 let n = 0;
@@ -293,4 +294,42 @@ test("تبديل منتج المحل بمنتج المورد: كمية وحدة�
 
   assert.equal(joinProducts(shop, other.id, site.id).sell_price, 10);
   assert.equal(stock(shop, site.id), 16);
+});
+
+test("سجل المشتريات القديم للعرض بس، ومنه ومن مواقع الموردين بيطلع سعر المنتج عند كل واحد", () => {
+  const file = path.join(dir, "history.sqlite"), old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE suppliers (id, name); INSERT INTO suppliers VALUES ('s','مورد نابلس'), ('t','مورد رام الله');
+    CREATE TABLE products (id, name, barcode, category, supplier_id, sell_price, cost_price, qty);
+    INSERT INTO products VALUES ('p','جفر سداسي','55','كفرات','s',2000,500,3), ('q','شاشة A12',NULL,NULL,NULL,1,1,0);
+    CREATE TABLE purchases (id, supplier_id, invoice_number, total, paid, discount, created_at);
+    INSERT INTO purchases VALUES ('b1','s',NULL,1000,400,100,1772400000), ('b2','s',NULL,1200,0,0,1782400000), ('b3','t',NULL,350,0,0,1782500000), ('b4',NULL,'9',700,700,0,1782600000);
+    CREATE TABLE purchase_items (id, purchase_id, product_id, qty, unit_cost, line_total);
+    INSERT INTO purchase_items VALUES ('i1','b1','p',2,500,1000), ('i2','b2','p',2,600,1200), ('i3','b3','p',1,350,350), ('i4','b4','q',1,700,700);
+    CREATE TABLE purchase_returns (id, purchase_id, supplier_id, total); INSERT INTO purchase_returns VALUES ('r','b1','s',500);
+    CREATE TABLE purchase_return_items (id, purchase_item_id, qty); INSERT INTO purchase_return_items VALUES ('ri','i1',1);
+    CREATE TABLE purchase_payments (id, purchase_id, supplier_id, amount, description, payment_date, discount); INSERT INTO purchase_payments VALUES ('pp',NULL,'s',300,'كاش',1782700000,0);`);
+  old.close();
+  const shop = newShop();
+  assert.throws(() => moveHistory(shop, file), /أول/);
+  moveShop(shop, file);
+  const before = all("SELECT * FROM supplier_ledger WHERE shop_id = ?", shop);
+  assert.deepEqual(moveHistory(shop, file, { dryRun: true }), { purchases: 4, items: 4, purchases_total: 32.5, payments: 1, payments_total: 3 });
+  assert.equal(oldPurchases(shop).length, 0, "التجربة ما بتكتب");
+  moveHistory(shop, file);
+  assert.throws(() => moveHistory(shop, file), /من قبل/);
+  assert.deepEqual(all("SELECT * FROM supplier_ledger WHERE shop_id = ?", shop), before, "حساب المورد ما بيتغير");
+  const list = oldPurchases(shop);
+  assert.deepEqual(list.map((b) => [b.kind, b.supplier, b.amount]), [["payment", "مورد نابلس", 3], ["purchase", "بدون مورد", 7], ["purchase", "مورد رام الله", 3.5], ["purchase", "مورد نابلس", 12], ["purchase", "مورد نابلس", 10]]);
+  assert.deepEqual([list[4].paid, list[4].discount, list[4].returned, list[4].lines[0].returned], [4, 1, 5, 1]);
+
+  const site = addProduct(shop, { name: "كفر سداسي شفاف", cost_price: 4, sell_price: 15 }), atoz = addSupplier(shop, { name: "A to Z" });
+  run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available)
+       VALUES (?,?,'atoz-9','c9','كفر','كفرات','كفرات','[]','[]',0,15,1)`, site.id, shop);
+  run("INSERT INTO supplier_prices (shop_id, product_id, supplier_id, unit_cost, kind) VALUES (?,?,?,4,'quote')", shop, site.id, atoz.id);
+  const brief = (o) => o.map((x) => [x.supplier, x.cost, x.same, !!x.bought]);
+  assert.deepEqual(brief(offers(shop, { name: "جفر سداسي" })), [["مورد رام الله", 3.5, true, true], ["مورد نابلس", 6, true, true], ["A to Z", 4, false, false]], "آخر سعر من كل مورد، والجفر هو الكفر");
+  // بعد التبديل السجل القديم بيصير للمنتج اللي ضل
+  decideMove(shop, { add: [{ id: moveList(shop).find((x) => x.name === "جفر سداسي").id, product_id: site.id }] });
+  assert.deepEqual(brief(offers(shop, { product_id: site.id })), [["مورد رام الله", 3.5, true, true], ["A to Z", 4, true, false], ["مورد نابلس", 6, true, true]]);
+  assert.deepEqual(offers(shop, { name: "" }), []);
 });

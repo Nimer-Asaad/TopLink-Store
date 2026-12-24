@@ -563,3 +563,30 @@ db.exec(`
     product_id INTEGER REFERENCES products(id)
   );
 `);
+
+// فواتير الشراء والدفعات من برنامج المحل القديم: سجل للعرض وللأسعار، مش محسوبة بالمخزون ولا بالديون
+db.exec(`
+  CREATE TABLE IF NOT EXISTS old_purchases (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    kind TEXT NOT NULL,              -- purchase | payment
+    supplier TEXT NOT NULL,
+    amount REAL NOT NULL,
+    paid REAL NOT NULL,
+    discount REAL NOT NULL,
+    returned REAL NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS old_purchase_items (
+    id INTEGER PRIMARY KEY,
+    purchase_id INTEGER NOT NULL REFERENCES old_purchases(id),
+    move_id INTEGER REFERENCES move_products(id), -- ومنه المنتج اللي صار إله هون
+    name TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    unit_cost REAL NOT NULL,
+    returned INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS old_purchase_items_bill ON old_purchase_items(purchase_id);
+  CREATE INDEX IF NOT EXISTS old_purchase_items_move ON old_purchase_items(move_id);
+`);

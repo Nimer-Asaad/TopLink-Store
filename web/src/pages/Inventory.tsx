@@ -4,6 +4,7 @@ import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Skeleton } from "../ui";
 import { CleanSwitch, Upload, Picture, useClean } from "../Media";
 import { useShop } from "../shop";
+import { Offers } from "../till/Offers";
 import { SwapDialog, swapProduct } from "../till/Swap";
 import { api } from "../api";
 import type { Product } from "../types";
@@ -56,6 +57,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
         </select></Field>
         <Field label="التصنيف"><input {...bind("category")} /></Field>
         <Field label="سعر التكلفة"><input type="number" {...bind("cost_price")} /></Field>
+        <Offers productId={product?.id} name={v.name} cost={num(v.cost_price) ?? 0} />
         <Field label="سعر البيع"><input type="number" {...bind("sell_price")} /></Field>
         <Field label={product && product.supplied !== null ? "الكمية اللي عندك (بتقدر تتركها صفر)" : "الكمية"}><input type="number" {...bind("quantity")} /></Field>
         {!!product?.held&&<p className="muted">غيرها {product.held} محجوز لطلبات أونلاين.</p>}

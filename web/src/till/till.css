@@ -690,7 +690,7 @@ td.long {
   align-content: start;
   justify-items: start;
   padding: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 12px;
 }
 .swap-pair .stays {
@@ -698,4 +698,71 @@ td.long {
 }
 .swap-price small {
   display: block;
+}
+
+/* أسعار الموردين */
+.trader-prices {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.trader-prices .ghost {
+  justify-self: start;
+  height: auto;
+  min-height: 0;
+  padding: 2px 4px;
+  font-size: 13px;
+}
+.trader-prices .cheaper {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warn, #b45309) 14%, transparent);
+  font-size: 14px;
+}
+.trader-prices .cheaper small {
+  display: block;
+}
+.trader-prices ul {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.trader-prices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.trader-prices li.less {
+  border-color: var(--good, #15803d);
+}
+.trader-prices li small {
+  display: block;
+}
+.buy-row > .trader-prices {
+  grid-column: 2 / -1;
+}
+.trader-prices li > b {
+  white-space: nowrap;
+}
+.form > .trader-prices {
+  grid-column: 1 / -1;
+}
+/* .buy-row .ghost بالتلفون بتحرّك كبسة الحذف، مش هاي */
+.buy-row > .trader-prices .ghost {
+  grid-area: auto;
+}
+@media (max-width: 900px) {
+  .buy-row > .trader-prices {
+    grid-column: 1 / -1;
+  }
 }
