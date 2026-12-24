@@ -121,9 +121,11 @@ test("طلب تسلّم: إلغاء، أو تجربة بتطلع من التقا
   assert.deepEqual([pieces(), onlineReport(shop.id, today, today).profit, storeReport(shop.id, today, today).orders.count], [0, 120, 1]);
   const gone = await call("POST", `/customer-orders/${id}/move`, { status: "cancelled", trial: true });
   assert.deepEqual([pieces(), onlineReport(shop.id, today, today).count, storeReport(shop.id, today, today).orders.count, storeReport(shop.id, today, today).sales.count], [1, 0, 0, 0], "القطعة اللي كانت بالمحل رجعت، واللي من المستودع لا");
-  assert.equal(one("SELECT stage_sent FROM customer_orders WHERE id = ?", id).stage_sent, "cancelled", "الزبون ما بيوصله إشي");
+  const sent = () => one("SELECT stage_sent FROM customer_orders WHERE id = ?", id).stage_sent;
+  assert.notEqual(sent(), "cancelled", "البوت لازم يعرف إنه انلغى بعد التسليم");
+  run("UPDATE customer_orders SET stage_sent = 'cancelled' WHERE id = ?", id);
   await undo(gone.op);
-  assert.deepEqual([pieces(), onlineReport(shop.id, today, today).profit, one("SELECT status, stage_sent FROM customer_orders WHERE id = ?", id).stage_sent], [0, 120, "completed"]);
+  assert.deepEqual([pieces(), onlineReport(shop.id, today, today).profit, sent(), one("SELECT status FROM customer_orders WHERE id = ?", id).status], [0, 120, "cancelled", "completed"], "والرجوع كمان بينبعث للبوت");
   await call("POST", `/customer-orders/${id}/move`, { status: "cancelled", goods: true });
   assert.deepEqual([pieces(), onlineReport(shop.id, today, today).profit, storeReport(shop.id, today, today).orders.cancelled], [3, 0, 1]);
   await assert.rejects(call("POST", `/customer-orders/${id}/move`, { status: "confirmed" }), /من قبل/);
@@ -132,6 +134,7 @@ test("طلب تسلّم: إلغاء، أو تجربة بتطلع من التقا
   await undo(moved.op);
   assert.deepEqual({ ...one("SELECT status, stage_sent FROM customer_orders WHERE id = ?", open) }, { status: "pending", stage_sent: "pending" });
   cancelOrder(shop.id, open, { trial: true });
+  assert.equal(one("SELECT stage_sent FROM customer_orders WHERE id = ?", open).stage_sent, "cancelled", "طلب مفتوح: ولا خبر");
   assert.equal(pieces(), 3);
   // طلبين متل بعض ورا بعض: كل واحد بياخد قطعه هو بس
   const [x, y] = [order(), order()];

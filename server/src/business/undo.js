@@ -114,8 +114,12 @@ export function undo(shopId, opId) {
       const debt = { sales: "sale", repairs: "repair", service_transactions: "service" }[l.tbl];
       if (debt && after(op, "customer_debts", "source_type = ? AND source_id = ?", debt, l.row_id)) throw later(op, l);
     }
-    // الرجوع لورا ما بينبعث للزبون
-    for (const l of log) if (["customer_orders", "repairs"].includes(l.tbl) && l.before?.status !== l.after?.status) run(`UPDATE ${l.tbl} SET stage_sent = status, customer_told = NULL WHERE rowid = ?`, l.row_id);
+    for (const l of log) {
+      if (!["customer_orders", "repairs"].includes(l.tbl) || l.before?.status === l.after?.status) continue;
+      // إلغاء بعد التسليم والرجوع عنه: البوت بيعدّل أرقامه بدون ما يحكي مع الزبون. غير هيك الرجوع لورا ما بينبعث.
+      const quiet = l.tbl === "customer_orders" && [l.before?.status, l.after?.status].sort().join() === "cancelled,completed";
+      run(`UPDATE ${l.tbl} SET customer_told = NULL, updated_at = datetime('now') ${quiet ? "" : ", stage_sent = status"} WHERE rowid = ?`, l.row_id);
+    }
     run("UPDATE undo_ops SET undone_at = datetime('now') WHERE id = ?", opId);
     if (op.undoes) run("UPDATE undo_ops SET undone_at = NULL WHERE id = ?", op.undoes);
   });
