@@ -44,6 +44,14 @@ export async function call<T>(path: string, body?: unknown): Promise<T> {
 export const MAX_QTY = 999;
 export type Sellable = Item & { price: number };
 export const canBuy = (i: Item): i is Sellable => i.available && i.price !== null;
+
+export function coverProducts(cards: Card[], selected: string[] = []): Card[] {
+  const available = cards.filter(card => card.image && card.items.some(canBuy));
+  const pinned = selected.flatMap(id => available.find(card => card.id === id) ?? []);
+  if (pinned.length) return pinned.slice(0, 3);
+  const categories = [...new Set(cards.map(card => card.category))];
+  return categories.flatMap(name => available.find(card => card.category === name) ?? []).slice(0, 3);
+}
 export const money = (agorot: number, currency: string) =>
   `${(agorot / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
 

@@ -8,7 +8,7 @@ import { Picture } from "../Media";
 import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
 import { appear, Banner, BannerProducts, Brands, flyToBasket, WhatsappButton } from "./Highlights";
-import { call, canBuy, COPY, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
+import { call, canBuy, COPY, coverProducts, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
 import { Pager } from "./Pager";
 import { ProductDialog } from "./ProductDialog";
 
@@ -140,11 +140,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
     const card = cards.find((entry) => entry.id === id && entry.items.some(canBuy));
     return card ? [card] : [];
   }).slice(0, 4);
-  const selectedBanner = (shop.banner?.products ?? []).flatMap(id => cards.find(c => c.id === id && c.image && c.items.some(canBuy)) ?? []);
-  const heroProducts = selectedBanner.length ? selectedBanner : categories.slice(0, 4).flatMap((name) => {
-    const card = cards.find((entry) => entry.category === name && entry.image && entry.items.some(canBuy));
-    return card ? [card] : [];
-  });
+  const heroProducts = coverProducts(cards, shop.banner?.products);
   if (params.has("account")) {
     const target = `/store/${shop.id}`;
     return <Navigate replace to={params.get("account") === "error" ? target + "/account?google=error" : target} />;

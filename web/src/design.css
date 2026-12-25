@@ -211,6 +211,36 @@ aside nav {
 .page .table-wrap tbody tr:hover {
   background: var(--tint);
 }
+.analytics-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
+  gap: 12px;
+  margin-block: 16px;
+}
+.analytics-summary button {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 16px;
+  text-align: start;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.analytics-summary button[aria-pressed="true"] { border-color: var(--primary); background: var(--tint); }
+.analytics-summary svg { color: var(--primary); }
+.analytics-summary strong { font-size: 30px; line-height: 1.2; }
+.analytics-trend { padding: 16px; }
+.analytics-trend h2 { font-size: 19px; margin-block: 0 12px; }
+.analytics-chart { display: flex; align-items: end; gap: 4px; direction: ltr; }
+.analytics-point { flex: 1 1 0; min-width: 0; text-align: center; color: var(--muted); }
+.analytics-point small { display: block; white-space: nowrap; font-size: 10px; }
+.analytics-plot { display: flex; align-items: end; justify-content: center; height: 112px; border-block-end: 1px solid var(--line); }
+.analytics-plot span { width: min(75%, 32px); border-radius: 5px 5px 0 0; background: var(--primary); }
+.analytics-daily { display: flex; align-items: center; gap: 8px; margin-block: 24px 6px; }
+.banner-admin-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 12px; margin-block: 12px 20px; }
+.banner-admin-preview figure { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.banner-admin-preview .picture { height: 100px; border-radius: 8px; }
+.banner-admin-preview figcaption { padding: 6px; font-weight: 700; overflow-wrap: anywhere; }
 button.primary,
 .welcome a.primary,
 [data-theme="dark"] aside nav a.active {
