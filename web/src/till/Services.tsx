@@ -62,7 +62,8 @@ function SiteOps({ ops, names, partners, counted, onSaved }: { ops: SiteOp[]; pa
   const done = ops.filter((o) => o.status === "done");
   const { busy, error, act } = useAction();
   const [open, setOpen] = useState<SiteOp | null>(null);
-  const mark = (list: SiteOp[], partner: number | "shop" | null, said: string) => act(async () => { await api.post("/pos/services/mark", { ops: list.map(({ provider, ref }) => ({ provider, ref })), partner }); toast(said); onSaved(); });
+  const [note, setNote] = useState("");
+  const mark = (list: SiteOp[], partner: number | "shop" | null, said: string) => act(async () => { await api.post("/pos/services/mark", { ops: list.map(({ provider, ref }) => ({ provider, ref })), partner, note }); toast(said); setNote(""); onSaved(); });
   // الإضافة ما شافت حدا بيشتغل ع الموقع من جهاز المحل وقتها
   const unsure = ops.filter((o) => o.here === 0 && !o.marked && o.sold === null && (o.status === "done" || o.status === "pending"));
   return (
@@ -72,6 +73,7 @@ function SiteOps({ ops, names, partners, counted, onSaved }: { ops: SiteOp[]; pa
       {unsure.length > 0 && <div className="card site-ask">
         <b>{unsure.length === 1 ? "في عملية ما انعملت" : `في ${unsure.length} عمليات ما انعملوا`} من كروم المحل. مين عملها؟</b>
         <span className="muted">{unsure.map((o) => `${o.at.slice(11)} ${m(o.amount)}`).join(" · ")}</span>
+        <Field label="لمين؟ ملاحظة، مش لازم"><input placeholder="باسل، رصيد" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="actions">{partners.map((p) => <button key={p.id} disabled={busy} onClick={() => mark(unsure, p.id, `انحطت على حساب ${p.name}`)}>{p.name}، برا المحل</button>)}{!partners.length && <Link to="/shop/accounts">اكتب الأسماء بالحسابات ←</Link>}
           <button disabled={busy} onClick={() => mark(unsure, "shop", "تمام، من المحل")}>من المحل</button></div>
         {unsure.length > 1 && <small className="muted">إذا مش كلهم لنفس الواحد، علّم كل عملية لحالها من الجدول.</small>}
@@ -83,7 +85,7 @@ function SiteOps({ ops, names, partners, counted, onSaved }: { ops: SiteOp[]; pa
           <tr key={o.provider + o.ref} className={o.status === "done" ? "" : "off"}><td>{o.at.slice(11)}</td><td>{names[o.provider]}</td><td>{o.name} {STATUS[o.status] && <span className="badge bad">{STATUS[o.status]}</span>}</td>
             <td dir="auto">{o.phone}</td><td>{m(o.sold ?? o.owes ?? o.amount)}</td><td>{m(o.cost)}</td><td>{m(round((o.sold ?? o.owes ?? o.amount) - o.cost))}</td>
             <td className="acts">{o.sold !== null ? <span className="badge good">انباعت بنقطة البيع</span>
-              : o.partner ? <><span className="badge warn">على {o.partner}</span><button className="ghost" disabled={busy} onClick={() => mark([o], null, "رجعت من المحل")}>شيلها</button></>
+              : o.partner ? <><span className="badge warn">على {o.partner}{o.note && <>، <bdi>{o.note}</bdi></>}</span><button className="ghost" disabled={busy} onClick={() => setOpen(o)}>عدّل</button><button className="ghost" disabled={busy} onClick={() => mark([o], null, "رجعت من المحل")}>شيلها</button></>
               : (o.status === "done" || o.status === "pending") && <button disabled={busy} onClick={() => setOpen(o)}>برا المحل</button>}</td></tr>
         ))}</tbody>
       </table></div>
@@ -95,15 +97,17 @@ function SiteOps({ ops, names, partners, counted, onSaved }: { ops: SiteOp[]; pa
 function OutsideDialog({ op, partners, onClose, onSaved }: { op: SiteOp; partners: Partner[]; onClose: () => void; onSaved: () => void }) {
   const m = useMoney();
   const { busy, error, act } = useAction();
-  const [amount, setAmount] = useState(String(op.amount));
+  const [amount, setAmount] = useState(String(op.owes ?? op.amount));
+  const [note, setNote] = useState(op.note ?? "");
   const save = (p: Partner) => act(async () => {
-    await api.post("/pos/services/mark", { ops: [{ provider: op.provider, ref: op.ref }], partner: p.id, amount });
+    await api.post("/pos/services/mark", { ops: [{ provider: op.provider, ref: op.ref }], partner: p.id, amount, note });
     toast(`انحطت على حساب ${p.name}`); onSaved();
   });
   return (
     <Modal title="مين شحنها من برا المحل؟" onClose={onClose}>
       <p>{op.name} · {op.phone} · الساعة {op.at.slice(11)}</p>
       <Field label="المبلغ اللي لازم يوصل المحل"><input type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+      <Field label="لمين؟ ملاحظة، مش لازم"><input autoFocus placeholder="باسل، رصيد" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       <p className="muted">بتنزل على حسابه لحد ما يسددها. ربحها {m(round(Number(amount) - op.cost))} بينحسب للمحل.</p>
       <ErrorBox error={error} />
       <div className="actions">{partners.map((p) => <button key={p.id} className="primary" disabled={busy || amount === ""} onClick={() => save(p)}>{p.name}</button>)}{!partners.length && <Link to="/shop/accounts">اكتب الأسماء بالحسابات أول ←</Link>}</div>

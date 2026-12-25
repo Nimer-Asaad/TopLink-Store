@@ -262,6 +262,8 @@ addColumn("contacts", "last_inbound_at", "TEXT");
 // قالب واتساب (Template) لكل محل، للرسايل اللي بتطلع برّا نافذة الـ 24 ساعة
 addColumn("shops", "wa_template_name", "TEXT");
 addColumn("shops", "wa_template_lang", "TEXT");
+addColumn("shops", "meta_pixel_id", "TEXT");
+addColumn("shops", "tiktok_pixel_id", "TEXT");
 
 db.exec(`
 -- رسايل واتساب اللي وصلت (مشان ما نعالج نفس الرسالة مرتين لما ميتا تعيد الإرسال)
@@ -596,6 +598,70 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS old_purchase_items_bill ON old_purchase_items(purchase_id);
   CREATE INDEX IF NOT EXISTS old_purchase_items_move ON old_purchase_items(move_id);
 `);
+// فواتير الموردين من صورة بالواتساب (business/bot-bills.js): key من البوت حتى ما تدخل مرتين، وbill_names شو اسم منتجنا عند كل مورد
+db.exec(`
+  CREATE TABLE IF NOT EXISTS bot_bills (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    key TEXT NOT NULL,
+    op_id INTEGER, -- undo_ops
+    answer TEXT NOT NULL,
+    undone INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (shop_id, key)
+  );
+  CREATE TABLE IF NOT EXISTS bill_names (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+    name_key TEXT NOT NULL,
+    code TEXT,
+    product_id INTEGER NOT NULL REFERENCES products(id)
+  );
+  CREATE INDEX IF NOT EXISTS bill_names_shop ON bill_names(shop_id, name_key);
+  -- مرتجع للمورد من الواتساب (business/bot-returns.js). settled = كم قطعة وصل بدالها أو انخصم حقها
+  CREATE TABLE IF NOT EXISTS supplier_returns (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    quantity INTEGER NOT NULL,
+    settled INTEGER NOT NULL DEFAULT 0,
+    unit_cost REAL NOT NULL,
+    reason TEXT,
+    way TEXT NOT NULL, -- swap | money
+    local_date TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+// دفعات بيبلّغ عنها العمال للبوت (business/bot-payments.js). ما بتدخل بأي حساب قبل ما صاحب المحل يوافق. المبالغ بالأغورة
+db.exec(`
+  CREATE TABLE IF NOT EXISTS payment_workers (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (shop_id, phone)
+  );
+  CREATE TABLE IF NOT EXISTS payment_reports (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    key TEXT NOT NULL,
+    worker TEXT NOT NULL,
+    worker_phone TEXT NOT NULL,
+    kind TEXT NOT NULL, -- customer | supplier
+    ref TEXT NOT NULL,
+    name TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    discount INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'waiting', -- waiting | approved | refused
+    worker_told INTEGER NOT NULL DEFAULT 0,
+    decided_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (shop_id, key)
+  );
+`);
 // النواقص (business/wanted.js): منتج من عنا، ومين دخل لحاله لما خلص، وقديش كان موجود وقتها
 addColumn("wanted_items", "product_id", "INTEGER");
 addColumn("wanted_items", "auto", "INTEGER NOT NULL DEFAULT 0");
@@ -606,6 +672,11 @@ db.exec("CREATE INDEX IF NOT EXISTS offer_matches_b ON offer_matches(shop_id, b)
 // جواب صاحب المحل: منتجه نفس منتج المورد أو لا (business/twins.js). model = الموديل أو السعة بدون اللون
 db.exec("CREATE TABLE IF NOT EXISTS twins (id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL, product_id INTEGER NOT NULL, card_id TEXT NOT NULL, model TEXT NOT NULL, same INTEGER NOT NULL, UNIQUE (product_id, card_id, model))");
 addColumn("twins", "typed", "INTEGER NOT NULL DEFAULT 0"); // سعر الموقع كتبه صاحب المحل من نافذة المقارنة
+// صور وشرح بتستنى موافقة صاحب المحل (business/finds.js). state: queued | ready | none | done | skipped. الصور نفسها بـproduct_images
+db.exec(`CREATE TABLE IF NOT EXISTS product_finds (
+  id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL, product_id INTEGER NOT NULL UNIQUE, name TEXT NOT NULL, why TEXT NOT NULL, rank INTEGER NOT NULL, batch TEXT,
+  state TEXT NOT NULL DEFAULT 'queued', pictures TEXT NOT NULL DEFAULT '[]', about TEXT, tries INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
 // حسابات الأونلاين مع الموردين ومع المحل (business/online-accounts.js)
 db.exec(`CREATE TABLE IF NOT EXISTS online_ledger (
   id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL, supplier_id INTEGER, kind TEXT NOT NULL, order_id INTEGER, product_id INTEGER, name TEXT, quantity INTEGER,
@@ -699,25 +770,28 @@ db.exec(`
     UNIQUE (shop_id, provider, ref)
   );
 `);
+addColumn("provider_marks", "note", "TEXT"); // لمين انشحنت
+addColumn("provider_days", "bills", "INTEGER NOT NULL DEFAULT 0"); // 1 = وانقرأت فواتير تيلي لينك كمان
 // الخدمات المحسوبة بالأرباح، كل عملية مرة وحدة. اليوم اللي انقرأ تقريره بينحسب من الموقع، والمكتوب بالإيد بيضل للدين وللكاش بس.
-// فواتير تيلي لينك مش بتقريرهم، فبتضل من المكتوب.
+// فواتير تيلي لينك تقرير لحاله: المكتوب منها بيضل محسوب باليوم اللي ما انقرأت فواتيره (provider_days.bills).
 // بالبرنامج القديم ربح تيلي لينك كان ينكتب مجموع بالدخل الجانبي، وملاحظته "تيلي لينك".
 // عملية موقع انباعت من نقطة البيع (op_ref) بتنحسب من البيعة: اللي دفعه الزبون ناقص تكلفتها. وعملية "برا المحل" بالمبلغ اللي عليه.
-// used = قديش نزّلت من الرصيد: تيلي لينك بيخصم التكلفة، والباقي لسا ما تأكدنا فبيضل السعر.
+// used = قديش نزّلت من الرصيد: تيلي لينك والمنصة بيخصموا التكلفة، وفرح نت لسا ما تأكدنا فبيضل السعر.
 db.exec(`
   DROP VIEW IF EXISTS counted_services;
   CREATE VIEW counted_services AS
     SELECT t.shop_id, t.id, NULL AS ref, t.category, CASE WHEN t.op_ref IS NULL THEN t.provider ELSE CASE t.balance WHEN 'telelink' THEN 'تيليلينك' WHEN 'platform' THEN 'المنصة' ELSE 'فرح نت' END || ' · من الموقع' END AS provider, t.balance, t.amount, t.profit, t.local_date,
-        IFNULL((SELECT CASE o.provider WHEN 'telelink' THEN o.cost ELSE o.amount END FROM provider_ops o WHERE o.shop_id = t.shop_id AND o.provider = t.balance AND o.ref = t.op_ref), t.amount) AS used
+        IFNULL((SELECT CASE WHEN o.provider IN ('telelink', 'platform') THEN o.cost ELSE o.amount END FROM provider_ops o WHERE o.shop_id = t.shop_id AND o.provider = t.balance AND o.ref = t.op_ref), t.amount) AS used
       FROM service_transactions t
       WHERE t.status = 'done' AND CASE WHEN t.op_ref IS NOT NULL
         THEN EXISTS (SELECT 1 FROM provider_ops o WHERE o.shop_id = t.shop_id AND o.provider = t.balance AND o.ref = t.op_ref AND o.status IN ('done', 'pending'))
-        ELSE t.provider = 'تيليلينك · فواتير' OR NOT EXISTS
+        ELSE NOT EXISTS
           (SELECT 1 FROM provider_days d JOIN provider_sync y USING (shop_id, provider) WHERE y.counts = 1 AND d.shop_id = t.shop_id AND d.day = t.local_date
+            AND (d.bills = 1 OR t.provider IS NOT 'تيليلينك · فواتير')
             AND d.provider = CASE WHEN t.category = 'side' AND t.old_id IS NOT NULL AND (t.note LIKE '%تيلي لينك%' OR t.note LIKE '%تلي لينك%') THEN 'telelink' ELSE t.balance END) END
     UNION ALL
     SELECT o.shop_id, NULL, o.ref, 'site', CASE o.provider WHEN 'telelink' THEN 'تيليلينك' WHEN 'platform' THEN 'المنصة' ELSE 'فرح نت' END || ' · من الموقع', o.provider,
-        IFNULL(k.amount, o.amount), IFNULL(k.amount - o.cost, o.profit), substr(o.at, 1, 10), CASE o.provider WHEN 'telelink' THEN o.cost ELSE o.amount END
+        IFNULL(k.amount, o.amount), IFNULL(k.amount - o.cost, o.profit), substr(o.at, 1, 10), CASE WHEN o.provider IN ('telelink', 'platform') THEN o.cost ELSE o.amount END
       FROM provider_ops o JOIN provider_days d ON d.shop_id = o.shop_id AND d.provider = o.provider AND d.day = substr(o.at, 1, 10)
         JOIN provider_sync y ON y.shop_id = o.shop_id AND y.provider = o.provider
         LEFT JOIN provider_marks k ON k.shop_id = o.shop_id AND k.provider = o.provider AND k.ref = o.ref

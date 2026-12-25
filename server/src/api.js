@@ -1,9 +1,11 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
-import {connect,disconnect,dashboard as offersPage,moderate,saveRules,seenAlerts,sync} from "./commerce.js";
+import {connect,disconnect,dashboard as offersPage,moderate,saveRules,seenAlerts,storefrontAnalytics,sync} from "./commerce.js";
 import { connectLogix, decideLogix, disconnectLogix, logixStatus, refreshLogix } from "./logix-sync.js";
 import { connectOvi, decideOvi, disconnectOvi, oviStatus, refreshOvi } from "./ovi-sync.js";
 import { publicRoutes, savePhoto, saveProduct } from "./storefront.js";
+import { bannerSettings, openShop, readCatalog, saveBanner } from "./store.js";
+import { customerRoutes, googleOwnerShop, listStorefrontAccounts, setStorefrontAccountActive } from "./customer-auth.js";
 import { priceHistory, savePrice } from "./business/prices.js";
 import { profitShare } from "./business/share.js";
 import express from "express";
@@ -28,6 +30,7 @@ import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisit
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { askBot } from "./bot-client.js";
 import { answerTwin, findTwins, setOnlinePrice, twinsOf } from "./business/twins.js";
+import { approveFind, askFind, findOf, findsOf, noticeNew, skipFind, startSweep, workFinds } from "./business/finds.js";
 import { operations, recorded, titleOf, undo } from "./business/undo.js";
 import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
@@ -36,6 +39,7 @@ import { localDate, utcFrom } from "./util.js";
 import { addPart, finishVideo, startVideo, videoState } from "./videos.js";
 
 const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id) });
+const goFind = (id) => void workFinds(id).catch((e) => console.error("[finds]", e.message));
 const wrap = (fn) => async (req, res) => {
   try {
     const name = req.method !== "GET" && req.shop && titleOf(req);
@@ -50,6 +54,13 @@ const wrap = (fn) => async (req, res) => {
 
 // Optional single-shop deployment using the existing POS session service.
 async function auth(req, res, next) {
+  const googleShop = googleOwnerShop(req);
+  if (googleShop) {
+    if (!["GET", "HEAD"].includes(req.method) &&
+      (!req.is("application/json") || req.get("origin") !== process.env.PUBLIC_APP_URL)) return res.sendStatus(403);
+    const shop = getShop(googleShop);
+    return shop ? authorizeOwner(shop, req, next) : res.sendStatus(503);
+  }
   if (process.env.POS_SESSION_URL) {
     const cookie = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith("pos_session="));
     if (!cookie) return res.sendStatus(401);
@@ -86,6 +97,7 @@ function authorizeOwner(shop,req,next) {
 const today = (shop) => localDate(shop.timezone);
 export function apiRouter() {
   const r = express.Router();
+  customerRoutes(r, openShop);
   publicRoutes(r);
   r.use(express.json({ limit: "2mb" }), auth);
 
@@ -94,6 +106,14 @@ export function apiRouter() {
     shop: publicShop(req.shop), repair_statuses: REPAIR_STATUS, service_categories: SERVICE_CATEGORIES, service_plans:SERVICE_PLANS,
   })));
   r.get("/commerce",wrap(req=>dashboard(req.shop.id)));
+  r.get("/store-analytics", wrap(req => storefrontAnalytics(req.shop.id)));
+  r.get("/store-accounts", wrap(req => listStorefrontAccounts(req.shop.id)));
+  r.post("/store-accounts/:id", wrap(req => setStorefrontAccountActive(req.shop.id, Number(req.params.id), req.body.active)));
+  r.get("/store-banner", wrap(req => ({
+    ...bannerSettings(req.shop.id),
+    options: readCatalog(req.shop.id).filter(c => c.image).map(({ id, name }) => ({ id, name })),
+  })));
+  r.post("/store-banner", wrap(req => saveBanner(req.shop.id, req.body)));
   r.post("/commerce",wrap(req=>{saveRules(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.post("/commerce/reviews",wrap(req=>{moderate(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.post("/commerce/alerts-seen",wrap(req=>{seenAlerts(req.shop.id,req.body.last);return dashboard(req.shop.id)}));
@@ -112,8 +132,15 @@ export function apiRouter() {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
       "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",
       "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled",
-      "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name", "sell_short"];
+      "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name", "sell_short",
+      "meta_pixel_id", "tiktok_pixel_id"];
     const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
+    for (const key of ["meta_pixel_id", "tiktok_pixel_id"]) {
+      if (!(key in patch)) continue;
+      const clean = typeof patch[key] === "string" ? patch[key].trim() : "";
+      if (clean && !/^[a-zA-Z0-9_-]{4,64}$/.test(clean)) throw new Error("معرّف البيكسل غير صالح");
+      patch[key] = clean || null;
+    }
     parseAreas(patch.delivery_areas); // بيرفض السطر الغلط قبل الحفظ
     return { shop: publicShop(updateShop(req.shop.id, patch)) };
   }));
@@ -196,6 +223,13 @@ export function apiRouter() {
   r.get("/twins/find", wrap((req) => findTwins(req.shop.id, Number(req.query.product), String(req.query.q ?? ""))));
   r.post("/twins/price", wrap((req) => setOnlinePrice(req.shop.id, Number(req.body?.product_id), req.body?.price)));
   r.post("/twins", wrap((req) => answerTwin(req.shop.id, req.body)));
+  r.get("/finds", wrap((req) => findsOf(req.shop.id)));
+  r.get("/finds/of/:product", wrap((req) => findOf(req.shop.id, Number(req.params.product))));
+  r.post("/finds/start", wrap((req) => { const started = startSweep(req.shop.id); goFind(req.shop.id); return started; }));
+  r.post("/finds/ask", wrap((req) => { askFind(req.shop.id, Number(req.body?.product_id)); goFind(req.shop.id); return { ok: true }; }));
+  r.post("/finds/notice", wrap((req) => { noticeNew(req.shop.id); goFind(req.shop.id); return { ok: true }; }));
+  r.post("/finds/:id/approve", wrap((req) => approveFind(req.shop.id, Number(req.params.id), req.body ?? {})));
+  r.post("/finds/:id/skip", wrap((req) => skipFind(req.shop.id, Number(req.params.id))));
   r.post("/products/:id/kinds", wrap((req) => addKinds(req.shop.id, Number(req.params.id), req.body)));
   r.post("/products/show", wrap((req) => showMany(req.shop.id, req.body.ids)));
   r.post("/products/:id/online", wrap((req) => setOnline(req.shop.id, Number(req.params.id), !!req.body.online, !!req.body.whole)));

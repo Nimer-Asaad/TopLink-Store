@@ -9,6 +9,7 @@ import "./styles.css";
 import "./design.css";
 import "./till/till.css";
 import { StorePage } from "./store/Store";
+import { CustomerAccount } from "./store/CustomerAccount";
 document.documentElement.dataset.theme="light";
 
 if("serviceWorker" in navigator && import.meta.env.PROD)void navigator.serviceWorker.register("/sw.js").catch(()=>{});
@@ -17,6 +18,7 @@ createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/store/:id" element={<StorePage/>}/>
+        <Route path="/store/:id/account" element={<CustomerAccount/>}/>
         <Route path="*" element={<ShopProvider><App/></ShopProvider>}/>
       </Routes>
     </BrowserRouter>

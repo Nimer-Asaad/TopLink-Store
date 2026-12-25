@@ -62,11 +62,11 @@ interface SiteSums { count: number; amount: number; cost: number; profit: number
 /** من تقرير الموقع نفسه (تيلي لينك، المنصة، فرح نت). read = انقرأ هاد اليوم، counts = ربحه محسوب من الموقع. */
 export interface SiteDay extends SiteSums { month: SiteSums; balance: number | null; synced_at: string | null; problem: "" | "signed_out" | "closed" | "error"; read: boolean; since: string | null; gaps: number; counts: boolean; missing: number }
 export interface SiteOp { provider: string; ref: string; at: string; name: string; amount: number; cost: number; profit: number; phone: string; status: "done" | "pending" | "cancelled" | "failed";
-  /** 1 = من كروم المحل، 0 = لأ */ here: 0 | 1 | null; /** marked بدون partner = تأكد إنها من المحل */ marked: 0 | 1; partner_id: number | null; partner: string | null; owes: number | null; /** بقديش انباعت من نقطة البيع */ sold: number | null }
+  /** 1 = من كروم المحل، 0 = لأ */ here: 0 | 1 | null; /** marked بدون partner = تأكد إنها من المحل */ marked: 0 | 1; partner_id: number | null; partner: string | null; owes: number | null; /** لمين انشحنت */ note: string | null; /** بقديش انباعت من نقطة البيع */ sold: number | null }
 /** server/src/business/partners.js. balance = اللي عليه للمحل، وبالسالب إله */
 export interface Partner { id: number; name: string; role: "owner" | "worker"; balance: number }
 export interface PartnerEntry {
-  id: number | null; provider: string | null; ref: string | null; kind: "goods" | "cash" | "payment" | "topup"; name: string | null; quantity: number | null; amount: number; note: string | null; local_date: string;
+  id: number | null; provider: string | null; ref: string | null; kind: "goods" | "cash" | "payment" | "topup"; name: string | null; quantity: number | null; amount: number; note: string | null; phone: string | null; local_date: string;
 }
 export interface Expense { id: number; name: string | null; amount: number; local_date: string }
 export interface Split { owner: string; worker: string; third: number; two_thirds: number; expenses: Expense[]; spent: number; left: number }

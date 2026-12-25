@@ -75,7 +75,7 @@ export function addService(shopId, s) {
     `INSERT INTO service_transactions (shop_id, category, provider, customer_name, reference, amount,
                    provider_cost, profit, note, local_date, balance, sale_id, op_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     shopId,
-    site ? "recharge" : cat,
+    site ? (site.ref.startsWith("bill-") ? "bill" : "recharge") : cat,
     site ? `${BALANCES[site.provider]} · ${site.name}` : plan?.[0] || s.provider || null,
     s.customer_name || null,
     s.reference || null,

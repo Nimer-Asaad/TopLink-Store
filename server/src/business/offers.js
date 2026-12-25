@@ -34,7 +34,7 @@ export function offers(shopId, { product_id = 0, name = "" }) {
 }
 
 /** g = {id, name}، بدون id = منتج قديم ما انضاف. سعره بموقع المورد هسا، وآخر شراء من كل مورد */
-function pricesOf(shopId, g) {
+export function pricesOf(shopId, g) {
   const found = [], add = (o, bought) => found.push({ supplier: o.supplier, cost: o.unit_cost, bought, available: bought ? null : o.available });
   const site = g.id && one(`SELECT s.name AS supplier, h.unit_cost, (t.listed AND t.available) AS available FROM supplier_prices h JOIN suppliers s ON s.id = h.supplier_id JOIN store_items t ON t.product_id = h.product_id
     WHERE h.shop_id = ? AND h.product_id = ? AND h.kind = 'quote' ORDER BY h.id DESC LIMIT 1`, shopId, g.id);

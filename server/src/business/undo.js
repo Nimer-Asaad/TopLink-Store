@@ -7,7 +7,7 @@ import { getShop } from "./shops.js";
 
 const TABLES = ["products", "store_items", "suppliers", "supplier_ledger", "supplier_prices", "supplier_orders", "purchase_returns", "sales", "sale_items", "sale_returns",
   "stock_movements", "customer_debts", "debt_payments", "contacts", "service_transactions", "partners", "partner_entries", "provider_marks", "service_counts", "repairs", "repair_parts", "customer_orders", "order_notes",
-  "expenses", "online_expenses", "online_ledger", "wanted_items", "move_products", "twins", "shops", "store_rules", "store_reviews"];
+  "expenses", "online_expenses", "online_ledger", "wanted_items", "move_products", "bill_names", "supplier_returns", "twins", "shops", "store_rules", "store_reviews"];
 /** ما بينحفظوا أبداً */
 const SECRET = { shops: ["api_key", "wa_token", "telegram_chat_id", "wa_phone_number_id", "webhook_url"] };
 /** بيتغيروا لحالهم (البوت، المزامنة)، فما بنقارنهم وما بنرجّعهم */
@@ -21,7 +21,8 @@ let current = null, columns = null;
 db.function("undo_op", () => current);
 
 function ready() {
-  if (columns) return;
+  // أول عملية جوّا tx وفشلت: الـ ROLLBACK شال الـ triggers معها، فمننعملها من جديد
+  if (columns && one("SELECT 1 FROM temp.sqlite_master WHERE name = 'undo_shops_INSERT'")) return;
   columns = new Map();
   for (const t of TABLES) {
     const cols = all(`PRAGMA main.table_info(${t})`).map((c) => c.name).filter((c) => !SECRET[t]?.includes(c));
@@ -61,10 +62,11 @@ function describe(shopId, log) {
   const m = (n) => money(n, getShop(shopId).currency);
   const first = (t, test = () => true) => log.filter((l) => l.tbl === t).map((l) => ({ ...(l.after ?? l.before), id: l.row_id, was: l.before, now: l.after })).find(test);
   const parts = [];
-  const order = first("customer_orders", (o) => o.was?.status !== o.now?.status), repair = first("repairs"), sale = first("sales", (s) => s.was?.total !== s.now?.total), bill = first("supplier_ledger"), pay = first("debt_payments");
+  const order = first("customer_orders", (o) => o.was?.status !== o.now?.status), repair = first("repairs"), sale = first("sales", (s) => s.was?.total !== s.now?.total), bill = first("supplier_ledger"), pay = first("debt_payments"), back = first("supplier_returns");
   if (order) parts.push(`طلب #${order.id}`, order.customer_name, m(order.total), order.trial ? "تجربة" : ORDER_STATUS[order.status]);
   else if (repair) parts.push(`تصليح #${repair.id}`, repair.device, repair.customer_name);
   else if (sale) parts.push(`فاتورة #${sale.id}`, m(sale.was && sale.now ? sale.was.total - sale.now.total : sale.total), sale.customer_name);
+  else if (back) parts.push(one("SELECT name FROM suppliers WHERE id = ?", back.supplier_id)?.name, `${back.was ? back.now?.settled - back.was.settled : back.quantity}× ${one("SELECT name FROM products WHERE id = ?", back.product_id)?.name}`);
   else if (bill) parts.push(one("SELECT name FROM suppliers WHERE id = ?", bill.supplier_id)?.name, bill.invoice_no, m(bill.amount));
   else if (pay) parts.push(pay.customer_name, m(pay.amount));
   const online = !parts.length && first("online_ledger");
@@ -74,7 +76,7 @@ function describe(shopId, log) {
   const nameOf = (id) => one("SELECT name FROM partners WHERE id = ?", id)?.name;
   const entry = !parts.length && first("partner_entries");
   if (entry) parts.push(nameOf(entry.partner_id), { goods: "بضاعة", cash: "كاش من الجارور", payment: "سدد" }[entry.kind], entry.name && `${entry.quantity}× ${entry.name}`, m(entry.amount));
-  if (!parts.length && marks.length) parts.push(nameOf(marks.at(-1).partner_id) ?? "من المحل", `${new Set(marks.map((k) => k.provider + k.ref)).size} عملية`);
+  if (!parts.length && marks.length) parts.push(nameOf(marks.at(-1).partner_id) ?? "من المحل", `${new Set(marks.map((k) => k.provider + k.ref)).size} عملية`, marks.at(-1).note);
   if (parts.length) return parts.filter(Boolean).join(" · ");
   const debt = first("customer_debts"), spent = first("online_expenses") ?? first("expenses"), named = first("wanted_items") ?? first("contacts") ?? first("suppliers");
   if (debt) return [debt.customer_name, m(debt.amount)].filter(Boolean).join(" · ");
@@ -212,7 +214,7 @@ const TITLES = {
   "POST /pos/online-expenses": ["مصروف أونلاين", ONLINE], "DELETE /pos/online-expenses/:id": ["حذف مصروف أونلاين", ONLINE],
   "POST /pos/online-accounts/:id": ["حساب أونلاين", ONLINE], "PATCH /pos/online-entries/:id": ["تعديل حساب أونلاين", ONLINE], "DELETE /pos/online-entries/:id": ["حذف من حساب أونلاين", ONLINE],
   "POST /customer-orders/:id/move": ["حركة طلب", ONLINE], "POST /customer-orders/:id/from-shop": ["قطعة من المحل لطلب", ONLINE], "POST /customer-orders/:id/notes": ["ملاحظة على طلب", ONLINE], "DELETE /order-notes/:id": ["حذف ملاحظة", ONLINE],
-  "POST /products": ["منتج جديد", ""], "POST /products/:id/kinds": ["أصناف لمنتج", ""], "PATCH /products/:id": ["تعديل منتج", ""], "DELETE /products/:id": ["حذف منتج", ""], "POST /products/:id/availability": ["متوفر أو لا", ""], "POST /products/:id/online": ["عرض أو إخفاء منتج", ""], "POST /products/show": ["عرض منتجات للزباين", ""], "POST /twins": ["نفس منتج المورد أو لا", ""], "POST /twins/price": ["سعر الأونلاين", ""],
+  "POST /products": ["منتج جديد", ""], "POST /products/:id/kinds": ["أصناف لمنتج", ""], "PATCH /products/:id": ["تعديل منتج", ""], "DELETE /products/:id": ["حذف منتج", ""], "POST /products/:id/availability": ["متوفر أو لا", ""], "POST /products/:id/online": ["عرض أو إخفاء منتج", ""], "POST /products/show": ["عرض منتجات للزباين", ""], "POST /twins": ["نفس منتج المورد أو لا", ""], "POST /twins/price": ["سعر الأونلاين", ""], "POST /finds/:id/approve": ["صورة وشرح لمنتج", ""],
   "PATCH /shop": ["الإعدادات", ""], "POST /commerce": ["العروض والأرباح", ONLINE], "POST /commerce/reviews": ["التقييمات", ONLINE],
 };
 /** الملاحظة اللي انبعثت للزبون ما بترجع، فما منحفظها */

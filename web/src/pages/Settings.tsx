@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {Commerce} from "./Commerce";
 import { api } from "../api";
+import { Workers } from "./Workers";
 import { useShop } from "../shop";
 import { ErrorBox, Field, toast, useForm } from "../ui";
 
@@ -11,6 +12,7 @@ export default function Settings() {
     name: s.name, currency: s.currency, store_whatsapp: s.store_whatsapp || "", store_contact: s.store_contact || "",
     store_hours: s.store_hours || "", delivery_areas: s.delivery_areas || "",
     receipt_phone: s.receipt_phone || "", receipt_address: s.receipt_address || "", receipt_footer: s.receipt_footer || "", receipt_format: s.receipt_format || "80mm", partner_name: s.partner_name || "",
+    meta_pixel_id: s.meta_pixel_id || "", tiktok_pixel_id: s.tiktok_pixel_id || "",
   });
   const [short, setShort] = useState(!!s.sell_short);
   const [err, setErr] = useState<string | null>(null);
@@ -40,6 +42,18 @@ export default function Settings() {
         <Field label="مناطق التوصيل، كل منطقة بسطر: الاسم = السعر = متى بيوصل بعد ما يصير المنتج بالمحل"><textarea rows={4} {...bind("delivery_areas")} placeholder={"الضفة الغربية = 20 = ثاني يوم أو اللي بعده\nالقدس = 30"} /></Field>
       </div>
       <div className="card" style={{ marginTop: 12 }}>
+        <h3>📣 ربط الإعلانات (Meta &amp; TikTok Pixel)</h3>
+        <div className="form">
+          <Field label="Meta Pixel ID (فيسبوك وإنستغرام)">
+            <input {...bind("meta_pixel_id")} dir="ltr" placeholder="123456789012345" />
+          </Field>
+          <Field label="TikTok Pixel ID">
+            <input {...bind("tiktok_pixel_id")} dir="ltr" placeholder="CXXXXXXXXXXXXXXXXX" />
+          </Field>
+        </div>
+        <small className="muted">بعد الحفظ، يتم إرسال أحداث التصفح، عرض المنتج، الإضافة للسلة، وإتمام الطلب تلقائياً لحسابك الإعلاني.</small>
+      </div>
+      <div className="card" style={{ marginTop: 12 }}>
         <h3>🧾 المحل: الفاتورة والتقارير</h3>
         <div className="form">
           <Field label="نوع الورق"><select {...bind("receipt_format")}><option value="80mm">طابعة فواتير 80 ملم</option><option value="a4">ورق A4</option></select></Field>
@@ -52,6 +66,7 @@ export default function Settings() {
       </div>
       <ErrorBox error={err} />
       <div className="actions"><button className="primary" onClick={save}>حفظ</button></div>
+      <Workers />
       <Commerce id={s.id}/>
     </>
   );

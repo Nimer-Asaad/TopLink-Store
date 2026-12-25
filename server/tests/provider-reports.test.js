@@ -54,6 +54,16 @@ test("تيلي لينك: الربح هو السعر ناقص التكلفة، و
   assert.match(r.asked[1], /from=2026-12-01&to=2026-12-24$/);
 });
 
+test("فواتير تيلي لينك: رقمها الثابت المخفي، مش رقم السطر", async () => {
+  const row = (x) => ({ id: '<span class="none">160389</span>000002', source: "Web", mobile: "0560000002", price: "68", cost_price: "66.98", date: "2026-12-25 | 06:53 PM", balance: "353.68", code: "2", status: "", tools: "", ...x });
+  const r = readers("https://b1.linkpay.ps", () => [row(), row({ id: '<span class="none">160375</span>000001', code: "5" })]);
+  const ops = plain(await r.telelinkBills("2026-12-25", "2026-12-25"));
+  assert.deepEqual(ops[0], { ref: "bill-160389", at: "2026-12-25 18:53", name: "فاتورة أوريدو", phone: "0560000002", amount: 68, cost: 66.98, profit: 1.02, status: "done", balance_after: 353.68 });
+  assert.deepEqual([ops[1].ref, ops[1].status], ["bill-160375", "failed"]);
+  assert.match(r.asked[0], /action=ReportsBills&type=&from=2026-12-25&to=2026-12-25$/);
+  await assert.rejects(readers("https://b1.linkpay.ps", () => [row({ id: "000002" })]).telelinkBills("2026-12-25", "2026-12-25"), /رقم الفاتورة/);
+});
+
 test("المنصة: كل يوم لحاله، شحن وحزم، وصفحات ورا بعض", async () => {
   const row = (reference, x) => ({ reference, transDate: "23/12/2026 21:34", totalAmount: "20.0", commissionAmount: "0.6", mobileNumber: "00970590000001", processingStatus: "ناجحة", isReversed: "لا", ...x });
   const days = [];
@@ -148,6 +158,14 @@ test("ربح الخدمات من الموقع: كل عملية مرة وحدة،
   assert.deepEqual(total(), [3, 130, 2.4, 7.4]);
   side("صيانة", "x3"); side("تيلي لينك", null);
   assert.equal(total()[3], 87.4);
+  // انقرأت الفواتير كمان: المكتوبة بالإيد (1.5) بتوقف، وفاتورة الموقع بتدخل مرة وحدة
+  const bill = op("bill-9", { amount: 100, cost: 98.5, profit: 1.5 });
+  send(shop, { bills: true, ops: [op("1"), op("2", { status: "failed" }), bill] });
+  assert.equal(total()[3], 87.4);
+  assert.equal(shopDay(shop, today).rows.filter((x) => !x.uncounted && x.profit === 1.5).length, 1);
+  // قراءة بدون فواتير ما بترجّعها للمكتوب، وما بتحكي إنها راحت
+  send(shop);
+  assert.deepEqual([total()[3], serviceCount(shop, today).balances.find((b) => b.balance === "telelink").site.missing], [87.4, 0]);
   setSiteProfit(shop, "telelink", false);
   assert.deepEqual(total(), [3, 160, 3.3, 168.3]);
   assert.throws(() => setSiteProfit(shop, "platform", true));

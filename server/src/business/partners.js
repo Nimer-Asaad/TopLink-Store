@@ -39,8 +39,8 @@ export function partnerOf(shopId, id) {
 export function partnerAccount(shopId, id) {
   const p = partnerOf(shopId, id);
   return { ...p, entries: all(`SELECT * FROM (
-      SELECT id, NULL AS provider, NULL AS ref, kind, name, quantity, amount, note, local_date, created_at FROM partner_entries WHERE partner_id = ?
-      UNION ALL SELECT NULL, o.provider, o.ref, 'topup', o.name, NULL, k.amount, o.phone, substr(o.at, 1, 10), k.created_at FROM ${MARKS} WHERE k.partner_id = ?
+      SELECT id, NULL AS provider, NULL AS ref, kind, name, quantity, amount, note, NULL AS phone, local_date, created_at FROM partner_entries WHERE partner_id = ?
+      UNION ALL SELECT NULL, o.provider, o.ref, 'topup', o.name, NULL, k.amount, k.note, o.phone, substr(o.at, 1, 10), k.created_at FROM ${MARKS} WHERE k.partner_id = ?
     ) ORDER BY local_date DESC, created_at DESC LIMIT 500`, p.id, p.id) };
 }
 
@@ -55,7 +55,8 @@ export function addPartnerEntry(shopId, id, { kind, amount: value, product_id, q
       const item = getProduct(shopId, Number(product_id)), n = Number(quantity ?? 1);
       if (!item?.active) throw new Error("اختار المنتج");
       if (!Number.isInteger(n) || n < 1) throw new Error("الكمية غلط");
-      if (item.quantity < n) throw new Error(`"${item.name}" موجود منه ${item.quantity} بس`);
+      // زي البيع: الجرد لسا مش خالص، فبتنزل تحت الصفر وبتطلع بصفحة الجرد
+      if (item.quantity < n && !getShop(shopId).sell_short) throw new Error(`"${item.name}" موجود منه ${item.quantity} بس`);
       cents ??= agorot(item.cost_price * n);
       if (!cents) throw new Error(`"${item.name}" ما إله تكلفة مكتوبة، اكتب المبلغ`);
       Object.assign(row, { product_id: item.id, name: item.name, quantity: n });

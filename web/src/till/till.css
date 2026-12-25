@@ -1007,3 +1007,11 @@ td.long {
     grid-column: span 2;
   }
 }
+.pos .stock-low {
+  color: var(--warn);
+  font-weight: 700;
+}
+.account th,
+.account td {
+  padding-inline: 8px;
+}

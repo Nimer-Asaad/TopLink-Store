@@ -4,6 +4,7 @@ export interface Shop {
   info: string; morning_time: string; report_time: string; telegram_chat_id: string | null;
   wa_phone_number_id: string | null; has_whatsapp_token: boolean; wa_template_name: string | null; wa_template_lang: string | null;
   receipt_phone: string | null; receipt_address: string | null; receipt_footer: string | null; receipt_format: string | null;
+  meta_pixel_id?: string | null; tiktok_pixel_id?: string | null;
 }
 export interface Me {
   shop: Shop;

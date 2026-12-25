@@ -31,6 +31,19 @@ globalThis.toplinkReaders ??= (() => {
     throw new Error(/permission/i.test(text) ? "الموقع ما سمح بقراءة التقرير" : "الموقع رد بإشي مش مفهوم");
   };
 
+  const STATUS = { 2: "done", 1: "pending", 3: "cancelled" };
+  /** 2026-12-1 | 05:04 PM */
+  const telelinkTime = (date) => {
+    const t = /^(\d{4})-(\d{1,2})-(\d{1,2}) \| (\d{1,2}):(\d\d) ([AP])M$/.exec(date);
+    if (!t) throw new Error("تاريخ مش مفهوم بالتقرير");
+    const two = (n) => String(n).padStart(2, "0");
+    return `${t[1]}-${two(t[2])}-${two(t[3])} ${two((Number(t[4]) % 12) + (t[6] === "P" ? 12 : 0))}:${t[5]}`;
+  };
+  const telelinkSums = (r) => ({
+    amount: number(r.price), cost: number(r.cost_price), profit: cents(number(r.price) - number(r.cost_price)),
+    status: STATUS[r.code] ?? "failed", balance_after: r.balance == null ? null : number(r.balance),
+  });
+
   async function telelink(from, to) {
     const home = await ask("/home/");
     const balance = /id="userBalance"[^>]*>\s*([\d.,-]+)/.exec(home)?.[1];
@@ -39,18 +52,19 @@ globalThis.toplinkReaders ??= (() => {
     if (!Array.isArray(rows)) throw new Error("الموقع رد بإشي مش مفهوم");
     return {
       balance: number(balance),
-      ops: rows.map((r) => {
-        // 2026-12-1 | 05:04 PM
-        const t = /^(\d{4})-(\d{1,2})-(\d{1,2}) \| (\d{1,2}):(\d\d) ([AP])M$/.exec(r.date);
-        if (!t) throw new Error("تاريخ مش مفهوم بالتقرير");
-        const hour = (Number(t[4]) % 12) + (t[6] === "P" ? 12 : 0), two = (n) => String(n).padStart(2, "0");
-        return {
-          ref: String(r.order_id), at: `${t[1]}-${two(t[2])}-${two(t[3])} ${two(hour)}:${t[5]}`, name: plain(String(r.Service_Name || r.Service_type)),
-          amount: number(r.price), cost: number(r.cost_price), profit: cents(number(r.price) - number(r.cost_price)), phone: plain(String(r.profits ?? "")),
-          status: { 2: "done", 1: "pending", 3: "cancelled" }[r.code] ?? "failed", balance_after: r.balance == null ? null : number(r.balance),
-        };
-      }),
+      ops: rows.map((r) => ({ ref: String(r.order_id), at: telelinkTime(r.date), name: plain(String(r.Service_Name || r.Service_type)), phone: plain(String(r.profits ?? "")), ...telelinkSums(r) })),
     };
+  }
+
+  /** فواتير أوريدو تقرير لحاله عندهم، وبيرد من صفحته بس. رقم الفاتورة الثابت مخفي قبل رقم السطر: <span class="none">160389</span>000002 */
+  async function telelinkBills(from, to) {
+    const rows = json(await ask(`/Ajax.php?action=ReportsBills&type=&from=${from}&to=${to}`));
+    if (!Array.isArray(rows)) throw new Error("الموقع رد بإشي مش مفهوم");
+    return rows.map((r) => {
+      const id = /class="none">\s*(\d+)\s*</.exec(r.id)?.[1];
+      if (!id) throw new Error("رقم الفاتورة مش مفهوم بالتقرير");
+      return { ref: "bill-" + id, at: telelinkTime(r.date), name: "فاتورة أوريدو", phone: plain(String(r.mobile ?? "")), ...telelinkSums(r) };
+    });
   }
 
   async function platform(from, to) {
@@ -104,5 +118,5 @@ globalThis.toplinkReaders ??= (() => {
     return { balance: number(sum_2), ops };
   }
 
-  return { telelink, platform, farahnet, SignedOut };
+  return { telelink, telelinkBills, platform, farahnet, SignedOut };
 })();
