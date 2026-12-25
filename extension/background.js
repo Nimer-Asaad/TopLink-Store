@@ -1,7 +1,7 @@
 // كل ربع ساعة: بيقرأ تقرير كل موقع من صفحته المفتوحة وبيحفظه بـ TopLink من صفحة TopLink المفتوحة.
 // ما بيحفظ كلمات سر وما بيدخل على الحسابات: إذا الموقع طلّعك بينبهك، وإنت بتدخل.
 const SITES = {
-  telelink: { name: "تيلي لينك", match: "https://b1.linkpay.ps/*", open: "https://b1.linkpay.ps/home/", reports: "https://b1.linkpay.ps/operations/" },
+  telelink: { name: "تيلي لينك", match: "https://b1.linkpay.ps/*", open: "https://b1.linkpay.ps/home/", reports: "https://b1.linkpay.ps/operations/", bills: "https://b1.linkpay.ps/invoice-reports/" },
   platform: { name: "المنصة", match: "https://business.jawwalpay.ps/*", open: "https://business.jawwalpay.ps/merchant/index" },
   farahnet: { name: "فرح نت", match: "http://213.6.16.41/*", open: "http://213.6.16.41/resellers/_app/" },
 };
@@ -50,9 +50,9 @@ async function awake(tab) {
   throw new Error("الصفحة ما فتحت");
 }
 
-/** تيلي لينك ما بيعطي التقرير إلا من صفحة تقاريره: بنفتحها بصفحة لحالها ورا، وبنضل نقرأ منها. */
-async function reportsTab(p, tabs) {
-  const url = SITES[p].reports, ready = url ? tabs.filter((t) => t.url?.startsWith(url)) : tabs;
+/** تيلي لينك ما بيعطي كل تقرير إلا من صفحته: بنفتحها بصفحة لحالها ورا، وبنضل نقرأ منها. */
+async function reportsTab(url, tabs) {
+  const ready = url ? tabs.filter((t) => t.url?.startsWith(url)) : tabs;
   if (ready.length) return awake(ready.find((t) => !t.discarded) ?? ready[0]);
   const { id } = await chrome.tabs.create({ url, active: false, windowId: tabs[0].windowId });
   for (let i = 0; i < 30; i++) {
@@ -86,9 +86,11 @@ async function run(p, quick = false) {
   const tabs = await chrome.tabs.query({ url: SITES[p].match });
   if (!tabs.length) return problem(p, "closed");
   await save(p, { running: Date.now(), tab: 0 });
-  const tab = await reportsTab(p, tabs);
+  // أول مرة بنقرأ الفواتير: من أول الشهر
+  const fresh = !!SITES[p].bills && !s.bills;
+  const tab = await reportsTab(SITES[p].reports, tabs);
   await chrome.tabs.update(tab.id, { autoDiscardable: false });
-  await save(p, { running: Date.now(), tab: tab.id, ...(quick && s.until === day() ? { from: day(), to: day() } : period(p, s.until)) });
+  await save(p, { running: Date.now(), tab: tab.id, ...(quick && s.until === day() && !fresh ? { from: day(), to: day() } : period(p, fresh ? null : s.until)) });
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["readers.js", "site.js"] });
 }
 
@@ -116,12 +118,41 @@ async function jobOf(tabId) {
 async function arrived({ provider, from, to, result, signedOut, error }, tabId) {
   if (!SITES[provider] || (await load(provider)).tab !== tabId) return;
   if (!result) return problem(provider, signedOut ? "signed_out" : "error", error);
+  const bills = SITES[provider].bills ? await readBills(provider, from, to) : null;
+  if (bills?.signedOut) return problem(provider, "signed_out");
+  if (bills?.ops) result.ops.push(...bills.ops);
   const seen = await load("used");
   for (const o of result.ops) o.here = here(o.at, seen[provider] ?? [], seen.since);
-  const sent = await send({ provider, from, to, ...result });
+  const sent = await send({ provider, from, to, bills: !!bills?.ops, ...result });
   if (sent) return problem(provider, "toplink", sent);
-  await save(provider, { running: 0, problem: "", detail: "", until: to, synced: Date.now(), balance: result.balance });
+  // الشحنات انحفظت، والفواتير بترجع تنقرأ من نفس اليوم المرة الجاي
+  if (bills?.error) return problem(provider, "error", "الفواتير: " + bills.error);
+  await save(provider, { running: 0, problem: "", detail: "", until: to, bills: !!bills, synced: Date.now(), balance: result.balance });
   await badge();
+}
+
+/** فواتير تيلي لينك من صفحتها: { ops } أو { signedOut } أو { error } */
+async function readBills(p, from, to) {
+  let tab;
+  try {
+    tab = await reportsTab(SITES[p].bills, await chrome.tabs.query({ url: SITES[p].match }));
+    await chrome.tabs.update(tab.id, { autoDiscardable: false });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["readers.js"] });
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id }, args: [from, to],
+      func: async (from, to) => {
+        try { return { ops: await toplinkReaders.telelinkBills(from, to) }; }
+        catch (e) { return e instanceof toplinkReaders.SignedOut ? { signedOut: true } : { error: e.message }; }
+      },
+    });
+    if (!result) throw new Error("ما انقرأت");
+    if (result.error) await chrome.tabs.reload(tab.id);
+    return result;
+  } catch (e) {
+    // صفحة ما فتحت بتضل على غلط كروم: بنحمّلها للمرة الجاي
+    if (tab) await chrome.tabs.reload(tab.id).catch(() => {});
+    return { error: e.message };
+  }
 }
 
 /** بيبعث من صفحة TopLink نفسها، بدخولك إنت عليها. بيرجّع الغلط أو "" */
