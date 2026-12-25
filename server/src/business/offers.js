@@ -39,21 +39,7 @@ export function offers(shopId, { product_id = 0, name = "" }) {
     }
   }
   near.sort((a, b) => b.score - a.score || a.words.size - b.words.size);
-  const found = [];
-  for (const g of near.slice(0, 40)) {
-    const add = (o, bought) => found.push({ supplier: o.supplier, cost: o.unit_cost, name: g.name, image_url: g.image_url ?? null, same: g.same, bought, available: bought ? null : o.available });
-    const site = g.id && one(`SELECT s.name AS supplier, h.unit_cost, (t.listed AND t.available) AS available FROM supplier_prices h JOIN suppliers s ON s.id = h.supplier_id JOIN store_items t ON t.product_id = h.product_id
-      WHERE h.shop_id = ? AND h.product_id = ? AND h.kind = 'quote' ORDER BY h.id DESC LIMIT 1`, shopId, g.id);
-    if (site) add(site, null);
-    const bought = [
-      ...(g.id ? all(`SELECT s.name AS supplier, h.unit_cost, h.created_at FROM supplier_prices h JOIN suppliers s ON s.id = h.supplier_id
-        WHERE h.shop_id = ? AND h.product_id = ? AND h.kind = 'purchase'`, shopId, g.id) : []),
-      ...all(`SELECT o.supplier, i.unit_cost, o.created_at FROM old_purchase_items i JOIN old_purchases o ON o.id = i.purchase_id LEFT JOIN move_products m ON m.id = i.move_id
-        WHERE o.shop_id = ? AND ${g.id ? "m.product_id = ?" : "m.product_id IS NULL AND i.name = ?"}`, shopId, g.id ?? g.name),
-    ].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-    const last = new Set();
-    for (const b of bought) if (!last.has(b.supplier)) { last.add(b.supplier); add(b, b.created_at); }
-  }
+  const found = near.slice(0, 40).flatMap((g) => pricesOf(shopId, g).map((o) => ({ ...o, name: g.name, image_url: g.image_url ?? null, same: g.same })));
   // ألوان نفس المنتج بنفس السعر = سطر واحد، ومن كل مورد أقرب ثنين بس
   const shown = new Set(), perSupplier = new Map();
   return found.filter((o) => {
@@ -62,6 +48,34 @@ export function offers(shopId, { product_id = 0, name = "" }) {
     shown.add(id); perSupplier.set(o.supplier, n + 1);
     return true;
   }).slice(0, 10).sort((a, b) => b.same - a.same || a.cost - b.cost);
+}
+
+/** g = {id, name}، بدون id = منتج قديم ما انضاف. سعره بموقع المورد هسا، وآخر شراء من كل مورد */
+function pricesOf(shopId, g) {
+  const found = [], add = (o, bought) => found.push({ supplier: o.supplier, cost: o.unit_cost, bought, available: bought ? null : o.available });
+  const site = g.id && one(`SELECT s.name AS supplier, h.unit_cost, (t.listed AND t.available) AS available FROM supplier_prices h JOIN suppliers s ON s.id = h.supplier_id JOIN store_items t ON t.product_id = h.product_id
+    WHERE h.shop_id = ? AND h.product_id = ? AND h.kind = 'quote' ORDER BY h.id DESC LIMIT 1`, shopId, g.id);
+  if (site) add(site, null);
+  const bought = [
+    ...(g.id ? all(`SELECT s.name AS supplier, h.unit_cost, h.created_at FROM supplier_prices h JOIN suppliers s ON s.id = h.supplier_id
+      WHERE h.shop_id = ? AND h.product_id = ? AND h.kind = 'purchase'`, shopId, g.id) : []),
+    ...all(`SELECT o.supplier, i.unit_cost, o.created_at FROM old_purchase_items i JOIN old_purchases o ON o.id = i.purchase_id LEFT JOIN move_products m ON m.id = i.move_id
+      WHERE o.shop_id = ? AND ${g.id ? "m.product_id = ?" : "m.product_id IS NULL AND i.name = ?"}`, shopId, g.id ?? g.name),
+  ].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  const last = new Set();
+  for (const b of bought) if (!last.has(b.supplier)) { last.add(b.supplier); add(b, b.created_at); }
+  return found;
+}
+
+/** أرخص سعر لنفس المنتج بالزبط، لكل واحد من items = [{product_id, name}]: null أو {supplier, cost, bought} */
+export function cheapest(shopId, items) {
+  if (!items.length) return [];
+  const key = (name) => [...words(name)].sort().join(" ");
+  const byName = Map.groupBy(all("SELECT id, name FROM products WHERE shop_id = ? AND active = 1", shopId), (p) => key(p.name));
+  return items.map((i) => {
+    const goods = new Map([...(byName.get(key(i.name)) ?? []), ...(i.product_id ? [{ id: i.product_id, name: i.name }] : [])].map((g) => [g.id, g]));
+    return [...goods.values(), { name: i.name }].flatMap((g) => pricesOf(shopId, g)).filter((o) => o.cost > 0 && o.available !== 0).sort((a, b) => a.cost - b.cost)[0] ?? null;
+  });
 }
 
 /** bills من moveHistory. السطر بينربط بمنتج النقل، ومنه بالمنتج اللي صار إله (وبعد "بدّله" كمان). */

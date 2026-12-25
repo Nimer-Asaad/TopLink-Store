@@ -1,4 +1,4 @@
-// موردين المحل: كشف الحساب، تفاصيل فواتير الشراء، الإرجاع للمورد، والنواقص.
+// موردين المحل: كشف الحساب، تفاصيل فواتير الشراء، والإرجاع للمورد.
 import { all, one, run, tx } from "../db.js";
 import { localDate, round2 } from "../util.js";
 import { getProduct, logMovement } from "./inventory.js";
@@ -99,17 +99,3 @@ export function returnPurchase(shopId, invoiceId, { items, note }) {
 export function removePayment(shopId, id) {
   if (!run("DELETE FROM supplier_ledger WHERE shop_id = ? AND id = ? AND kind IN ('payment','discount')", shopId, id).changes) throw new Error("بس الدفعات والخصومات بتنحذف");
 }
-
-export const wantedItems = (shopId) => all("SELECT * FROM wanted_items WHERE shop_id = ? ORDER BY status DESC, id DESC", shopId);
-
-export function saveWanted(shopId, { id, name, quantity, note, status }) {
-  if (id) {
-    if (!["wanted", "ordered"].includes(status)) throw new Error("حالة غير معروفة");
-    run("UPDATE wanted_items SET status = ? WHERE shop_id = ? AND id = ?", status, shopId, id);
-    return;
-  }
-  const clean = String(name ?? "").trim(), qty = Number(quantity || 1);
-  if (!clean || !Number.isSafeInteger(qty) || qty <= 0) throw new Error("اكتب الاسم والكمية");
-  run("INSERT INTO wanted_items (shop_id, name, quantity, note) VALUES (?,?,?,?)", shopId, clean, qty, String(note ?? "").trim() || null);
-}
-export const removeWanted = (shopId, id) => void run("DELETE FROM wanted_items WHERE shop_id = ? AND id = ?", shopId, id);

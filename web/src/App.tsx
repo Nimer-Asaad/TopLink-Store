@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
-import { BarChart3, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, History, Sun, Moon, Menu } from "lucide-react";
+import { BarChart3, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, History, ListTodo, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { api, sessionLogin, setKey } from "./api";
@@ -12,6 +12,7 @@ import Orders from "./pages/Orders";
 import { StoreFront } from "./store/Store";
 import Operations, { UndoBar } from "./pages/Operations";
 import { usePendingOrders } from "./orders";
+import { useWantedCount } from "./till/useWanted";
 
 const NAV = [
   ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/reports", BarChart3, "التقارير"], ["/history", History, "سجل العمليات"], ["/settings", Gear, "الإعدادات"],
@@ -27,12 +28,13 @@ const Services = lazy(() => import("./till/Services"));
 const Reports = lazy(() => import("./till/Reports"));
 const OnlineReport = lazy(() => import("./till/OnlineReport"));
 const Count = lazy(() => import("./till/Count"));
+const WantedPage = lazy(() => import("./till/Wanted"));
 const ShopHistory = lazy(() => import("./till/Day"));
 const Move = lazy(() => import("./till/Move"));
 /** وضع المحل: كل صفحاته تحت /shop */
 const SHOP_NAV = [
   ["/shop", ScanBarcode, "نقطة البيع"], ["/shop/repairs", Wrench, "الصيانة"], ["/shop/invoices", ReceiptText, "فواتير المبيعات"], ["/shop/customers", Users, "الزبائن والديون"], ["/shop/suppliers", Truck, "الموردين"], ["/shop/purchases", ShoppingCart, "فواتير المشتريات"],
-  ["/shop/services", ClipboardList, "جرد الخدمات"], ["/shop/products", Package, "المنتجات"], ["/shop/reports", BarChart3, "التقارير"], ["/shop/history", History, "سجل العمليات"], ["/shop/settings", Gear, "الإعدادات"],
+  ["/shop/wanted", ListTodo, "النواقص"], ["/shop/services", ClipboardList, "جرد الخدمات"], ["/shop/products", Package, "المنتجات"], ["/shop/reports", BarChart3, "التقارير"], ["/shop/history", History, "سجل العمليات"], ["/shop/settings", Gear, "الإعدادات"],
 ] as const;
 const MODE = "admin_mode";
 
@@ -74,6 +76,7 @@ export default function App() {
   const pending=usePendingOrders(!!me);
   const location=useLocation();
   const inShop=/^\/shop(\/|$)/.test(location.pathname);
+  const missing=useWantedCount(!!me&&inShop);
   // الجهاز اللي بالمحل بيفتح دغري على نقطة البيع
   const nav=useNavigate();
   useEffect(()=>{if(localStorage.getItem(MODE)==="shop"&&location.pathname==="/"&&!location.search)nav("/shop",{replace:true})},[]);
@@ -94,7 +97,7 @@ export default function App() {
         <nav>
           {(inShop ? SHOP_NAV : NAV).map(([to, Icon, label]) => (
             <NavLink key={to} to={to} end={to === "/" || to === "/shop"} onClick={() => setOpen(false)}>
-              <Icon size={20}/> {label}{to==="/orders"&&pending>0&&<span className="count">{pending}</span>}
+              <Icon size={20}/> {label}{to==="/orders"&&pending>0&&<span className="count">{pending}</span>}{to==="/shop/wanted"&&missing>0&&<span className="count">{missing}</span>}
             </NavLink>
           ))}
         </nav>
@@ -122,6 +125,7 @@ export default function App() {
           <Route path="/orders" element={<Orders />} />
           <Route path="/bot" element={<Bot />} />
           <Route path="/history" element={<Operations side="online" />} />
+          <Route path="/shop/wanted" element={<WantedPage />} />
           <Route path="/shop/history" element={<ShopHistory />} />
           <Route path="/reports" element={<OnlineReport />} />
           <Route path="/settings" element={<Settings />} />

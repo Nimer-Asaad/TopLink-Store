@@ -84,7 +84,7 @@ function setPhotos(shopId, id, photos) {
   updateCard(shopId, id, "photos", photos.length ? JSON.stringify([...new Set(photos)]) : null);
 }
 
-const JOINED = ["sale_items", "stock_movements", "supplier_prices", "repair_parts", "supplier_orders", "move_products"];
+const JOINED = ["sale_items", "stock_movements", "supplier_prices", "repair_parts", "supplier_orders", "move_products", "wanted_items"];
 /**
  * منتج المحل طلع نفس منتج ثاني: كميته وباركوده وفواتيره بينتقلوا عليه، وهو بينشال.
  * شوف receive للسعر والتكلفة.

@@ -24,6 +24,7 @@ const { reverseService } = await import("../src/business/services.js");
 const { addOnlineExpense, onlineReport, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } = await import("../src/business/shop-report.js");
 const { storeReport } = await import("../src/business/reports.js");
 const { shopDay } = await import("../src/business/shop-day.js");
+const { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } = await import("../src/business/wanted.js");
 const { offers, oldPurchases } = await import("../src/business/offers.js");
 const { decideMove, lookalikes, moveEmpty, moveHistory, moveList, moveSales, moveShop } = await import("../src/business/shop-move.js");
 const { localDate } = await import("../src/util.js");
@@ -391,4 +392,58 @@ test("سجل البيع القديم: بيطلع بتقارير شهره بس، 
   reverseService(shop, one("SELECT id FROM service_transactions WHERE shop_id = ? AND old_id = 'v'", shop).id);
   const left = shopDay(shop, "2026-12-01");
   assert.deepEqual([left.count, left.net, left.services_profit, left.profit], [2, 0, 0, 89]);
+});
+
+test("النواقص: اللي خلص بيدخل لحاله، واللي انشال ما بيرجع إلا إذا رجعت بضاعته", () => {
+  const shop = newShop(), list = () => wantedList(shop), names = () => list().items.map((w) => w.name).sort();
+  const cover = addProduct(shop, { name: "كفر أسود", cost_price: 5, sell_price: 20, quantity: 1 }), cable = addProduct(shop, { name: "كيبل", cost_price: 5, sell_price: 20, quantity: 5 });
+  const old = addProduct(shop, { name: "موديل قديم", cost_price: 5, sell_price: 20, quantity: 0 }), site = addProduct(shop, { name: "أسود كفر", cost_price: 4, sell_price: 20, quantity: 0 });
+  const trader = addSupplier(shop, { name: "مورد الموقع" });
+  run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available) VALUES (?,?,'w-1','w','كفر','x','x','[]','[]',0,15,1)`, site.id, shop);
+  run("INSERT INTO supplier_prices (shop_id, product_id, supplier_id, unit_cost, kind) VALUES (?,?,?,4,'quote')", shop, site.id, trader.id);
+  assert.deepEqual([names(), list().empty.map((p) => p.id), wantedCount(shop)], [[], [old.id], 0], "بضاعة الموقع مش نواقص، والقديم بيستنى قرار");
+  const sell = (id, quantity = 1) => checkout(shop, { items: [{ product_id: id, quantity }], paid: 20 * quantity }).sale;
+  const sale = sell(cover.id);
+  let [w] = list().items;
+  assert.deepEqual([w.product_id, w.auto, w.left, w.best.supplier, w.best.cost, wantedCount(shop)], [cover.id, 1, 0, "مورد الموقع", 4, 1]);
+  returnSale(shop, sale.id, "all");
+  assert.deepEqual(names(), [], "رجعت القطعة");
+  // انشال: ما بيرجع لحاله ولا بيبان بالقديم
+  sell(cover.id);
+  removeWanted(shop, list().items[0].id);
+  assert.deepEqual([names(), list().empty.map((p) => p.id), wantedCount(shop)], [[], [old.id], 0]);
+  savePurchase(shop, { supplier: "مورد", items: [{ product_id: cover.id, quantity: 1, unit_cost: 5 }], paid: 5 });
+  assert.deepEqual(names(), []);
+  sell(cover.id);
+  assert.deepEqual(names(), ["كفر أسود"], "دخل بضاعة وخلصت كمان مرة");
+  saveWanted(shop, { id: list().items[0].id, status: "ordered", quantity: 3 });
+  assert.deepEqual([wantedCount(shop), list().items[0].quantity], [0, 3]);
+  savePurchase(shop, { supplier: "مورد", items: [{ product_id: cover.id, quantity: 3, unit_cost: 5 }], paid: 15 });
+  assert.deepEqual(names(), [], "وصل فطلع لحاله");
+  // إضافة بالإيد: منتج ضايل منه شوي بيضل لحد ما يوصل المطلوب، وإشي مش من عنا
+  saveWanted(shop, { product_id: cable.id, quantity: 4, note: "أبيض" });
+  saveWanted(shop, { name: "ستاند سيارة" });
+  assert.throws(() => saveWanted(shop, { name: "ستاند سيارة" }), /موجود/);
+  assert.throws(() => saveWanted(shop, { product_id: cable.id }), /موجود/);
+  assert.throws(() => saveWanted(shop, { name: " " }), /اكتب/);
+  assert.throws(() => saveWanted(shop, { name: "x", quantity: 1.5 }), /الكمية/);
+  sell(cable.id);
+  assert.deepEqual(names(), ["ستاند سيارة", "كيبل"]);
+  savePurchase(shop, { supplier: "مورد", items: [{ product_id: cable.id, quantity: 5, unit_cost: 5 }], paid: 25 });
+  assert.deepEqual(names(), ["ستاند سيارة"]);
+  removeWanted(shop, list().items[0].id);
+  // القديم: ما بلزم، وبعدين غيّر رأيه
+  skipWanted(shop, { ids: [old.id, cable.id] });
+  assert.deepEqual([names(), list().empty], [[], []]);
+  saveWanted(shop, { product_id: old.id });
+  assert.deepEqual(names(), ["موديل قديم"]);
+});
+
+test("النواقص: طلب أونلاين من مستودع المورد ما بيدخلها", () => {
+  const shop = newShop(), p = addProduct(shop, { name: "سماعة", cost_price: 5, sell_price: 20, quantity: 0 });
+  run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available) VALUES (?,?,'o-1','o','سماعة','x','x','[]','[]',0,20,1)`, p.id, shop);
+  wantedCount(shop);
+  const order = createCustomerOrder(shop, { customer_name: "ز", customer_phone: "970599000001", address: "نابلس", items: [{ product_id: p.id, quantity: 1 }] });
+  completeCustomerOrder(shop, order.id);
+  assert.equal(wantedCount(shop), 0);
 });

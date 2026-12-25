@@ -6,7 +6,7 @@ import { ErrorBox, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } f
 import { KINDS, printSupplier } from "./print";
 import { NewPurchase, PurchaseDialog } from "./Purchases";
 import { localPhone, useAction } from "./shared";
-import type { Account, Supplier, Wanted } from "./types";
+import type { Account, Supplier } from "./types";
 
 function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose: () => void; onChange: () => void; onBuy: (name: string) => void }) {
   const m = useMoney();
@@ -58,33 +58,9 @@ function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose:
   );
 }
 
-function WantedList() {
-  const { data, error, reload } = useLoad(() => api.get<Wanted[]>("/pos/wanted"));
-  const { v, bind, reset } = useForm({ name: "", quantity: "1", note: "" });
-  const { busy, error: failed, act } = useAction();
-  return (
-    <>
-      <form className="card form" onSubmit={(e) => { e.preventDefault(); void act(async () => { await api.post("/pos/wanted", v); reset(); reload(); }); }}>
-        <Field label="شو ناقص؟"><input required {...bind("name")} /></Field>
-        <Field label="الكمية"><input required type="number" min="1" step="1" {...bind("quantity")} /></Field>
-        <Field label="ملاحظة أو اسم الزبون"><input {...bind("note")} /></Field>
-        <div className="actions"><button className="primary" disabled={busy}>ضيف</button></div>
-      </form>
-      <ErrorBox error={error ?? failed} />
-      {data && !data.length && <p className="muted">ما في نواقص.</p>}
-      {!!data?.length && <div className="table-wrap" style={{ marginTop: 12 }}><table><tbody>{data.map((w) => (
-        <tr key={w.id}><td>{w.name} {w.note && <small className="muted">{w.note}</small>}</td><td>{w.quantity}</td><td><span className={`badge ${w.status === "ordered" ? "good" : "warn"}`}>{w.status === "ordered" ? "انطلب" : "مطلوب"}</span></td>
-          <td className="acts"><button disabled={busy} onClick={() => act(async () => { await api.post("/pos/wanted", { id: w.id, status: w.status === "ordered" ? "wanted" : "ordered" }); reload(); })}>{w.status === "ordered" ? "لسا ما انطلب" : "انطلب"}</button>
-            <button disabled={busy} onClick={() => act(async () => { await api.del("/pos/wanted/" + w.id); reload(); })}>وصل، شيله</button></td></tr>
-      ))}</tbody></table></div>}
-    </>
-  );
-}
-
 export default function Suppliers() {
   const m = useMoney();
   const { data, error, reload } = useLoad(() => api.get<Supplier[]>("/pos/suppliers"));
-  const [tab, setTab] = useState<"all" | "wanted">("all");
   const [q, setQ] = useState("");
   const [show, setShow] = useState<number | null>(null);
   const [buy, setBuy] = useState<string | null>(null);
@@ -94,16 +70,13 @@ export default function Suppliers() {
     <>
       <div className="toolbar"><h1>الموردين</h1><span className="spacer" /><input placeholder="ابحث عن مورد" value={q} onChange={(e) => setQ(e.target.value)} />
         <button onClick={() => setAdding(true)}>+ مورد</button><button className="primary" onClick={() => setBuy("")}>+ فاتورة شراء</button></div>
-      <div className="chips"><button className={tab === "all" ? "primary" : ""} onClick={() => setTab("all")}>الموردين وحساباتهم</button><button className={tab === "wanted" ? "primary" : ""} onClick={() => setTab("wanted")}>النواقص</button></div>
-      {tab === "wanted" ? <WantedList /> : <>
-        <ErrorBox error={error} />
-        {!data && !error && <Skeleton />}
-        {data && <p className="muted">مجموع اللي علينا للموردين <b>{m(data.reduce((n, s) => n + s.debt, 0))}</b></p>}
-        {!!list.length && <div className="table-wrap"><table>
-          <thead><tr><th>المورد</th><th>الرقم</th><th>الباقي إله</th></tr></thead>
-          <tbody>{list.map((s) => <tr key={s.id} className="clickable" onClick={() => setShow(s.id)}><td>{s.name}</td><td><bdi dir="ltr">{localPhone(s.phone)}</bdi></td><td>{s.debt > 0 ? <b className="bad">{m(s.debt)}</b> : s.debt < 0 ? <span className="good">إلنا {m(-s.debt)}</span> : "ما إله إشي"}</td></tr>)}</tbody>
-        </table></div>}
-      </>}
+      <ErrorBox error={error} />
+      {!data && !error && <Skeleton />}
+      {data && <p className="muted">مجموع اللي علينا للموردين <b>{m(data.reduce((n, s) => n + s.debt, 0))}</b></p>}
+      {!!list.length && <div className="table-wrap"><table>
+        <thead><tr><th>المورد</th><th>الرقم</th><th>الباقي إله</th></tr></thead>
+        <tbody>{list.map((s) => <tr key={s.id} className="clickable" onClick={() => setShow(s.id)}><td>{s.name}</td><td><bdi dir="ltr">{localPhone(s.phone)}</bdi></td><td>{s.debt > 0 ? <b className="bad">{m(s.debt)}</b> : s.debt < 0 ? <span className="good">إلنا {m(-s.debt)}</span> : "ما إله إشي"}</td></tr>)}</tbody>
+      </table></div>}
       {show && <SupplierDialog id={show} onClose={() => setShow(null)} onChange={reload} onBuy={(name) => { setShow(null); setBuy(name); }} />}
       {buy !== null && <NewPurchase suppliers={data ?? []} supplier={buy} onClose={() => setBuy(null)} onDone={reload} />}
       {adding && <Modal title="مورد جديد" onClose={() => setAdding(false)}><NewSupplier onDone={() => { setAdding(false); reload(); }} /></Modal>}

@@ -837,3 +837,61 @@ td.long {
     justify-content: flex-end;
   }
 }
+/* النواقص */
+.need-add {
+  position: relative;
+  margin-bottom: 14px;
+}
+.need-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+}
+.need-row .mini {
+  flex: none;
+}
+.need-row .need-name {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.need-row .need-qty {
+  width: 76px;
+  text-align: center;
+}
+.need-row .need-acts {
+  display: flex;
+  gap: 6px;
+}
+.need-row.ordered {
+  background: var(--tint);
+}
+.need-row > .trader-prices {
+  flex-basis: 100%;
+}
+.need-empty > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.need-empty {
+  margin-top: 18px;
+}
+@media (max-width: 860px) {
+  .need-row .need-acts {
+    margin-inline-start: auto;
+  }
+}
+.need-row .need-prices {
+  justify-self: start;
+  align-self: flex-start;
+  width: max-content;
+  padding-inline: 0;
+  text-align: start;
+}
+.op-list + h3 {
+  margin-top: 18px;
+}
