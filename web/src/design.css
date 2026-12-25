@@ -622,8 +622,8 @@ details summary {
 
 /* ---------- المتجر العام ---------- */
 .store header {
-  background: #101c35;
-  border-bottom: 1px solid #243757;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
   box-shadow: 0 3px 10px #101c3515;
   position: sticky;
   top: 0;
@@ -641,10 +641,10 @@ details summary {
   gap: 12px;
   margin-bottom: 10px;
 }
-.store header .bar, .store header .bar a { color: white; }
+.store header .bar, .store header .bar a { color: var(--ink); }
 .store header .logo { outline: 1px solid #415273; }
-.store header .basket { color: white; background: #203353; border-color: #425777; }
-.store header .search { background: white; }
+.store header .basket { color: var(--ink); background: var(--card); border-color: var(--line); }
+.store header .search { background: var(--bg); }
 .store header .search:focus-within { box-shadow: 0 0 0 3px #539aff66; }
 .store header .chips {
   justify-content: safe center;
@@ -652,11 +652,11 @@ details summary {
   scrollbar-color: #546b91 transparent;
 }
 .store header .chips button:not(.primary) {
-  background: #1b2c4b;
-  border-color: #35496b;
-  color: white;
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink);
 }
-.store header :is(.chips button:not(.primary),.basket):hover { background: #304b75; }
+.store header :is(.chips button:not(.primary),.basket):hover { background: var(--tint); }
 .store header :focus-visible:not(input) { outline: 2px solid #9bcfff; outline-offset: -2px; }
 @media (min-width: 900px) {
   .store header {
@@ -930,6 +930,82 @@ td .badge {
   justify-content: center;
   gap: 8px;
   margin-block: 12px 20px;
+}
+.store-hero {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  min-height: 270px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--navy);
+  color: #fff;
+}
+.hero-copy {
+  align-self: center;
+  padding: clamp(20px, 3.5vw, 48px);
+}
+.hero-copy h1 {
+  margin: 0 0 22px;
+  font-size: clamp(26px, 3.3vw, 49px);
+  line-height: 1.25;
+}
+.hero-action {
+  display: inline-block;
+  border-radius: 12px;
+  padding: 10px 25px;
+  background: #1559df;
+  color: #fff;
+  font-weight: 700;
+}
+.hero-products {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  gap: 12px;
+  padding: clamp(12px, 2.5vw, 32px);
+  background: linear-gradient(145deg, #75a3d0, #d9eaff);
+}
+.store .hero-products .picture {
+  height: clamp(54px, 8vw, 118px);
+  border-radius: 10px;
+  background: #fff;
+}
+.best-sellers h2 {
+  border-inline-start: 5px solid var(--primary);
+  padding-inline-start: 10px;
+}
+.best-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.best-grid article {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.store .best-grid .pcard {
+  border: 0;
+  box-shadow: none;
+  text-align: center;
+}
+#store-catalog {
+  scroll-margin-top: 12rem;
+}
+@media (max-width: 640px) {
+  .store-hero {
+    grid-template-columns: 1fr;
+  }
+  .hero-products {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .best-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .store-benefits > * {
   display: flex;

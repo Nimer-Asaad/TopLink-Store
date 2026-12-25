@@ -362,12 +362,6 @@ export function Promotions({ shop, cards, open }: { shop: Shop; cards: Card[]; o
           open={open}
         />
       )}
-      <Strip
-        title="الأكثر مبيعاً"
-        list={o.best.flatMap((id) => cards.find((c) => c.id === id && c.items.some(canBuy)) || [])}
-        shop={shop}
-        open={open}
-      />
     </>
   );
 }
