@@ -5,7 +5,7 @@ import { connectLogix, decideLogix, disconnectLogix, logixStatus, refreshLogix }
 import { connectOvi, decideOvi, disconnectOvi, oviStatus, refreshOvi } from "./ovi-sync.js";
 import { publicRoutes, savePhoto, saveProduct } from "./storefront.js";
 import { bannerSettings, openShop, readCatalog, saveBanner } from "./store.js";
-import { customerRoutes, listStorefrontAccounts, setStorefrontAccountActive } from "./customer-auth.js";
+import { customerRoutes, googleOwnerShop, listStorefrontAccounts, setStorefrontAccountActive } from "./customer-auth.js";
 import { priceHistory, savePrice } from "./business/prices.js";
 import { profitShare } from "./business/share.js";
 import express from "express";
@@ -52,6 +52,13 @@ const wrap = (fn) => async (req, res) => {
 
 // Optional single-shop deployment using the existing POS session service.
 async function auth(req, res, next) {
+  const googleShop = googleOwnerShop(req);
+  if (googleShop) {
+    if (!["GET", "HEAD"].includes(req.method) &&
+      (!req.is("application/json") || req.get("origin") !== process.env.PUBLIC_APP_URL)) return res.sendStatus(403);
+    const shop = getShop(googleShop);
+    return shop ? authorizeOwner(shop, req, next) : res.sendStatus(503);
+  }
   if (process.env.POS_SESSION_URL) {
     const cookie = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith("pos_session="));
     if (!cookie) return res.sendStatus(401);

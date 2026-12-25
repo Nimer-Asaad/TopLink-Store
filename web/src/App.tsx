@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { BarChart3, HandCoins, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, History, ListTodo, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { api, sessionLogin, setKey } from "./api";
+import { api, googleAdmin, sessionLogin, setKey } from "./api";
 import { useShop } from "./shop";
 import Admin from "./pages/Admin";
 import Inventory from "./pages/Inventory";
@@ -50,6 +50,19 @@ function Login() {
   const [name,setName] = useState("");
   const [key, setK] = useState("");
   const [err, setErr] = useState("");
+  const location = useLocation();
+  if (googleAdmin) return (
+    <main className="customer-auth">
+      <section className="customer-auth-card" aria-labelledby="owner-login-title">
+        <Link className="customer-auth-back" to="/">الرجوع للمتجر</Link>
+        <img className="customer-auth-logo" src="/logo.webp" alt="TopLink Store" />
+        <h1 id="owner-login-title">دخول إدارة المحل</h1>
+        {new URLSearchParams(location.search).get("admin") === "error" &&
+          <p className="error" role="alert">تعذّر الدخول. اختَر حساب Google المخصص للإدارة.</p>}
+        <a className="customer-google" href="/api/public/customer/google/owner">دخول الإدارة باستخدام Google</a>
+      </section>
+    </main>
+  );
   return (
     <main className="customer-auth">
       <form className="customer-auth-card" onSubmit={async (e) => {

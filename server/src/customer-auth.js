@@ -15,6 +15,10 @@ db.exec(`
     token TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES storefront_accounts(id),
     expires INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS storefront_owner_sessions (
+    token TEXT PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id),
+    email TEXT NOT NULL, expires INTEGER NOT NULL
+  );
 `);
 
 const derive = promisify(scrypt);
@@ -31,6 +35,29 @@ const googleSecret = process.env.STORE_GOOGLE_CLIENT_SECRET;
 const origin = process.env.PUBLIC_APP_URL?.replace(/\/$/, "");
 const google = googleId && googleSecret && origin?.startsWith("https:") ?
   new OAuth2Client(googleId, googleSecret, origin + "/api/public/customer/google/callback") : null;
+const ownerEmail = process.env.STORE_GOOGLE_OWNER_EMAIL?.trim().toLowerCase();
+const ownerShop = Number(process.env.POS_SHOP_ID);
+const ownerCookie = "toplink_owner";
+const ownerOptions = { ...cookieOptions, path: "/api" };
+
+export function googleOwnerShop(req) {
+  const token = cookie(req, ownerCookie);
+  if (!google || !ownerEmail || !ownerShop || !token) return;
+  return one(`SELECT shop_id FROM storefront_owner_sessions
+    WHERE token=? AND email=? AND shop_id=? AND expires>?`, hash(token), ownerEmail, ownerShop, Date.now())?.shop_id;
+}
+
+function beginOwnerSession(req, res) {
+  const token = random();
+  const old = cookie(req, ownerCookie);
+  const duration = 12 * 60 * 60 * 1000;
+  tx(() => {
+    if (old) run("DELETE FROM storefront_owner_sessions WHERE token=?", hash(old));
+    run("DELETE FROM storefront_owner_sessions WHERE expires<=?", Date.now());
+    run("INSERT INTO storefront_owner_sessions VALUES (?, ?, ?, ?)", hash(token), ownerShop, ownerEmail, Date.now() + duration);
+  });
+  res.cookie(ownerCookie, token, { ...ownerOptions, maxAge: duration });
+}
 
 function beginSession(req, res, id) {
   const token = random();
@@ -111,13 +138,27 @@ export function customerRoutes(router, openShop) {
     res.cookie(STATE, state, { ...cookieOptions, maxAge: 600000 });
     res.redirect(google.generateAuthUrl({ scope: ["openid", "email", "profile"], state }));
   });
+  router.get("/public/customer/google/owner", (_req, res) => {
+    if (!google || !ownerEmail || !ownerShop) return res.sendStatus(404);
+    const state = "owner." + random();
+    res.cookie(STATE, state, { ...cookieOptions, maxAge: 600000 });
+    res.redirect(google.generateAuthUrl({
+      scope: ["openid", "email"], state, login_hint: ownerEmail, prompt: "select_account",
+    }));
+  });
+  router.post("/public/customer/owner-logout", (req, res) => {
+    const token = cookie(req, ownerCookie);
+    if (token) run("DELETE FROM storefront_owner_sessions WHERE token=?", hash(token));
+    res.clearCookie(ownerCookie, ownerOptions).json({ ok: true });
+  });
   router.get("/public/customer/google/callback", async (req, res) => {
     const state = cookie(req, STATE);
     res.clearCookie(STATE, cookieOptions);
-    if (!google || !state || req.query.state !== state || !/^\d+\.[\w-]+$/.test(state)) return res.sendStatus(400);
-    const shop = openShop(state.split(".")[0]);
-    if (!shop) return res.sendStatus(404);
-    const target = "/store/" + shop.id;
+    if (!google || !state || req.query.state !== state || !/^(?:owner|\d+)\.[\w-]+$/.test(state)) return res.sendStatus(400);
+    const owner = state.startsWith("owner.");
+    const shop = owner ? null : openShop(state.split(".")[0]);
+    if (!owner && !shop) return res.sendStatus(404);
+    const target = owner ? "/shop" : "/store/" + shop.id;
     try {
       if (typeof req.query.code !== "string") throw new Error("missing code");
       const { tokens } = await google.getToken(req.query.code);
@@ -125,6 +166,11 @@ export function customerRoutes(router, openShop) {
       const profile = ticket.getPayload();
       if (!profile?.email_verified || !profile.email || !profile.sub) throw new Error("missing identity");
       const email = profile.email.toLowerCase();
+      if (owner) {
+        if (!ownerShop || !ownerEmail || email !== ownerEmail) throw new Error("owner mismatch");
+        beginOwnerSession(req, res);
+        return res.redirect(target);
+      }
       const account = tx(() => {
         run(`INSERT INTO storefront_accounts (shop_id,email,name,google_sub)
           VALUES (?,?,?,?) ON CONFLICT DO NOTHING`, shop.id, email, (profile.name || email).slice(0, 80), profile.sub);
@@ -134,7 +180,7 @@ export function customerRoutes(router, openShop) {
       beginSession(req, res, account.id);
       res.redirect(target + "?account=1");
     } catch {
-      res.redirect(target + "?account=error");
+      res.redirect(target + (owner ? "?admin=error" : "?account=error"));
     }
   });
 }
