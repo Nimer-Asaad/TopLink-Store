@@ -18,7 +18,8 @@ function Share({ r, onChange }: { r: OnlineSales; onChange: () => void }) {
     <div className="card profits">
       <h3>الربح والقسمة</h3>
       <table><tbody>
-        <tr><td>الربح<small className="muted"> · {r.count} طلب بقيمة {m(r.total)}</small></td><td>{m(r.profit)}</td><td /></tr>
+        <tr><td>الربح<small className="muted"> · {r.count} طلب بقيمة {m(r.total)}</small></td><td>{m(r.profit - r.discounts)}</td><td /></tr>
+        {r.discounts > 0 && <tr><td>خصومات من الموردين</td><td>{m(r.discounts)}</td><td /></tr>}
         {r.expenses.map((e) => <tr key={e.id}><td>{e.name}<small className="muted"> · {e.local_date}</small></td><td className="bad">-{m(e.amount)}</td>
           <td><button className="ghost" aria-label={`احذف مصروف ${e.name}`} disabled={busy} onClick={() => confirm(`حذف مصروف ${e.name}؟`) && act(async () => { await api.del("/pos/online-expenses/" + e.id); onChange(); })}><Trash2 size={16} /></button></td></tr>)}
       </tbody></table>

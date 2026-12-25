@@ -33,11 +33,13 @@ export function removeOnlineExpense(shopId, id) {
   if (!run("DELETE FROM online_expenses WHERE shop_id = ? AND id = ?", shopId, id).changes) throw new Error("المصروف مش موجود");
 }
 
-/** ربح الأونلاين لحاله: مصاريفه، ونصه */
+/** ربح الأونلاين لحاله: الطلبات وخصومات الموردين، ومصاريفه، ونصه */
 export function onlineReport(shopId, from, to) {
   const args = [shopId, from, to];
   const sales = one(`SELECT COUNT(*) AS count, IFNULL(SUM(total),0) AS total, IFNULL(SUM(profit),0) AS profit FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND ${ONLINE}`, ...args);
-  return { from, to, ...sales, ...onlineShare(shopId, from, to, sales.profit), top: topSold(...args, ONLINE) };
+  const { discounts } = one("SELECT IFNULL(SUM(amount),0) AS discounts FROM online_ledger WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND kind = 'discount'", ...args);
+  const profit = (agorot(sales.profit) + agorot(discounts)) / 100;
+  return { from, to, ...sales, discounts: round2(discounts), profit, ...onlineShare(shopId, from, to, profit), top: topSold(...args, ONLINE) };
 }
 
 const topSold = (shopId, from, to, where) => all(`SELECT i.name, SUM(i.quantity) AS quantity, SUM(i.quantity * (i.unit_price - i.unit_cost)) AS profit FROM sale_items i JOIN sales s ON s.id = i.sale_id

@@ -68,7 +68,7 @@ function describe(shopId, log) {
   else if (bill) parts.push(one("SELECT name FROM suppliers WHERE id = ?", bill.supplier_id)?.name, bill.invoice_no, m(bill.amount));
   else if (pay) parts.push(pay.customer_name, m(pay.amount));
   const online = !parts.length && first("online_ledger");
-  if (online) parts.push(online.supplier_id ? one("SELECT name FROM suppliers WHERE id = ?", online.supplier_id)?.name : "المحل", m(online.amount), online.note ?? online.name);
+  if (online) parts.push(online.supplier_id ? one("SELECT name FROM suppliers WHERE id = ?", online.supplier_id)?.name : "المحل", online.kind === "discount" && "خصم", m(online.amount), online.note ?? online.name);
   if (sale || !parts.length) for (const s of log.filter((l) => l.tbl === "service_transactions")) parts.push((s.after ?? s.before).provider, m((s.after ?? s.before).amount));
   if (parts.length) return parts.filter(Boolean).join(" · ");
   const debt = first("customer_debts"), spent = first("online_expenses") ?? first("expenses"), named = first("wanted_items") ?? first("contacts") ?? first("suppliers");

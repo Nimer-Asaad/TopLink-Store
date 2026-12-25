@@ -71,7 +71,7 @@ export interface Report {
   top: { name: string; quantity: number; profit: number }[]; stock: { cost_value: number; sell_value: number; units: number }; customers_owe: number; suppliers_owed: number;
 }
 export interface OnlineSales {
-  today: string; from: string; to: string; count: number; total: number; profit: number;
+  today: string; from: string; to: string; count: number; total: number; profit: number; discounts: number;
   expenses: { id: number; name: string; amount: number; local_date: string }[]; spent: number; net: number; half: number; top: Report["top"];
 }
 export interface MoveItem {
