@@ -7,7 +7,7 @@ import { getShop } from "./shops.js";
 
 const TABLES = ["products", "store_items", "suppliers", "supplier_ledger", "supplier_prices", "supplier_orders", "purchase_returns", "sales", "sale_items", "sale_returns",
   "stock_movements", "customer_debts", "debt_payments", "contacts", "service_transactions", "partners", "partner_entries", "provider_marks", "service_counts", "repairs", "repair_parts", "customer_orders", "order_notes",
-  "expenses", "online_expenses", "online_ledger", "wanted_items", "move_products", "twins", "shops", "store_rules", "store_reviews"];
+  "expenses", "online_expenses", "online_ledger", "wanted_items", "move_products", "bill_names", "twins", "shops", "store_rules", "store_reviews"];
 /** ما بينحفظوا أبداً */
 const SECRET = { shops: ["api_key", "wa_token", "telegram_chat_id", "wa_phone_number_id", "webhook_url"] };
 /** بيتغيروا لحالهم (البوت، المزامنة)، فما بنقارنهم وما بنرجّعهم */
