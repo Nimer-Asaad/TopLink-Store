@@ -19,7 +19,8 @@ const PER_PAGE = 50;
 const MAX_PHOTOS = 11;
 /** التوفر بالترتيب اللي بتظهر فيه الأزرار */
 const STATES = ["موجودة عندك", "خلصانة", "بمستودع الشركة", "إنت علّمتها غير متوفرة"];
-const ALL = { supplier: "", brand: "", category: "", kind: "", state: "" };
+const SEEN = ["ظاهرة", "مخفية"];
+const ALL = { supplier: "", brand: "", category: "", kind: "", state: "", seen: "" };
 const NOBODY = "ما كتبت من مين";
 const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "", scan_code: "", about: "" };
 
@@ -113,11 +114,19 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       reload();
     } catch (e) { toast((e as Error).message); }
   };
+  const show = async (p: Product, online: boolean, whole = false) => {
+    try {
+      await api.post(`/products/${p.id}/online`, { online, whole });
+      toast(online ? "✅ صار ظاهر للزباين" : "صار مخفي عن الزباين");
+      reload();
+    } catch (e) { toast((e as Error).message); }
+  };
   const [edit, setEdit] = useState<Product | "new" | null>(null);
   const [pick, setPick] = useState(shop ? { ...ALL, state: "موجودة عندك" } : ALL);
   // بضاعة Ovi تقليد، فما بتنحسب على الشركة اللي اسمها مكتوب عليها
   const facts = useMemo(() => (data || []).map((p) => ({
     p, supplier: p.supplier || NOBODY, brand: p.supplier === "Ovi Mobile" ? "" : brandOf(p), category: p.category || "", kind: kindOf(p.card_name),
+    seen: p.online === 0 ? "مخفية" : "ظاهرة",
     state: p.stopped ? "إنت علّمتها غير متوفرة" : p.quantity > 0 ? "موجودة عندك" : p.supplied ? "بمستودع الشركة" : "خلصانة",
   })), [data]);
   const keys = Object.keys(ALL) as (keyof typeof ALL)[];
@@ -163,7 +172,9 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       reload();
     } catch (e) { toast((e as Error).message); }
   };
-  const label = (p: Product) => <>{p.online === 0 && <span className="badge warn">مخفي</span>}{p.tag && <span className="badge good">{TAGS[p.tag]}</span>}</>;
+  // الزر جنب الاسم مشان يبين ع التلفون بدون ما تسحب الجدول
+  const unhide = (text: string, act: () => void) => <><span className="badge warn">مخفي</span><button className="models" onClick={(e) => { e.stopPropagation(); act(); }}>{text}</button></>;
+  const label = (p: Product) => <>{p.online === 0 && unhide("اعرضه للزباين", () => void show(p, true))}{p.tag && <span className="badge good">{TAGS[p.tag]}</span>}</>;
   const from = (p: Product) => <small className="muted from">{p.supplier ? `من: ${p.supplier}` : NOBODY}</small>;
   const photo = (url: string | null, name: string) => url && <div className="mini"><Picture name={name} url={url} /></div>;
   const single = (p: Product, inside = false) => (
@@ -174,15 +185,17 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
       <td className="acts">
         <button onClick={(e) => { e.stopPropagation(); void mark(p); }}>{p.stopped ? "رجّعه متوفر" : "غير متوفر"}</button>
+        {p.online !== 0 && <button onClick={(e) => { e.stopPropagation(); void show(p, false); }}>اخفيه</button>}
         {shop && p.supplied === null && <button onClick={(e) => { e.stopPropagation(); setSwap(p); }}>بدّله</button>}
         <button className="danger" onClick={(e) => { e.stopPropagation(); void remove(p); }}>حذف</button>
       </td>
     </tr>
   );
   const grouped = (g: Product[]) => {
-    const p = g[0], open = isOpen(g), stopped = g.every((x) => x.stopped), ready = g.filter((x) => !x.stopped && (x.quantity > 0 || x.supplied)).length;
+    const p = g[0], open = isOpen(g), stopped = g.every((x) => x.stopped), hidden = g.every((x) => x.online === 0), ready = g.filter((x) => !x.stopped && (x.quantity > 0 || x.supplied)).length;
     const toggle = () => setOpened({ ...opened, [p.card]: !open });
     const part = g.length < p.choices;
+    const sure = () => !part || confirm(`التغيير على كل موديلات "${p.card_name}" الـ${p.choices}، مش بس الظاهر هون. تمام؟`);
     return (
       <Fragment key={p.card}>
         <tr className="clickable" onClick={toggle}>
@@ -191,7 +204,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
             <button className="models" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle(); }}>
               {part ? `${g.length} من ${p.choices} موديل` : `${p.choices} موديل`} {open ? <ChevronDown size={15} /> : <ChevronLeft size={15} />}
             </button>
-            {p.tag && <span className="badge good">{TAGS[p.tag]}</span>}{g.every((x) => x.online === 0) && <span className="badge warn">مخفي</span>}{from(p)}
+            {p.tag && <span className="badge good">{TAGS[p.tag]}</span>}{hidden && unhide("اعرضه كله للزباين", () => { if (pick.seen || sure()) void show(p, true, true); })}{from(p)}
           </td>
           <td>{p.category}</td>
           <td>{stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : ready === g.length ? <span className="badge good">كله متوفر</span> : ready ? <span className="badge">متوفر {ready} من {g.length}</span> : <span className="badge bad">غير متوفر</span>}</td>
@@ -200,9 +213,9 @@ export default function Inventory({ shop }: { shop?: boolean }) {
           <td className="acts">
             <button onClick={(e) => {
               e.stopPropagation();
-              if (part && !confirm(`التغيير على كل موديلات "${p.card_name}" الـ${p.choices}، مش بس الظاهر هون. تمام؟`)) return;
-              void mark(p, true, stopped);
+              if (sure()) void mark(p, true, stopped);
             }}>{stopped ? "رجّعه كله متوفر" : "كله غير متوفر"}</button>
+            {!hidden && <button onClick={(e) => { e.stopPropagation(); if (sure()) void show(p, false, true); }}>اخفيه كله</button>}
             <button className="danger" onClick={(e) => { e.stopPropagation(); void remove(p, true); }}>حذف الكل</button>
           </td>
         </tr>
@@ -210,7 +223,19 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       </Fragment>
     );
   };
-  const byState = new Map(cardsBy("state"));
+  const chips = (k: "state" | "seen", title: string, values: string[]) => {
+    const by = new Map(cardsBy(k));
+    return (
+      <div className="chips sources" role="group" aria-label={title}>
+        <b>{title}:</b>
+        {["", ...values].map((v) => (
+          <button key={v} aria-pressed={pick[k] === v} className={pick[k] === v ? "primary" : ""} onClick={() => setPick({ ...pick, [k]: v })}>
+            {v || "الكل"} ({v ? by.get(v) ?? 0 : new Set(facts.filter((f) => fits(f, k)).map((f) => f.p.card)).size})
+          </button>
+        ))}
+      </div>
+    );
+  };
   const facet = (k: keyof typeof ALL, label: string, all: string) => (
     <select aria-label={label} value={pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.value })}>
       <option value="">{all}</option>
@@ -234,14 +259,8 @@ export default function Inventory({ shop }: { shop?: boolean }) {
         }}>{live?"إغلاق المتجر":"فتح المتجر"}</button>
         {live&&<><a target="_blank" rel="noreferrer" href={"/store/"+me!.shop.id}>افتح المتجر ↗</a><button onClick={()=>navigator.clipboard.writeText(link).then(()=>toast("تم نسخ الرابط")).catch(()=>prompt("انسخ الرابط",link))}>نسخ رابط المتجر</button></>}
       </div>}
-      <div className="chips sources" role="group" aria-label="التوفر">
-        <b>التوفر:</b>
-        {["", ...STATES].map((v) => (
-          <button key={v} aria-pressed={pick.state === v} className={pick.state === v ? "primary" : ""} onClick={() => setPick({ ...pick, state: v })}>
-            {v || "الكل"} ({v ? byState.get(v) ?? 0 : new Set(facts.filter((f) => fits(f, "state")).map((f) => f.p.card)).size})
-          </button>
-        ))}
-      </div>
+      {chips("seen", "عند الزباين", SEEN)}
+      {chips("state", "التوفر", STATES)}
       <div className="chips sources" role="group" aria-label="من وين البضاعة">
         <b>من وين:</b>
         {[["", new Set(facts.filter((f) => fits(f, "supplier")).map((f) => f.p.card)).size] as [string, number], ...sources].map(([v, n]) => (
