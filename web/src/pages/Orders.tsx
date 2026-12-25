@@ -2,6 +2,8 @@ import { useEffect, useState, type DragEvent } from "react";
 import { MapPin, MessageCircle, NotebookPen, Phone, Trash2, Undo2 } from "lucide-react";
 import { api } from "../api";
 import { ordersChanged } from "../orders";
+import { useShop } from "../shop";
+import { dayBefore } from "../till/shared";
 import type { CustomerOrder, Told } from "../types";
 import { ErrorBox, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
 
@@ -18,6 +20,16 @@ const POLL = 15000;
 
 const time = (stamp: string) => new Date(stamp.replace(" ", "T") + "Z");
 const shortTime = (stamp: string) => time(stamp).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" });
+
+/** من وإلى لكل كبسة تاريخ */
+const PERIODS: [string, (today: string) => [string, string]][] = [
+  ["اليوم", (t) => [t, t]],
+  ["مبارح", (t) => [dayBefore(t, 1), dayBefore(t, 1)]],
+  ["آخر 7 أيام", (t) => [dayBefore(t, 6), t]],
+  ["هاد الشهر", (t) => [t.slice(0, 8) + "01", t]],
+  ["الشهر اللي فات", (t) => { const end = dayBefore(t.slice(0, 8) + "01", 1); return [end.slice(0, 8) + "01", end]; }],
+  ["الكل", () => ["", ""]],
+];
 
 /** الموجود بالمحل بيطلع توصيل دغري */
 function nextStep(o: CustomerOrder): Status | null {
@@ -126,8 +138,11 @@ function OrderDialog({ o, move, reload, onClose }: { o: CustomerOrder; move: (o:
 
 export default function Orders() {
   const m = useMoney();
+  const { me } = useShop();
   const [cancelled, setCancelled] = useState(false);
-  const { data, error, reload } = useLoad(() => api.get<CustomerOrder[]>("/customer-orders?" + (cancelled ? "status=cancelled" : "board=1")), [cancelled]);
+  const [period, setPeriod] = useState("هاد الشهر");
+  const [from, to] = PERIODS.find(([label]) => label === period)![1](new Intl.DateTimeFormat("en-CA", { timeZone: me!.shop.timezone }).format());
+  const { data, error, reload } = useLoad(() => api.get<CustomerOrder[]>("/customer-orders?" + (cancelled ? "status=cancelled" : "board=1") + `&from=${from}&to=${to}`), [cancelled, from, to]);
   const [tab, setTab] = useState<Status>("pending");
   const [openId, setOpenId] = useState<number | null>(null);
   const [over, setOver] = useState<Status | null>(null);
@@ -178,6 +193,8 @@ export default function Orders() {
           <div className="top"><b>#{o.id} · {o.customer_name || o.customer_phone}</b><b className="price">{m(o.total)}</b></div>
           <span className="what">{o.items.map((i) => (i.quantity > 1 ? `${i.quantity} × ` : "") + i.name).join("، ")}</span>
           <small className="muted">{o.area || (o.fulfillment === "delivery" ? o.address : "استلام من المحل")} · {shortTime(o.created_at)}</small>
+          {o.status === "completed" && <small className="muted">تسلّم: {shortTime(o.updated_at)}</small>}
+          {o.status === "cancelled" && <small className="muted">انلغى: {shortTime(o.updated_at)}</small>}
           {o.status === "pending" && o.in_shop && <small className="here">موجود عندك بالمحل</small>}
           {o.notes.length > 0 && <small className="last"><NotebookPen size={14} /> {o.notes.at(-1)!.text}</small>}
           <StageNews o={o} />
@@ -193,9 +210,13 @@ export default function Orders() {
       <div className="toolbar"><h1>🛒 الطلبات</h1><span className="spacer" />
         <button onClick={() => { setOpenId(null); setCancelled(!cancelled); }}>{cancelled ? "رجوع للوحة" : "الطلبات الملغية"}</button>
       </div>
+      <div className="chips sources" role="group" aria-label="التاريخ">
+        {PERIODS.map(([label]) => <button key={label} aria-pressed={period === label} className={period === label ? "primary" : ""} onClick={() => setPeriod(label)}>{label}</button>)}
+      </div>
+      <p className="muted">{cancelled ? "حسب يوم الإلغاء." : "التاريخ للطلبات اللي تسلّمت. الطلبات اللي لسا ما خلصت بتضل ظاهرة كلها."}</p>
       <ErrorBox error={error} />
       {!data && !error && <Skeleton />}
-      {data && cancelled && (data.length ? <div className="column alone">{data.filter((o) => o.status === "cancelled").map(card)}</div> : <p className="muted">ما في طلبات ملغية</p>)}
+      {data && cancelled && (data.length ? <div className="column alone">{data.filter((o) => o.status === "cancelled").map(card)}</div> : <p className="muted">{period === "الكل" ? "ما في طلبات ملغية" : "ما في طلبات ملغية بهاد التاريخ"}</p>)}
       {data && !cancelled && (
         <>
           <div className="chips stages">

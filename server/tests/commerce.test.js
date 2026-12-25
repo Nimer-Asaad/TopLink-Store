@@ -9,7 +9,7 @@ process.env.DB_PATH = path.join(dir, "test.db");
 process.env.IMAGES_DIR = path.join(dir, "images");
 process.env.SIMULATE = "true";
 const { createShop } = await import("../src/business/shops.js");
-const { run, one } = await import("../src/db.js");
+const { run, one, all } = await import("../src/db.js");
 const { connect, quote, rules, saveRules, review, offers, sync, dashboard, moderate, seenAlerts, publicReviews, withSale } = await import("../src/commerce.js");
 const { placeWebOrder } = await import("../src/store.js");
 const { id } = createShop({ name: "Test", owner_phone: "970599000009" });
@@ -120,6 +120,10 @@ test("failed login preserves session, failed sync preserves products", async () 
     saveRules(id, { ...rules(id), sync: true });
     await sync(id);
     assert.match(dashboard(id).message, /جلسة/);
+    await sync(id);
+    const waiting = () => all("SELECT text FROM owner_notices WHERE sent=0").map((n) => n.text);
+    assert.equal(waiting().length, 1, "خبر واحد مش مع كل محاولة");
+    assert.match(waiting()[0], /^A to Z ما تحدّث.*من جديد/);
     assert.equal(one("select count(*) n from products").n, 2);
   } finally {
     global.fetch = before;
@@ -166,6 +170,7 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
     await connect(id, "0500000000", "test");
     await wait();
     assert.equal(fs.readFileSync(file, "utf8"), "renewed");
+    assert.equal(one("SELECT COUNT(*) n FROM owner_notices WHERE sent=0").n, 0, "تجدد الدخول، فما في داعي للخبر");
     const item = (n) =>
       one(
         "SELECT sell_price,cost_price,available,listed FROM products p JOIN store_items s ON p.id=s.product_id WHERE code=?",

@@ -31,7 +31,7 @@ import { operations, recorded, titleOf, undo } from "./business/undo.js";
 import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
 import { handleIncoming } from "./agent/brain.js";
-import { localDate } from "./util.js";
+import { localDate, utcFrom } from "./util.js";
 
 const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id) });
 const wrap = (fn) => async (req, res) => {
@@ -252,10 +252,18 @@ export function apiRouter() {
   r.get("/customer-orders", wrap((req) => {
     const areas = parseAreas(req.shop.delivery_areas);
     const id = req.shop.id;
-    // اللوحة: كل المفتوح، وآخر اللي تسلّم
+    // from وto أيام بتوقيت المحل، وبيخصوا اللي خلص (تسلّم أو انلغى) بس. المفتوح بيضل ظاهر كله.
+    const day = (v, plus = 0) => {
+      if (!v) return undefined;
+      const d = new Date(v + "T00:00:00Z");
+      if (!/^\d{4}-\d\d-\d\d$/.test(v) || Number.isNaN(+d)) throw new Error("التاريخ غير صحيح");
+      d.setUTCDate(d.getUTCDate() + plus);
+      return utcFrom(req.shop.timezone, d.toISOString().slice(0, 10) + " 00:00");
+    };
+    const ended = { since: day(req.query.from), until: day(req.query.to, 1), limit: 300 };
     const orders = req.query.board === "1"
-      ? [...["pending", "confirmed", "arrived", "shipped"].flatMap((status) => listCustomerOrders(id, { status, limit: 200 })), ...listCustomerOrders(id, { status: "completed", limit: 20 })]
-      : listCustomerOrders(id, { status: req.query.status || undefined });
+      ? [...["pending", "confirmed", "arrived", "shipped"].flatMap((status) => listCustomerOrders(id, { status, limit: 200 })), ...listCustomerOrders(id, { status: "completed", ...ended })]
+      : listCustomerOrders(id, req.query.status === "cancelled" ? { status: "cancelled", ...ended } : { status: req.query.status || undefined });
     return withSuppliers(id, orders).map((o) => ({
       ...o, in_shop: allInShop(id, o), when: areas.find((a) => a.name === o.area)?.when ?? null, notes: orderNotes(o.id),
     }));

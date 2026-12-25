@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { signIn, downloadCatalog, checkWholesale } from "../scripts/import-atoz.js";
 import { saveSupplierCatalog } from "./business/supplier-catalog.js";
+import { tell } from "./supplier-sync.js";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS store_rules(shop INTEGER PRIMARY KEY, rules TEXT NOT NULL, synced INTEGER DEFAULT 0, message TEXT DEFAULT '');
@@ -275,6 +276,16 @@ export async function connect(id, mobile, password) {
   fs.renameSync(tmp, tokenFile(id));
   if (rules(id).sync) void sync(id);
 }
+const failures = new Map();
+/** خبر واتساب لصاحب المتجر، مرة باليوم: انتهاء الجلسة دغري، والباقي بعد 3 محاولات */
+function tellFailure(id, auth) {
+  failures.set(id, (failures.get(id) || 0) + 1);
+  if (!auth && failures.get(id) < 3) return;
+  const text = auth
+    ? "A to Z ما تحدّث، فضلت الأسعار القديمة. ادخل على حساب الجملة من جديد من الإعدادات."
+    : "A to Z ما تحدّث، فضلت الأسعار القديمة. بنضل نجرب كل ربع ساعة.";
+  if (!one("SELECT 1 FROM owner_notices WHERE shop=? AND text=? AND created>datetime('now','-20 hours')", id, text)) tell(id, text);
+}
 export async function sync(id) {
   if (running.has(id)) return;
   running.add(id);
@@ -324,9 +335,14 @@ export async function sync(id) {
         id,
       );
     });
+    // نجح: الخبر اللي لسا ما انبعث ما عاد إله لزوم
+    failures.delete(id);
+    run("UPDATE owner_notices SET sent=1 WHERE shop=? AND sent=0 AND text LIKE 'A to Z ما تحدّث%'", id);
     void refreshGallery();
   } catch (e) {
     const auth = /جملة|authoriz|token|sign.in|authenticat|401|403|الجلسة|تسجيل الدخول/i.test(e.message);
+    console.error("A to Z:", auth ? "sign-in expired" : e.message);
+    tellFailure(id, auth);
     run(
       "UPDATE store_rules SET message=? WHERE shop=?",
       auth

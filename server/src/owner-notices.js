@@ -11,13 +11,13 @@ import { localTime } from "./util.js";
  */
 export async function sendNotices(now = Date.now()) {
   if (!config.storeOrdersUrl || !config.storeBotKey) return;
-  // كل الأخبار عن Ovi وLogix، وحلها من صفحة الإعدادات
+  // كل الأخبار عن A to Z وOvi وLogix، وحلها من صفحة الإعدادات
   const page = process.env.PUBLIC_APP_URL ? `\n${process.env.PUBLIC_APP_URL.trim().replace(/\/+$/, "")}/settings#` : "";
   for (const { id, shop, text } of all("SELECT * FROM owner_notices WHERE sent=0 AND tried < ? AND created > datetime('now','-1 day') ORDER BY id LIMIT 5", now - PAUSE)) {
     if (localTime(one("SELECT timezone FROM shops WHERE id=?", shop).timezone, new Date(now)) < "09:00") continue;
     run("UPDATE owner_notices SET tried=? WHERE id=?", now, id);
     try {
-      const res = await signedPost(config.storeOrdersUrl.replace(/\/$/, "") + "/notice", { id: `shop-${id}`, text: text + (page && page + (text.includes("Logix") ? "logix" : "ovi")) });
+      const res = await signedPost(config.storeOrdersUrl.replace(/\/$/, "") + "/notice", { id: `shop-${id}`, text: text + (page && page + (text.includes("Logix") ? "logix" : text.startsWith("A to Z") ? "atoz" : "ovi")) });
       if ((await res.json()).told === true) run("UPDATE owner_notices SET sent=1 WHERE id=?", id);
     } catch (e) {
       console.error("خبر لصاحب المتجر ما وصل للبوت:", e.message);

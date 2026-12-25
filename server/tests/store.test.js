@@ -500,3 +500,22 @@ test("الصيانة والبوت: آخر حالة بتوصل مرة، والر�
     bot.close();
   }
 });
+
+test("تاريخ الطلبات بتوقيت المحل، والمفتوح بيضل ظاهر", async () => {
+  const rows = all("SELECT id FROM customer_orders ORDER BY id LIMIT 4").map((r) => r.id);
+  const old = all("SELECT id, status, updated_at FROM customer_orders");
+  const set = (id, status, at) => run("UPDATE customer_orders SET status = ?, updated_at = ? WHERE id = ?", status, at, id);
+  run("UPDATE customer_orders SET status = 'cancelled', updated_at = '2020-01-01 00:00:00'");
+  // نص الليل بالضفة الساعة 10 المسا بغرينتش
+  set(rows[0], "completed", "2026-12-23 21:59:59");
+  set(rows[1], "completed", "2026-12-23 22:00:00");
+  set(rows[2], "pending", "2026-11-01 10:00:00");
+  set(rows[3], "cancelled", "2026-12-24 21:59:59");
+  const ids = async (q) => (await owner("GET", "/customer-orders?" + q)).map((o) => o.id);
+  assert.deepEqual(await ids("board=1&from=2026-12-24&to=2026-12-24"), [rows[2], rows[1]]);
+  assert.deepEqual(await ids("board=1&from=2026-12-23&to=2026-12-23"), [rows[2], rows[0]]);
+  assert.deepEqual(await ids("board=1&from=&to="), [rows[2], rows[1], rows[0]]);
+  assert.deepEqual(await ids("status=cancelled&from=2026-12-24&to=2026-12-24"), [rows[3]]);
+  assert.equal((await fetch(base + "/customer-orders?board=1&from=x", { headers: H })).status, 400);
+  for (const o of old) set(o.id, o.status, o.updated_at);
+});
