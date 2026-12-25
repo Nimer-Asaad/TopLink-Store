@@ -36,7 +36,7 @@ export default function Admin() {
       {sync?.logix.failed&&<Link className="notice" to="/settings#logix">{sync.logix.message} ← الإعدادات</Link>}
       {!!sync?.logix.waiting.length&&<Link className="notice" to="/settings#logix">منتجات من Logix باسم ماركة، هل هي أصلية؟ ←</Link>}
       {sync?.reviews.some(r=>!r.approved)&&<Link className="notice" to="/settings#reviews">في تقييمات بانتظار موافقتك ←</Link>}
-      {!!sync?.alerts.length&&<Link className="notice" to="/settings#atoz">تغييرات في أسعار الجملة · عرض آخر {sync.alerts.length} ←</Link>}
+      {!!sync?.alerts.length&&<Link className="notice" to="/settings#atoz">أسعار جملة تغيّرت وتحدّثت لحالها · عرض آخر {sync.alerts.length} ←</Link>}
       {pending > 0 && <Link className="notice" to="/orders"><ShoppingBag size={20} /> عندك {pending === 1 ? "طلب جديد" : `${pending} طلبات جديدة`} بانتظار التأكيد ←</Link>}
       <div className="chips">{PERIODS.map(([label, days]) => <button key={label} className={period === days ? "primary" : ""} disabled={!today} onClick={() => setPeriod(days)}>{label}</button>)}</div>
       <ErrorBox error={error} />

@@ -5,6 +5,10 @@ import { call, type Catalog } from "../store/catalog";
 import { LogixSync, type LogixState } from "./LogixSync";
 import { OviSync, type OviState } from "./OviSync";
 
+/** وقت السيرفر (UTC) بتوقيت المتجر */
+const when = (utc: string) =>
+  new Date(utc.replace(" ", "T") + "Z").toLocaleString("ar-u-nu-latn", { timeZone: "Asia/Hebron", dateStyle: "short", timeStyle: "short" });
+
 type Rules = {
   free: number;
   code: string;
@@ -153,10 +157,16 @@ export function Commerce({ id }: { id: number }) {
         </div>
         {err && <p className="error">{err}</p>}
         <details>
-          <summary>تنبيهات تغيّر سعر الجملة ({stats.alerts.length})</summary>
+          <summary>أسعار جملة تغيّرت وتحدّثت لحالها ({stats.alerts.length})</summary>
+          {!!stats.alerts.length && (
+            <p>
+              <b>ما في إشي تعمله.</b> التكلفة الجديدة محفوظة عنا، وهاي القائمة للعلم بس. سعر البيع بيمشي مع سعر موقع
+              التاجر، إلا السعر اللي غيّرته بإيدك بيضل زي ما هو.
+            </p>
+          )}
           {stats.alerts.map((a, i) => (
             <p key={i}>
-              {a.name} · من {a.previous} إلى {a.current} ₪ · {a.changed} UTC
+              {a.name} · التكلفة كانت {a.previous} وصارت {a.current} ₪ · {when(a.changed)}
             </p>
           ))}
         </details>
