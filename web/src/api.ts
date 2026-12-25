@@ -1,5 +1,6 @@
 // اتصال بالسيرفر: كل طلب بيحمل مفتاح المحل (بينحفظ بالمتصفح بعد الدخول)
 export const sessionLogin = import.meta.env.VITE_SESSION_LOGIN === "true";
+export const googleAdmin = import.meta.env.VITE_GOOGLE_ADMIN === "true";
 const KEY = "pos_api_key";
 export const getKey = () => localStorage.getItem(KEY) || "";
 export const setKey = (k: string) => localStorage.setItem(KEY, k);

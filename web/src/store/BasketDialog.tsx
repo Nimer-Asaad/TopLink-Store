@@ -1,24 +1,36 @@
-import { useEffect, useState } from "react";
-import { CircleCheck, MessageCircle, Trash2, Truck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, CircleCheck, MessageCircle, Plus, ShoppingBag, Trash2, Truck } from "lucide-react";
 import { Picture } from "../Media";
 import { ErrorBox, Field, Modal, useForm } from "../ui";
-import { call, COPY, followLink, money, totalOf, type Basket, type Line, type Shop, type StoreError } from "./catalog";
+import { call, canBuy, COPY, followLink, money, priceRange, totalOf, type Basket, type Card, type Line, type Shop, type StoreError } from "./catalog";
+import { complementaryCards } from "./Discovery";
+import { OrderProgress, type SavedOrder } from "./OrderTracker";
+import { trackPixel } from "./pixels";
 import { Stepper } from "./ProductDialog";
 
 export function BasketDialog({
   shop,
+  cards,
   lines,
   basket,
   reload,
+  onQuickAdd,
+  onOpenProduct,
+  onOrderPlaced,
   onClose,
 }: {
   shop: Shop;
+  cards: Card[];
   lines: Line[];
   basket: Basket;
   reload: () => Promise<void>;
+  onQuickAdd: (card: Card) => void;
+  onOpenProduct: (card: Card) => void;
+  onOrderPlaced: (order: SavedOrder) => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState<"basket" | "buyer">("basket");
+  const [showSuggestions, setShowSuggestions] = useState(true);
   const { v, bind } = useForm({ name: "", phone: "", address: "", note: "", area: "" });
   // نفس الرقم لكل محاولة، مشان لو ضاع الجواب ما ينحفظ الطلب مرتين
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -62,19 +74,38 @@ export function BasketDialog({
   const free = shop.offers?.free || 0;
   const remaining = Math.max(0, free - (offer?.net ?? goods));
 
+  const suggestions = useMemo(() => {
+    const inBasket = new Set(lines.map((l) => l.card.id));
+    if (lines.length) {
+      const comp = complementaryCards(lines.map((l) => l.card), cards, shop, inBasket, 6);
+      if (comp.length) return comp;
+    }
+    const bestIds = shop.offers?.best ?? [];
+    const best = bestIds.flatMap((id) => cards.find((c) => c.id === id && !inBasket.has(c.id) && c.image && c.items.some(canBuy)) ?? []);
+    if (best.length >= 4) return best.slice(0, 6);
+    const seen = new Set([...inBasket, ...best.map((c) => c.id)]);
+    const extra = cards.filter((c) => !seen.has(c.id) && c.image && c.items.some(canBuy)).slice(0, 6 - best.length);
+    return [...best, ...extra].slice(0, 6);
+  }, [cards, lines, shop]);
+
   const send = async () => {
     setBusy(true);
     setError(null);
     try {
-      setPlaced(
-        await call(`orders/${shop.id}`, {
-          key,
-          ...v,
-          coupon,
-          total,
-          items: lines.map((l) => ({ id: l.item.id, qty: l.qty })),
-        }),
-      );
+      const created = await call<{ id: number; total: number }>(`orders/${shop.id}`, {
+        key,
+        ...v,
+        coupon,
+        total,
+        items: lines.map((l) => ({ id: l.item.id, qty: l.qty })),
+      });
+      setPlaced(created);
+      onOrderPlaced({ id: created.id, phone: v.phone.trim(), total: created.total, at: Date.now() });
+      trackPixel("Purchase", {
+        value: created.total,
+        currency: shop.currency,
+        items: lines.reduce((n, l) => n + l.qty, 0),
+      });
       try {
         for (const l of lines) localStorage.setItem("receipt:" + shop.id + ":" + l.card.id, key);
       } catch {}
@@ -103,13 +134,14 @@ export function BasketDialog({
   if (placed) {
     return (
       <Modal title="وصلنا طلبك" onClose={onClose}>
-        <CircleCheck className="success" size={64} />
+        <CircleCheck className="success" size={56} />
         <p className="done">
-          رقم الطلب <b>{placed.id}</b>، والمجموع <b>{money(placed.total, shop.currency)}</b>
+          رقم الطلب <b>#{placed.id}</b>، والمجموع <b>{money(placed.total, shop.currency)}</b>
           <br />
           رح نتواصل معك لتأكيد الطلب. {area?.when && <>التوصيل: {area.when}، من وقت ما يوصل طلبك المحل. </>}الدفع كاش
           عند الاستلام.
         </p>
+        <OrderProgress status="pending" />
         {shop.whatsapp && (
           <>
             <a
@@ -131,88 +163,101 @@ export function BasketDialog({
       </Modal>
     );
   }
+  const hasPanel = step === "basket" && suggestions.length > 0;
   return (
-    <Modal title={step === "basket" ? "السلة" : "معلومات التوصيل"} onClose={onClose}>
-      <ErrorBox error={error || issue} />
-      {issue && (
-        <button
-          onClick={() => {
-            void reload();
-            retryQuote((n) => n + 1);
-          }}
-        >
-          تحديث السعر
-        </button>
-      )}
-      {shop.offers?.coupon && (
-        <div className="row">
-          <input aria-label="كوبون" placeholder="كود الخصم" value={typed} onChange={(e) => typeCode(e.target.value)} />
-          <button onClick={() => apply(typed.trim())}>تطبيق</button>
-          {coupon && (
+    <Modal title={step === "basket" ? "ملخص الطلب" : "معلومات التوصيل"} onClose={onClose} wide={hasPanel && showSuggestions}>
+      <div className={hasPanel && showSuggestions ? "basket-layout with-side" : "basket-layout"}>
+        <div className="basket-main">
+          <ErrorBox error={error || issue} />
+          {issue && (
             <button
               onClick={() => {
-                apply("");
-                typeCode("");
+                void reload();
+                retryQuote((n) => n + 1);
               }}
             >
-              إزالة
+              تحديث السعر
             </button>
           )}
-        </div>
-      )}
-      {!!offer?.discount && (
-        <p className="savings">وفّرت {money(offer.discount, shop.currency)} · يُطبّق الخصم الأعلى لكل قطعة</p>
-      )}
-      {!!free && !!lines.length && (
-        <div className="savings">
-          {remaining ? "باقي " + money(remaining, shop.currency) + " للتوصيل المجاني" : "التوصيل مجاني لطلبك"}
-          <progress max={free} value={free - remaining} />
-        </div>
-      )}
-      {!lines.length ? (
-        <p className="muted">السلة فاضية</p>
-      ) : step === "basket" ? (
-        <>
-          {lines.map(({ card, item, qty }) => (
-            <div key={item.id} className="line">
-              <Picture name={card.name} url={item.image || card.image} />
-              <div>
-                <b>{card.name}</b>
-                {card.original === false && <small className="muted">{COPY}</small>}
-                {item.choice.length > 0 && <small className="muted">{item.choice.filter(Boolean).join("، ")}</small>}
-                <div className="row">
-                  <Stepper qty={qty} onChange={(n) => basket.set(item.id, n)} />
-                  <b className="price">{money(item.price * qty, shop.currency)}</b>
-                  <button className="ghost" aria-label={"حذف " + card.name} onClick={() => basket.set(item.id, 0)}>
-                    <Trash2 size={18} />
-                  </button>
-                </div>
-              </div>
+          {shop.offers?.coupon && lines.length > 0 && (
+            <div className="row">
+              <input aria-label="كوبون" placeholder="كود الخصم" value={typed} onChange={(e) => typeCode(e.target.value)} />
+              <button onClick={() => apply(typed.trim())}>تطبيق</button>
+              {coupon && (
+                <button
+                  onClick={() => {
+                    apply("");
+                    typeCode("");
+                  }}
+                >
+                  إزالة
+                </button>
+              )}
             </div>
-          ))}
-          <div className="sum">
-            <span>المجموع{shop.areas.length > 0 && <small className="muted"> بدون التوصيل</small>}</span>
-            <b className="price">{money(offer?.net ?? goods, shop.currency)}</b>
-          </div>
-          <button
-            className="primary wide"
-            disabled={!offer || !!issue}
-            onClick={() => {
-              setError(null);
-              setStep("buyer");
-            }}
-          >
-            متابعة الطلب
-          </button>
-        </>
-      ) : (
-        <form
-          className="buyer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
+          )}
+          {!!offer?.discount && (
+            <p className="savings">وفّرت {money(offer.discount, shop.currency)} · يُطبّق الخصم الأعلى لكل قطعة</p>
+          )}
+          {!!free && !!lines.length && (
+            <div className="savings">
+              {remaining ? "باقي " + money(remaining, shop.currency) + " للتوصيل المجاني" : "التوصيل مجاني لطلبك"}
+              <progress max={free} value={free - remaining} />
+            </div>
+          )}
+          {!lines.length ? (
+            <div className="basket-empty">
+              <ShoppingBag size={48} strokeWidth={1.5} />
+              <h3>سلتك فارغة</h3>
+              <p className="muted">اكتشف مجموعتنا وأضف المنتجات إلى سلتك</p>
+              <button className="primary" onClick={onClose}>متابعة التسوق</button>
+            </div>
+          ) : step === "basket" ? (
+            <>
+              {lines.map(({ card, item, qty }) => (
+                <div key={item.id} className="line">
+                  <Picture name={card.name} url={item.image || card.image} />
+                  <div>
+                    <b>{card.name}</b>
+                    {card.original === false && <small className="muted">{COPY}</small>}
+                    {item.choice.length > 0 && <small className="muted">{item.choice.filter(Boolean).join("، ")}</small>}
+                    <div className="row">
+                      <Stepper qty={qty} onChange={(n) => basket.set(item.id, n)} />
+                      <b className="price">{money(item.price * qty, shop.currency)}</b>
+                      <button className="ghost" aria-label={"حذف " + card.name} onClick={() => basket.set(item.id, 0)}>
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <div className="sum">
+                <span>المجموع{shop.areas.length > 0 && <small className="muted"> بدون التوصيل</small>}</span>
+                <b className="price">{money(offer?.net ?? goods, shop.currency)}</b>
+              </div>
+              <button
+                className="primary wide"
+                disabled={!offer || !!issue}
+                onClick={() => {
+                  setError(null);
+                  trackPixel("InitiateCheckout", {
+                    value: offer?.net ?? goods,
+                    currency: shop.currency,
+                    items: lines.reduce((n, l) => n + l.qty, 0),
+                  });
+                  setStep("buyer");
+                }}
+              >
+                إتمام الطلب
+              </button>
+            </>
+          ) : (
+            <form
+              className="buyer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
           <Field label="الاسم">
             <input required maxLength={100} autoComplete="name" {...bind("name")} />
           </Field>
@@ -266,6 +311,50 @@ export function BasketDialog({
           </div>
         </form>
       )}
+        </div>
+        {hasPanel && (
+          <div className="basket-side-wrap">
+            <button
+              type="button"
+              className="basket-side-toggle"
+              aria-expanded={showSuggestions}
+              onClick={() => setShowSuggestions((v) => !v)}
+            >
+              {showSuggestions ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+              <span>{showSuggestions ? "إخفاء المنتجات" : "قد يعجبك أيضاً"}</span>
+            </button>
+            {showSuggestions && (
+              <aside className="basket-side" aria-label={lines.length ? "قد يعجبك أيضاً" : "المنتجات المميزة"}>
+                <h3>{lines.length ? "قد يعجبك أيضاً" : "المنتجات المميزة"}</h3>
+                <div className="basket-side-list">
+                  {suggestions.map((c) => {
+                    const range = priceRange(c);
+                    return (
+                      <article key={c.id} className="basket-sug-card">
+                        <button type="button" className="basket-sug-info" onClick={() => { onClose(); onOpenProduct(c); }}>
+                          <span>{c.name}</span>
+                          <b>{range ? money(range.from, shop.currency) : "غير متوفر"}</b>
+                        </button>
+                        <div className="basket-sug-media">
+                          <Picture name={c.name} url={c.image} />
+                          <button
+                            type="button"
+                            className="basket-sug-add"
+                            aria-label={"أضف " + c.name + " للسلة"}
+                            onClick={() => onQuickAdd(c)}
+                          >
+                            <Plus size={15} />
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </aside>
+            )}
+          </div>
+        )}
+      </div>
     </Modal>
   );
 }

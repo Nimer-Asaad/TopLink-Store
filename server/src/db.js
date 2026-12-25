@@ -262,6 +262,8 @@ addColumn("contacts", "last_inbound_at", "TEXT");
 // قالب واتساب (Template) لكل محل، للرسايل اللي بتطلع برّا نافذة الـ 24 ساعة
 addColumn("shops", "wa_template_name", "TEXT");
 addColumn("shops", "wa_template_lang", "TEXT");
+addColumn("shops", "meta_pixel_id", "TEXT");
+addColumn("shops", "tiktok_pixel_id", "TEXT");
 
 db.exec(`
 -- رسايل واتساب اللي وصلت (مشان ما نعالج نفس الرسالة مرتين لما ميتا تعيد الإرسال)

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, clearKey, getKey, sessionLogin } from "./api";
+import { api, clearKey, getKey, googleAdmin, sessionLogin } from "./api";
+import { call } from "./store/catalog";
 import type { Me } from "./types";
 
 interface Ctx { me: Me | null; refresh: () => Promise<void>; logout: () => void; loaded: boolean }
@@ -15,11 +16,17 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   };
   useEffect(() => { refresh(); }, []);
   const logout = async () => {
+    if (googleAdmin) {
+      try { await call("customer/owner-logout", {}); }
+      catch { alert("تعذّر تسجيل الخروج، حاول مرة ثانية"); return; }
+    }
     if (sessionLogin) {
       try { await api.post("/logout"); }
       catch (e) { if ((e as {status?:number}).status !== 401) { alert("تعذّر تسجيل الخروج، حاول مرة ثانية"); return; } }
     }
-    clearKey(); setMe(null);
+    clearKey();
+    if (googleAdmin) window.location.replace("/");
+    else setMe(null);
   };
   return <ShopCtx.Provider value={{ me, refresh, logout, loaded }}>{children}</ShopCtx.Provider>;
 }

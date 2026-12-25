@@ -7,6 +7,7 @@ const EDITABLE = [
   "wa_phone_number_id", "wa_token", "telegram_chat_id", "webhook_url", "info",
   "morning_time", "report_time", "default_labor", "wa_template_name", "wa_template_lang",
   "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled", "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name", "sell_short",
+  "meta_pixel_id", "tiktok_pixel_id",
 ];
 
 export function createShop(data) {

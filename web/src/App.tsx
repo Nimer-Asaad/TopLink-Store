@@ -2,13 +2,16 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { BarChart3, HandCoins, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, History, ListTodo, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { api, sessionLogin, setKey } from "./api";
+import { api, googleAdmin, sessionLogin, setKey } from "./api";
 import { useShop } from "./shop";
 import Admin from "./pages/Admin";
 import Inventory from "./pages/Inventory";
 import Bot from "./pages/Bot";
 import Settings from "./pages/Settings";
 import Orders from "./pages/Orders";
+import StoreAnalytics from "./pages/StoreAnalytics";
+import StoreBanner from "./pages/StoreBanner";
+import StoreAccounts from "./pages/StoreAccounts";
 import { StoreFront } from "./store/Store";
 import Operations, { UndoBar } from "./pages/Operations";
 import { WaitingPayments } from "./WaitingPayments";
@@ -18,6 +21,7 @@ import { useWantedCount } from "./till/useWanted";
 const NAV = [
   ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/accounts", HandCoins, "حسابات الموردين"], ["/reports", BarChart3, "التقارير"], ["/history", History, "سجل العمليات"], ["/settings", Gear, "الإعدادات"],
 ] as const;
+const ANALYTICS = ["/store-analytics", BarChart3, "إحصائيات المتجر"] as const;
 // شاشات المحل بتنزل لحالها، مشان ما تثقّل المتجر على الزبون
 const Till = lazy(() => import("./till/Till"));
 const Repairs = lazy(() => import("./till/Repairs"));
@@ -46,9 +50,27 @@ function Login() {
   const [name,setName] = useState("");
   const [key, setK] = useState("");
   const [err, setErr] = useState("");
+  const location = useLocation();
+  const googleFailed = new URLSearchParams(location.search).get("admin") === "error";
+  const ownerLogin = "/api/public/customer/google/owner";
+  useEffect(() => {
+    if (googleAdmin && !googleFailed) window.location.replace(ownerLogin);
+  }, [googleFailed]);
+  if (googleAdmin && !googleFailed) return <Skeleton />;
+  if (googleAdmin) return (
+    <main className="customer-auth">
+      <section className="customer-auth-card" aria-labelledby="owner-login-title">
+        <Link className="customer-auth-back" to="/">الرجوع للمتجر</Link>
+        <img className="customer-auth-logo" src="/logo.webp" alt="TopLink Store" />
+        <h1 id="owner-login-title">دخول إدارة المحل</h1>
+        <p className="error" role="alert">تعذّر الدخول. اختَر حساب Google المخصص للإدارة.</p>
+        <a className="customer-google" href={ownerLogin}>جرّب الدخول باستخدام Google مرة ثانية</a>
+      </section>
+    </main>
+  );
   return (
-    <div className="login">
-      <form className="card" onSubmit={async (e) => {
+    <main className="customer-auth">
+      <form className="customer-auth-card" onSubmit={async (e) => {
         e.preventDefault();
         if (sessionLogin) {
           try { await api.post("/login",{name:name.trim(),password:key}); }
@@ -61,15 +83,21 @@ function Login() {
         await refresh();
         setErr(sessionLogin?"تعذّر فتح حساب المحل":"المفتاح غلط — جرّب مرة ثانية");
       }}>
-        <img className="full-logo" src="/logo.webp" alt="TopLink Store"/>
-        <h2>تسجيل الدخول</h2>
-        {sessionLogin ? <input autoFocus required autoComplete="username" placeholder="اسم المستخدم" value={name} onChange={e=>setName(e.target.value)}/> :
-          <p className="muted">ادخل مفتاح المحل (API key)</p>}
-        <input type="password" required autoFocus={!sessionLogin} autoComplete="current-password" placeholder={sessionLogin?"كلمة المرور":"shk_..."} value={key} onChange={(e) => setK(e.target.value)} />
-        {err && <div className="error">{err}</div>}
-        <button className="primary">دخول</button>
+        <Link className="customer-auth-back" to="/">الرجوع للمتجر</Link>
+        <img className="customer-auth-logo" src="/logo.webp" alt="TopLink Store"/>
+        <h1>دخول إدارة المحل</h1>
+        <div className="customer-auth-form">
+          {sessionLogin && <label>اسم المستخدم
+            <input autoFocus required autoComplete="username" value={name} onChange={e=>setName(e.target.value)}/>
+          </label>}
+          <label>{sessionLogin ? "كلمة المرور" : "مفتاح المحل"}
+            <input type="password" required autoFocus={!sessionLogin} autoComplete="current-password" value={key} onChange={(e) => setK(e.target.value)} />
+          </label>
+          {err && <div className="error" role="alert">{err}</div>}
+          <button className="primary">دخول الإدارة</button>
+        </div>
       </form>
-    </div>
+    </main>
   );
 }
 
@@ -82,7 +110,11 @@ export default function App() {
   const missing=useWantedCount(!!me&&inShop);
   // الجهاز اللي بالمحل بيفتح دغري على نقطة البيع
   const nav=useNavigate();
-  useEffect(()=>{if(localStorage.getItem(MODE)==="shop"&&location.pathname==="/"&&!location.search)nav("/shop",{replace:true})},[]);
+  useEffect(() => {
+    if (me && localStorage.getItem(MODE) === "shop" && location.pathname === "/" && !location.search) {
+      nav("/shop", { replace: true });
+    }
+  }, [me, location.pathname, location.search, nav]);
   const enter=(mode:string)=>{localStorage.setItem(MODE,mode);setOpen(false)};
   const [dark,change]=useState(localStorage.getItem("theme")==="dark");
   // الوضع العاتم لصفحة الإدارة بس، والمتجر وتسجيل الدخول فاتحين دايماً
@@ -98,7 +130,7 @@ export default function App() {
       <aside className={open ? "open" : ""}>
         <div className="brand"><img src="/mark.png" alt=""/> {me.shop.name}</div>
         <nav>
-          {(inShop ? SHOP_NAV : NAV).map(([to, Icon, label]) => (
+          {(inShop ? SHOP_NAV : [...NAV, ANALYTICS, ["/store-banner", Shop, "إدارة البانر"] as const, ["/store-accounts", Users, "حسابات الزبائن"] as const]).map(([to, Icon, label]) => (
             <NavLink key={to} to={to} end={to === "/" || to === "/shop"} onClick={() => setOpen(false)}>
               <Icon size={20}/> {label}{to==="/orders"&&pending>0&&<span className="count">{pending}</span>}{to==="/shop/wanted"&&missing>0&&<span className="count">{missing}</span>}
             </NavLink>
@@ -132,6 +164,9 @@ export default function App() {
           <Route path="/shop/wanted" element={<WantedPage />} />
           <Route path="/shop/history" element={<ShopHistory />} />
           <Route path="/reports" element={<OnlineReport />} />
+          <Route path="/store-analytics" element={<StoreAnalytics />} />
+          <Route path="/store-banner" element={<StoreBanner />} />
+          <Route path="/store-accounts" element={<StoreAccounts />} />
           <Route path="/accounts" element={<OnlineAccounts />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/shop" element={<Till />} />

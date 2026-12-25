@@ -2,7 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import {couponWorks,offers,publicReviews,quote,record,review,withSale} from "./commerce.js";
 import express from "express";
-import { all, one, run } from "./db.js";
+import { all, one, run, tx } from "./db.js";
 import { config } from "./config.js";
 import { repairsOf } from "./repair-news.js";
 import { allInShop, enough, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
@@ -26,15 +26,81 @@ const WINDOW = 15 * 60_000;
 const agorot = (price) => Math.round(price * 100);
 
 /** المحل المنشور: رقم محدد، أو محل السيرفر، أو أول محل ناشر متجره */
+export function bannerSettings(id) {
+  run(`CREATE TABLE IF NOT EXISTS store_banner (
+    shop_id INTEGER PRIMARY KEY REFERENCES shops(id), products TEXT NOT NULL, seconds INTEGER NOT NULL
+  )`);
+  run(`CREATE TABLE IF NOT EXISTS store_banner_slides (
+    shop_id INTEGER NOT NULL REFERENCES shops(id), slide TEXT NOT NULL, products TEXT NOT NULL,
+    PRIMARY KEY(shop_id, slide)
+  )`);
+  const saved = one("SELECT products, seconds FROM store_banner WHERE shop_id = ?", id);
+  const slides = Object.fromEntries(all("SELECT slide, products FROM store_banner_slides WHERE shop_id=?", id)
+    .map(row => [row.slide, JSON.parse(row.products)]));
+  return { products: saved ? JSON.parse(saved.products) : [], seconds: saved?.seconds ?? 5, slides };
+}
+
+export function saveBanner(id, { products, seconds, slide = "intro" }) {
+  const settings = bannerSettings(id);
+  if (!Number.isInteger(seconds) || seconds < 3 || seconds > 20 ||
+      !Array.isArray(products) || products.length > 3 || new Set(products).size !== products.length) {
+    throw new Error("اختر حتى ٣ منتجات وسرعة من ٣ إلى ٢٠ ثانية");
+  }
+  const catalog = readCatalog(id);
+  const known = slide === "intro" || (slide === "delivery" && openShop(id)?.areas.length) ||
+    catalog.some(card => slide === "category-" + card.category || (card.tag && slide === card.id));
+  if (!known) throw new Error("الشريحة غير موجودة");
+  const allowed = new Set(catalog.filter(card => card.image).map(card => card.id));
+  if (products.some((p) => !allowed.has(p))) throw new Error("اختَر منتجات ظاهرة إلها صور");
+  tx(() => {
+    run(`INSERT INTO store_banner VALUES (?, ?, ?) ON CONFLICT(shop_id)
+      DO UPDATE SET products = excluded.products, seconds = excluded.seconds`,
+      id, JSON.stringify(slide === "intro" ? products : settings.products), seconds);
+    if (slide !== "intro") {
+      if (!products.length) run("DELETE FROM store_banner_slides WHERE shop_id=? AND slide=?", id, slide);
+      else run(`INSERT INTO store_banner_slides VALUES (?, ?, ?) ON CONFLICT(shop_id, slide)
+        DO UPDATE SET products=excluded.products`, id, slide, JSON.stringify(products));
+    }
+  });
+  return bannerSettings(id);
+}
+
 export function openShop(id) {
   const shop = one(
     `SELECT id, name, currency, COALESCE(NULLIF(store_whatsapp,''), receipt_phone) AS whatsapp, store_contact AS contact,
-       store_hours AS hours, delivery_areas FROM shops
+       store_hours AS hours, delivery_areas, meta_pixel_id, tiktok_pixel_id FROM shops
      WHERE catalog_enabled = 1 AND (? IS NULL OR id = ?) ORDER BY id = ? DESC, id LIMIT 1`,
     id ?? null, id ?? null, Number(process.env.POS_SHOP_ID || 0));
   if (!shop) return null;
   const { delivery_areas, ...rest } = shop;
   return { ...rest, areas: parseAreas(delivery_areas).map((a) => ({ name: a.name, fee: agorot(a.fee), when: a.when })) };
+}
+
+/** تتبع حالة الطلب للزبون برقم الطلب + رقم الجوال فقط (بدون كشف التكلفة أو الملاحظات الخاصة) */
+export function trackOrder(shopId, body) {
+  const id = Number(body?.id);
+  const phone = customerPhone(typeof body?.phone === "string" ? body.phone.trim() : "");
+  if (!Number.isInteger(id) || id < 1 || !phone) {
+    throw Object.assign(new Error("أدخل رقم الطلب ورقم الجوال بشكل صحيح"), { status: 400 });
+  }
+  const order = one(
+    `SELECT id, status, items, total, area, created_at, updated_at FROM customer_orders
+     WHERE shop_id = ? AND id = ? AND customer_phone = ?`,
+    shopId, id, phone,
+  );
+  if (!order) throw Object.assign(new Error("ما لقينا طلب بهالرقم والجوال"), { status: 404 });
+  const items = JSON.parse(order.items || "[]").map((i) => ({ name: i.name, quantity: i.quantity }));
+  const notes = all("SELECT text, created_at FROM order_notes WHERE order_id = ? AND send = 1 ORDER BY id", order.id);
+  return {
+    id: order.id,
+    status: order.status,
+    total: agorot(order.total),
+    area: order.area || null,
+    created_at: order.created_at,
+    updated_at: order.updated_at,
+    items,
+    notes,
+  };
 }
 
 const publicPhoto = (url) => url.replace("/api/product-photo/", "/api/public/photo/");
@@ -180,7 +246,7 @@ export function storeRoutes(router) {
   const catalog = (req, res) => {
     const shop = openShop(req.params.id);
     if (!shop) return closed(res);
-    fresh(res).json({ shop:{...shop,offers:offers(shop.id)}, cards: readCatalog(shop.id) });
+    fresh(res).json({ shop:{...shop,offers:offers(shop.id),banner: bannerSettings(shop.id)}, cards: readCatalog(shop.id) });
   };
   router.get("/public/shop", (_req, res) => {
     const shop = openShop();
@@ -292,6 +358,7 @@ export function storeRoutes(router) {
         case "track": record(shop.id,b.kind,b.label);break;
         case "review": review(shop.id,b);break;
         case "reviews": return res.json(publicReviews(shop.id,b.card));
+        case "order-status": return res.json(trackOrder(shop.id, b));
         default:return res.sendStatus(404);
       }
       res.json({ok:true});
