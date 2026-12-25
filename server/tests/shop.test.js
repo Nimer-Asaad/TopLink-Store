@@ -27,6 +27,9 @@ const { shopDay } = await import("../src/business/shop-day.js");
 const { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } = await import("../src/business/wanted.js");
 const { config } = await import("../src/config.js");
 const { judgeNew, judgeNow, loadMatches, questionsOf } = await import("../src/business/matches.js");
+const { answerTwin, twinsOf } = await import("../src/business/twins.js");
+const { readCatalog, placeWebOrder } = await import("../src/store.js");
+const { recorded, undo } = await import("../src/business/undo.js");
 const { cheapest, offers, oldPurchases } = await import("../src/business/offers.js");
 const { decideMove, lookalikes, moveEmpty, moveHistory, moveList, moveSales, moveShop } = await import("../src/business/shop-move.js");
 const { localDate } = await import("../src/util.js");
@@ -398,11 +401,67 @@ test("مقارنة الموردين: نفس النوع بس، والجواب م�
   }
 
   const pairs = [["سماعة راس P9 جديدة", "سماعة الرأس P9 بلوتوث", "same"], ["سماعة راس P9 جديدة", "مش موجود", "same"]];
-  assert.deepEqual(loadMatches(shop, pairs, { dryRun: true }), { same: 1, like: 0, no: 0, unknown: ["مش موجود"] });
+  assert.deepEqual(loadMatches(shop, pairs, { dryRun: true }), { same: 1, like: 0, maybe: 0, no: 0, unknown: ["مش موجود"] });
   assert.equal(offers(shop, { product_id: head.id }).length, 1, "التجربة ما بتكتب");
   loadMatches(shop, pairs, { restNo: true });
   assert.deepEqual(offers(shop, { product_id: head.id }).map((o) => [o.cost, o.same]), [[20, true], [9, false]]);
   assert.deepEqual(questionsOf(shop), []);
+});
+
+test("زيّه عند المورد: صاحب المحل بيقرر، بدون دمج، والزباين بيشوفوا واحد بس حسب الكمية", () => {
+  const shop = newShop(), atoz = addSupplier(shop, { name: "A to Z" }), ovi = addSupplier(shop, { name: "Ovi" });
+  let n = 0;
+  const site = (supplier, card, color, sell, extra = "[]") => {
+    const p = addProduct(shop, { name: [card, color, ...JSON.parse(extra)].join(" - "), cost_price: 10, sell_price: sell, supplier_id: supplier.id });
+    run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available)
+         VALUES (?,?,?,?,?,'x','x',?,?,?,?,1)`, p.id, shop, `t${shop}-${++n}`, "card-" + card, card, extra === "[]" ? '["اللون"]' : '["اللون","السعة"]', JSON.stringify([color, ...JSON.parse(extra)]), n, sell);
+    run("INSERT INTO supplier_prices (shop_id, product_id, supplier_id, unit_cost, kind) VALUES (?,?,?,10,'quote')", shop, p.id, supplier.id);
+    return p.id;
+  };
+  const black = site(atoz, "سماعة الرأس P9 بلوتوث", "أسود", 40), blue = site(atoz, "سماعة الرأس P9 بلوتوث", "أزرق", 40), other = site(ovi, "سماعة راس P9", "أسود", 35);
+  const big = site(atoz, "ذاكرة Adata", "أسود", 50, '["128 جيجا"]'), small = site(atoz, "ذاكرة Adata", "أسود", 30, '["64 جيجا"]');
+  const mine = addProduct(shop, { name: "Headset P9", cost_price: 12, sell_price: 45, quantity: 1 }).id, card = addProduct(shop, { name: "ذاكره 128", cost_price: 12, sell_price: 45, quantity: 0 }).id;
+  loadMatches(shop, [["Headset P9", "سماعة الرأس P9 بلوتوث", "same"], ["Headset P9", "سماعة راس P9", "maybe"], ["ذاكره 128", "ذاكرة Adata - 128 جيجا", "maybe"]]);
+  const seen = () => readCatalog(shop).flatMap((c) => c.items.map((i) => i.id)), code = (id) => one("SELECT code FROM store_items WHERE product_id = ?", id)?.code ?? "p" + id;
+  const everything = [black, blue, other, big, small, mine, card].map(code).sort();
+  const pairs = twinsOf(shop), p9 = pairs.find((t) => t.site.supplier === "A to Z" && t.product_id === mine), o9 = pairs.find((t) => t.site.supplier === "Ovi"), mem = pairs.find((t) => t.product_id === card);
+  assert.deepEqual(pairs.length, 3);
+  assert.deepEqual([p9.sure, p9.same, p9.site.ids.sort(), o9.sure, mem.site.ids, mem.model, mem.mine.quantity], [true, null, [black, blue].sort(), false, [big], "128 جيجا", 0], "حتى الخالص من المحل");
+  assert.deepEqual(seen().sort(), everything, "قبل الجواب ما بيتغير إشي على الزباين");
+  assert.equal(offers(shop, { product_id: mine }).some((o) => o.supplier === "Ovi"), false, "ممكن = مش سعر أكيد");
+
+  const say = (t, same) => recorded(shop, { title: "جواب" }, () => answerTwin(shop, { product_id: t.product_id, card: t.card, model: t.model, same })).id;
+  const before = all("SELECT * FROM products WHERE shop_id = ? ORDER BY id", shop);
+  say(p9, true); say(o9, true); const last = say(mem, true);
+  assert.deepEqual(all("SELECT * FROM products WHERE shop_id = ? ORDER BY id", shop), before, "ما في إشي اندمج ولا تغيّر");
+  assert.deepEqual(seen().sort(), [mine, big, small].map(code).sort(), "تبع المحل موجود فهو الظاهر، والخالص بيبين تبع المورد");
+  assert.ok(offers(shop, { product_id: mine }).some((o) => o.supplier === "Ovi" && o.same), "جوابه بيدخل بمقارنة الأسعار");
+  assert.deepEqual([twinsOf(shop).find((t) => t.product_id === mine && t.card === p9.card).site.hidden, twinsOf(shop).find((t) => t.product_id === card).mine.hidden], [true, true]);
+
+  // اللي بسلة الزبون من قبل ما يتبدل بضل بينطلب، وبينحسب بتكلفته هو
+  const web = { id: shop, areas: [] }, order = (id, price) => placeWebOrder(web, { key: crypto.randomUUID(), name: "سامي", phone: "0599111222", address: "عصيرة", items: [{ id: code(id), qty: 1 }], total: price });
+  assert.ok(order(black, 4000).id);
+  assert.equal(stock(shop, mine), 1);
+  const mineOrder = order(mine, 4500);
+  if (stock(shop, mine) === 1) run("UPDATE products SET quantity = 0 WHERE id = ?", mine);
+  assert.deepEqual(seen().sort(), [other, big, small].map(code).sort(), "خلص من المحل: مورد واحد، المتوفر والأرخص");
+  run("UPDATE store_items SET available = 0 WHERE product_id = ?", other);
+  assert.deepEqual(seen().sort(), [black, blue, big, small].map(code).sort());
+  assert.equal(getCustomerOrder(shop, mineOrder.id).items[0].product_id, mine, "الطلب بضل على اللي انطلب");
+
+  undo(shop, last);
+  assert.ok(seen().includes(code(card)), "التراجع بيرجّع الاثنين");
+  say(mem, false);
+  assert.equal(twinsOf(shop).some((t) => t.product_id === card), false, "مش نفسه ما بينسأل عنه كمان مرة");
+  assert.ok(seen().includes(code(card)));
+  run("UPDATE products SET name = 'سماعة P9 سودا' WHERE id = ?", mine);
+  assert.equal(twinsOf(shop).filter((t) => t.product_id === mine && t.same).length, 2, "الجواب بضل بعد تغيير الاسم");
+  run("UPDATE products SET quantity = 3, online = 0 WHERE id = ?", mine);
+  assert.ok(!seen().includes(code(mine)) && seen().includes(code(black)), "تبع المحل مخفي: تبع المورد بضل ظاهر");
+  say(p9, null);
+  assert.equal(twinsOf(shop).filter((t) => t.product_id === mine && t.same).length, 1);
+  assert.throws(() => answerTwin(shop, { product_id: black, card: p9.card, model: "", same: true }), /مش موجود/);
+  assert.throws(() => answerTwin(shop, { product_id: mine, card: "مش موجود", model: "", same: true }), /المورد/);
 });
 
 test("سجل البيع القديم: بيطلع بتقارير شهره بس، ونقله ما بيلمس المخزون والديون، وفواتيره بترجع", () => {

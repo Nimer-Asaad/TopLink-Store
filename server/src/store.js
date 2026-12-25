@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { repairsOf } from "./repair-news.js";
 import { allInShop, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
+import { hiddenTwins } from "./business/twins.js";
 import { storeReport } from "./business/reports.js";
 import { notifyOrder } from "./notifications.js";
 import { forwardOrders } from "./order-webhook.js";
@@ -45,8 +46,10 @@ export function readCatalog(shopId) {
      FROM products p LEFT JOIN store_items s ON s.product_id = p.id
      WHERE p.shop_id = ? AND p.active = 1 AND p.online = 1 AND (s.listed IS NULL OR s.listed = 1 OR p.quantity > 0)
      ORDER BY s.position IS NOT NULL, s.position, p.id DESC`, shopId);
-  const cards = new Map();
+  const cards = new Map(), twins = hiddenTwins(shopId);
   for (const r of rows) {
+    // نفس المنتج عنا وعند المورد: واحد بس بيبين. اللي بالسلة من قبل بضل بينطلب.
+    if (twins.has(r.id)) continue;
     const id = r.card_id || `p${r.id}`;
     let card = cards.get(id);
     if (!card) {

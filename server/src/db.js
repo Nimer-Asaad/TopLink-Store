@@ -600,6 +600,8 @@ addColumn("wanted_items", "had", "INTEGER NOT NULL DEFAULT 0");
 // هل الاسمين نفس المنتج؟ (business/matches.js) a وb مفاتيح أسماء مرتبين، level = same | like | no
 db.exec("CREATE TABLE IF NOT EXISTS offer_matches (shop_id INTEGER NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, level TEXT NOT NULL, PRIMARY KEY (shop_id, a, b))");
 db.exec("CREATE INDEX IF NOT EXISTS offer_matches_b ON offer_matches(shop_id, b)");
+// جواب صاحب المحل: منتجه نفس منتج المورد أو لا (business/twins.js). model = الموديل أو السعة بدون اللون
+db.exec("CREATE TABLE IF NOT EXISTS twins (id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL, product_id INTEGER NOT NULL, card_id TEXT NOT NULL, model TEXT NOT NULL, same INTEGER NOT NULL, UNIQUE (product_id, card_id, model))");
 // المنتجات اللي شفنا إنه في منها بالمحل. لما كميتها تصير صفر بتدخل النواقص.
 db.exec("CREATE TABLE IF NOT EXISTS shop_stock (product_id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL)");
 addColumn("customer_orders", "trial", "INTEGER NOT NULL DEFAULT 0"); // طلب تجربة: برّا كل التقارير

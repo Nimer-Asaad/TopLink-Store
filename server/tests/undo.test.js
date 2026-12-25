@@ -28,7 +28,7 @@ const call = async (method, url, body) => {
 const undo = (id) => call("POST", `/operations/${id}/undo`, {});
 const SOFT = ["updated_at", "stage_at", "stage_sent", "customer_told", "finished_at", "tracking_token", "quiet"];
 const TABLES = ["products", "sales", "sale_items", "sale_returns", "stock_movements", "customer_debts", "debt_payments", "supplier_ledger", "supplier_prices", "purchase_returns", "suppliers",
-  "service_transactions", "service_counts", "repairs", "repair_parts", "customer_orders", "online_expenses", "wanted_items", "order_notes", "contacts", "store_rules", "shops"];
+  "service_transactions", "service_counts", "repairs", "repair_parts", "customer_orders", "online_expenses", "wanted_items", "twins", "order_notes", "contacts", "store_rules", "shops"];
 const state = () => Object.fromEntries(TABLES.map((t) => [t, all(`SELECT rowid AS r, * FROM ${t} ORDER BY rowid`).map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !SOFT.includes(k))))]));
 /** بيعمل العملية، بيتراجع، بيقارن، بعدين بيرجّع العملية وبيقارن كمان */
 const roundTrip = async (name, method, url, body) => {
@@ -50,6 +50,10 @@ test("كل عملية بترجع هي وعكسها", async () => {
   const p = (await roundTrip("منتج", "POST", "/products", { name: "كيبل", cost_price: 5.55, sell_price: 20, quantity: 10 })).data;
   const twin = (await roundTrip("منتج ثاني", "POST", "/products", { name: "كيبل ثاني", cost_price: 6, sell_price: 22, quantity: 2, scan_code: "77" })).data;
   await roundTrip("جرد", "PATCH", `/products/${p.id}`, { quantity: 12, sell_price: 21 });
+  const site = Number(run("INSERT INTO products (shop_id, name, sell_price) VALUES (?, 'كيبل المورد', 30)", shop.id).lastInsertRowid);
+  run("INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available) VALUES (?,?,'x1','x','كيبل المورد','x','x','[]','[]',0,30,1)", site, shop.id);
+  await roundTrip("نفس المنتج", "POST", "/twins", { product_id: p.id, card: "x", same: true });
+  await roundTrip("مش نفسه", "POST", "/twins", { product_id: p.id, card: "x", same: false });
   const sale = (await roundTrip("بيع بدين وخدمة", "POST", "/pos/checkout", { items: [{ product_id: p.id, quantity: 3 }], services: [{ plan: "mada", amount: 200 }], paid: 230, customer_name: "سامر", customer_phone: "0599111222" })).data;
   await roundTrip("دفعة", "POST", "/pos/debts/pay", { customer_phone: "0599111222", amount: 10 });
   await roundTrip("إرجاع", "POST", `/pos/sales/${sale.sale.id}/return`, { items: [{ item_id: sale.sale.items[0].id, quantity: 1 }] });

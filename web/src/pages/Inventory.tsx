@@ -7,6 +7,7 @@ import { VideoUpload } from "../VideoUpload";
 import { useShop } from "../shop";
 import { Offers } from "../till/Offers";
 import { SwapDialog, swapProduct } from "../till/Swap";
+import { TwinDialog, TwinLine, type Twin } from "../till/Twins";
 import { api } from "../api";
 import type { Product } from "../types";
 import { TAGS } from "../store/catalog";
@@ -20,7 +21,8 @@ const MAX_PHOTOS = 11;
 /** التوفر بالترتيب اللي بتظهر فيه الأزرار */
 const STATES = ["موجودة عندك", "خلصانة", "بمستودع الشركة", "إنت علّمتها غير متوفرة"];
 const SEEN = ["ظاهرة", "مخفية"];
-const ALL = { supplier: "", brand: "", category: "", kind: "", state: "", seen: "" };
+const TWINS = ["بتستنى جوابك", "نفس المنتج"];
+const ALL = { supplier: "", brand: "", category: "", kind: "", state: "", seen: "", twin: "" };
 const NOBODY = "ما كتبت من مين";
 const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "", scan_code: "", about: "" };
 
@@ -121,14 +123,24 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       reload();
     } catch (e) { toast((e as Error).message); }
   };
+  const twins = useLoad(() => api.get<Twin[]>("/twins"), []);
+  const [compare, setCompare] = useState<Twin | null>(null);
+  // المنتج وزيّه عند المورد: السطر بيطلع تحت الاثنين
+  const twinsBy = useMemo(() => {
+    const by = new Map<number, Twin[]>();
+    for (const t of twins.data ?? []) for (const id of [t.product_id, ...t.site.ids]) by.set(id, [...(by.get(id) ?? []), t]);
+    return by;
+  }, [twins.data]);
   const [edit, setEdit] = useState<Product | "new" | null>(null);
   const [pick, setPick] = useState(shop ? { ...ALL, state: "موجودة عندك" } : ALL);
   // بضاعة Ovi تقليد، فما بتنحسب على الشركة اللي اسمها مكتوب عليها
   const facts = useMemo(() => (data || []).map((p) => ({
     p, supplier: p.supplier || NOBODY, brand: p.supplier === "Ovi Mobile" ? "" : brandOf(p), category: p.category || "", kind: kindOf(p.card_name),
     seen: p.online === 0 ? "مخفية" : "ظاهرة",
+    // الفلتر على منتجات المحل بس، مشان كل زوج يبين مرة
+    twin: p.supplied !== null ? "" : twinsBy.get(p.id)?.some((t) => t.same === null) ? TWINS[0] : twinsBy.has(p.id) ? TWINS[1] : "",
     state: p.stopped ? "إنت علّمتها غير متوفرة" : p.quantity > 0 ? "موجودة عندك" : p.supplied ? "بمستودع الشركة" : "خلصانة",
-  })), [data]);
+  })), [data, twinsBy]);
   const keys = Object.keys(ALL) as (keyof typeof ALL)[];
   const fits = (f: (typeof facts)[number], skip?: keyof typeof ALL) => (!mine || f.p.supplied === null) && keys.every((k) => k === skip || !pick[k] || f[k] === pick[k]);
   // كل منتج مرة وحدة، ومعه أصنافه اللي بتناسب البحث والفلتر
@@ -195,7 +207,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
   const photo = (url: string | null, name: string) => url && <div className="mini"><Picture name={name} url={url} /></div>;
   const single = (p: Product, inside = false) => (
     <tr key={p.id} className={inside ? "clickable model" : "clickable"} onClick={() => setEdit(p)}>
-      <td>{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} {label(p)}{!inside && from(p)}</td><td>{!inside && p.category}</td>
+      <td>{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} {label(p)}{!inside && from(p)}{!inside && twinLines([p])}</td><td>{!inside && p.category}</td>
       <td>{p.held > 0 && p.quantity > 0 && <small className="muted from">و{p.held} محجوز لطلبات</small>}{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.held ? <span className="badge warn">محجوز</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
       <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}{p.site_price !== null && p.site_price !== p.sell_price && <small className="muted from">بموقع {p.supplier ?? "المورد"} هسا {m(p.site_price)}</small>}</td>
       <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
@@ -220,7 +232,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
             <button className="models" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle(); }}>
               {part ? `${g.length} من ${p.choices} موديل` : `${p.choices} موديل`} {open ? <ChevronDown size={15} /> : <ChevronLeft size={15} />}
             </button>
-            {p.tag && <span className="badge good">{TAGS[p.tag]}</span>}{hidden && unhide("اعرضه كله للزباين", () => { if (pick.seen || sure()) void show(p, true, true); })}{from(p)}
+            {p.tag && <span className="badge good">{TAGS[p.tag]}</span>}{hidden && unhide("اعرضه كله للزباين", () => { if (pick.seen || sure()) void show(p, true, true); })}{from(p)}{twinLines(g)}
           </td>
           <td>{p.category}</td>
           <td>{stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : ready === g.length ? <span className="badge good">كله متوفر</span> : ready ? <span className="badge">متوفر {ready} من {g.length}</span> : <span className="badge bad">غير متوفر</span>}</td>
@@ -239,13 +251,16 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       </Fragment>
     );
   };
-  const chips = (k: "state" | "seen", title: string, values: string[]) => {
+  /** كل زوج مرة وحدة تحت المنتج، حتى لو إله كم لون */
+  const twinLines = (list: Product[]) => [...new Set(list.flatMap((p) => twinsBy.get(p.id) ?? []))].map((t) =>
+    <TwinLine key={`${t.product_id}|${t.card}|${t.model}`} twin={t} mine={list[0].supplied === null} onOpen={() => setCompare(t)} />);
+  const chips = (k: "state" | "seen" | "twin", title: string, values: string[]) => {
     const by = new Map(cardsBy(k));
     return (
       <div className="chips sources" role="group" aria-label={title}>
         <b>{title}:</b>
         {["", ...values].map((v) => (
-          <button key={v} aria-pressed={pick[k] === v} className={pick[k] === v ? "primary" : ""} onClick={() => setPick({ ...pick, [k]: v })}>
+          <button key={v} aria-pressed={pick[k] === v} className={pick[k] === v ? "primary" : ""} onClick={() => setPick(k === "twin" && v ? { ...ALL, twin: v } : { ...pick, [k]: v })}>
             {v || "الكل"} ({v ? by.get(v) ?? 0 : new Set(facts.filter((f) => fits(f, k)).map((f) => f.p.card)).size})
           </button>
         ))}
@@ -277,6 +292,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       </div>}
       {chips("seen", "عند الزباين", SEEN)}
       {chips("state", "التوفر", STATES)}
+      {!!twins.data?.length && chips("twin", "زيّه عند المورد", TWINS)}
       <div className="chips sources" role="group" aria-label="من وين البضاعة">
         <b>من وين:</b>
         {[["", new Set(facts.filter((f) => fits(f, "supplier")).map((f) => f.p.card)).size] as [string, number], ...sources].map(([v, n]) => (
@@ -311,6 +327,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
           <ProductForm shop={shop} product={edit === "new" ? undefined : edit} onDone={() => { setEdit(null); reload(); }} />
         </Modal>
       )}
+      {compare && <TwinDialog twins={twins.data ?? []} first={compare} onChange={twins.reload} onClose={() => setCompare(null)} />}
       {swap && <SwapDialog product={{ id: swap.id, name: swap.name, price: swap.sell_price, quantity: swap.quantity, image_url: swap.image_url }} onClose={() => setSwap(null)}
         onSwap={async (into) => { await swapProduct(swap.id, into); setSwap(null); toast(`صار "${into.name}"`); reload(); }} />}
     </>
