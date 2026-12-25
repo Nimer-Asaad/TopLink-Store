@@ -14,7 +14,7 @@ import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repa
 import { addOnlineExpense, onlineReport, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
 import { addOnlineEntry, editOnlineEntry, onlineAccount, onlineAccounts, removeOnlineEntry } from "./business/online-accounts.js";
 import { checkout, listShopSales, returnSale, shopSale } from "./business/shop-sales.js";
-import { payPurchase, purchaseDetails, purchaseList, removePayment, returnPurchase, savePurchase, supplierAccount, supplierNamed } from "./business/shop-suppliers.js";
+import { adjustSupplier, payPurchase, purchaseDetails, purchaseList, removePayment, returnPurchase, savePurchase, supplierAccount, supplierNamed } from "./business/shop-suppliers.js";
 import { addSupplier, listSuppliers, recordSupplierPayment, updateSupplier } from "./business/suppliers.js";
 import { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } from "./business/wanted.js";
 import { sendRepairsSoon } from "./repair-news.js";
@@ -34,9 +34,13 @@ export function shopRoutes(wrap) {
 
   r.get("/home", wrap((req) => ({
     today: today(req),
+    // لما البيع بدون كمية شغال: كمان اللي كميته صفر، إلا بضاعة المورد اللي عمرها ما دخلت المحل.
     // اللي بدون سعر أو علّمه صاحب المحل غير متوفر بيضل يبان، والكاشير بيقرر
-    products: all(`SELECT id, name, category, sell_price, quantity, scan_code, barcode, image_url FROM products
-      WHERE shop_id = ? AND active = 1 AND quantity > 0 ORDER BY name`, req.shop.id),
+    products: all(`SELECT id, name, category, sell_price, quantity, scan_code, barcode, image_url, kind, COALESCE(parent_id, id) AS family,
+        (SELECT name FROM products r WHERE r.id = products.parent_id) AS family_name FROM products
+      WHERE shop_id = ? AND active = 1 AND (quantity > 0 OR (? = 1 AND (quantity < 0 OR NOT EXISTS (SELECT 1 FROM store_items WHERE product_id = products.id)
+        OR EXISTS (SELECT 1 FROM stock_movements WHERE product_id = products.id)))) ORDER BY quantity > 0 DESC, name`, req.shop.id, req.shop.sell_short),
+    short: one("SELECT COUNT(*) AS n FROM products WHERE shop_id = ? AND active = 1 AND quantity < 0", req.shop.id).n,
     best: all(`SELECT i.product_id AS id FROM sale_items i JOIN sales s ON s.id = i.sale_id
       WHERE s.shop_id = ? AND i.product_id IS NOT NULL AND s.local_date >= date('now', '-60 days') GROUP BY i.product_id ORDER BY SUM(i.quantity) DESC LIMIT 40`, req.shop.id).map((x) => x.id),
     customers: listCustomers(req.shop.id, { limit: 2000 }).map(({ name, phone, debt }) => ({ name, phone, debt })),
@@ -71,6 +75,7 @@ export function shopRoutes(wrap) {
   r.post("/purchases/:id/payment", wrap((req) => payPurchase(req.shop.id, id(req), req.body)));
   r.post("/purchases/:id/return", wrap((req) => returnPurchase(req.shop.id, id(req), req.body)));
   r.post("/suppliers/:id/payment", wrap((req) => recordSupplierPayment(req.shop.id, id(req), req.body.amount, req.body.note, req.body.discount || 0)));
+  r.post("/suppliers/:id/adjust", wrap((req) => adjustSupplier(req.shop.id, id(req), req.body)));
   r.delete("/supplier-payments/:id", wrap((req) => removePayment(req.shop.id, id(req))));
   r.get("/wanted", wrap((req) => wantedList(req.shop.id)));
   r.get("/wanted/count", wrap((req) => ({ count: wantedCount(req.shop.id) })));

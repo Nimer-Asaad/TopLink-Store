@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { repairsOf } from "./repair-news.js";
 import { allInShop, enough, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
+import { PLAIN } from "./business/inventory.js";
 import { onlineTwins } from "./business/twins.js";
 import { storeReport } from "./business/reports.js";
 import { notifyOrder } from "./notifications.js";
@@ -38,19 +39,19 @@ const publicPhoto = (url) => url.replace("/api/product-photo/", "/api/public/pho
 /** كل كرت = منتج مع ألوانه وموديلاته. الأسعار بالأغورة مشان الجمع يطلع مزبوط. */
 export function readCatalog(shopId) {
   const rows = all(
-    `SELECT p.id, p.name, p.category, p.brand, p.sell_price, p.tag, p.photos, p.video, p.about,
+    `SELECT p.id, COALESCE(g.name, p.name) AS name, p.category, p.brand, p.sell_price, p.tag, p.photos, p.video, COALESCE(g.about, p.about) AS about, p.parent_id, p.kind, p.quantity,
        CASE WHEN p.image_url LIKE '/api/product-photo/%' THEN replace(p.image_url, '/api/product-photo/', '/api/public/photo/')
          WHEN p.image_url LIKE 'https://%' OR p.image_url LIKE '/api/images/%' THEN p.image_url END AS image,
        (p.stopped = 0 AND (p.quantity > 0 OR IFNULL(s.listed AND s.available, 0))) AS available,
        s.code, s.card_id, s.card_name, s.card_image, s.category AS card_category, s.subcategory, s.options, s.choice, s.description, s.keywords
-     FROM products p LEFT JOIN store_items s ON s.product_id = p.id
+     FROM products p LEFT JOIN store_items s ON s.product_id = p.id LEFT JOIN products g ON g.id = p.parent_id
      WHERE p.shop_id = ? AND p.active = 1 AND p.online = 1 AND (s.listed IS NULL OR s.listed = 1 OR p.quantity > 0)
-     ORDER BY s.position IS NOT NULL, s.position, p.id DESC`, shopId);
-  const cards = new Map(), { hidden: twins, prices } = onlineTwins(shopId);
+     ORDER BY s.position IS NOT NULL, s.position, COALESCE(p.parent_id, p.id) DESC, p.id`, shopId);
+  const cards = new Map(), kinds = new Map(), { hidden: twins, prices } = onlineTwins(shopId);
   for (const r of rows) {
     // نفس المنتج عنا وعند المورد: واحد بس بيبين. اللي بالسلة من قبل بضل بينطلب.
     if (twins.has(r.id)) continue;
-    const id = r.card_id || `p${r.id}`, price = prices.get(r.id)?.price ?? r.sell_price;
+    const id = r.card_id || `p${r.parent_id ?? r.id}`, price = prices.get(r.id)?.price ?? r.sell_price;
     let card = cards.get(id);
     if (!card) {
       const category = r.card_category || r.category || "متنوع";
@@ -65,10 +66,17 @@ export function readCatalog(shopId) {
     card.tag ??= r.tag;
     if (r.video) card.video ??= r.video;
     if (r.photos) card.photos ??= JSON.parse(r.photos).map(publicPhoto);
+    if (!r.card_id) kinds.set(id, [...(kinds.get(id) ?? []), r]);
     card.items.push({
       id: r.code || `p${r.id}`, price: price > 0 ? agorot(price) : null, image: r.image,
       available: !!r.available, choice: r.choice ? JSON.parse(r.choice) : [],
     });
+  }
+  // أصناف منتج المحل. الأصلي اللي انوزعت كل قطعه على أصنافه وما إله اسم صنف ما بيبين معهم
+  for (const [id, list] of kinds) {
+    if (!list.some((r) => r.parent_id)) continue;
+    const card = cards.get(id), shown = card.items.map((item, i) => ({ ...item, choice: [list[i].kind ?? PLAIN] })).filter((_, i) => list[i].parent_id || list[i].kind || list[i].quantity > 0);
+    Object.assign(card, { options: ["الصنف"], items: shown });
   }
   // صورة صاحب المتجر لكل الموديلات بتطلع كمان بالقائمة بدل صورة المورد
   for (const c of cards.values()) {

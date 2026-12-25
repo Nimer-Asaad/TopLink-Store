@@ -58,7 +58,7 @@ function AddPart({ r, home, onDone }: { r: Repair; home: TillHome | null; onDone
   const { busy, error, act } = useAction();
   const { data: suppliers } = useLoad(() => api.get<{ id: number; name: string }[]>("/pos/suppliers"));
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = words.length ? (home?.products ?? []).filter((p) => p.scan_code === q.trim() || words.every((w) => `${p.name} ${p.category ?? ""}`.toLowerCase().includes(w))).slice(0, 8) : [];
+  const found = words.length ? (home?.products ?? []).filter((p) => p.quantity > 0 && (p.scan_code === q.trim() || words.every((w) => `${p.name} ${p.category ?? ""}`.toLowerCase().includes(w)))).slice(0, 8) : [];
   const save = (body: object) => act(async () => { await api.post(`/pos/repairs/${r.id}/parts`, body); setQ(""); reset(); onDone(); });
   return (
     <div className="card">

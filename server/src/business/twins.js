@@ -1,7 +1,8 @@
 // منتج من المحل وطلع زيه عند مورد (Ovi، A to Z، Logix): الذكاء بيقترح (offer_matches)، وصاحب المحل بيقرر.
 // ما في دمج: الاثنين بضلوا، بس بعد "نفس المنتج" الزباين والبوت بيشوفوا واحد منهم. تبع المحل طول ما فيه كمية، وغير هيك تبع المورد.
 import { all, one, run } from "../db.js";
-import { matchKeys, modelOf, nameKey, specsOf } from "./matches.js";
+import { comparable, kindOf, matchKeys, modelOf, nameKey, specsOf, traits } from "./matches.js";
+import { words } from "./shop-move.js";
 import { getProduct, updateProduct } from "./inventory.js";
 import { round2 } from "../util.js";
 
@@ -96,6 +97,24 @@ export function twinsOf(shopId) {
     for (const [key, level] of near) for (const g of byKey.get(key) ?? []) if (!known.has(g.at)) add(p, g.at, null, level === "same");
   }
   return found;
+}
+const plain = (s) => s.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+/**
+ * صاحب المحل بيدوّر بإيده على اللي زي منتجه عند الموردين. بدون q: اللي صورته نفس الصورة أول (صورنا انوخذت منه)، وبعده الأقرب بالاسم ونفس النوع.
+ */
+export function findTwins(shopId, productId, q = "") {
+  const p = getProduct(shopId, productId);
+  if (!p) throw new Error("المنتج مش موجود");
+  const same = new Set(answers(shopId).filter((a) => a.same && a.product_id === productId).map((a) => spot(a.card_id, a.model)));
+  const typed = plain(q).split(/\s+/).filter(Boolean), mine = words(p.name), kind = kindOf(p.name), facts = traits(p.name);
+  const found = [...siteGoods(shopId)].filter(([at]) => !same.has(at)).map(([, rows]) => {
+    const [r] = rows, name = labelOf(r), photo = !!p.image_url && rows.some((x) => x.image_url === p.image_url || x.card_image === p.image_url), its = words(name);
+    const common = [...mine].filter((w) => its.has(w)).length / Math.sqrt(its.size + 1);
+    return { card: r.card_id, model: modelOf(r), name, supplier: r.supplier, photo, image_url: rows.find((x) => x.image_url)?.image_url ?? r.card_image, sell: range(rows.map((x) => x.sell_price)), ready: rows.some(canOrder),
+      score: (photo ? 100 : 0) + common + (kind && kindOf(name) === kind ? (comparable(facts, traits(name)) ? 1.5 : 0.5) : 0) };
+  });
+  const fits = typed.length ? found.filter((f) => typed.every((w) => plain(`${f.name} ${f.supplier ?? ""}`).includes(w))) : found.filter((f) => f.score > 0);
+  return fits.sort((a, b) => b.score - a.score || a.name.length - b.name.length).slice(0, 40).map(({ score, ...f }) => f);
 }
 const labelOf = (r) => [r.card_name, modelOf(r)].filter(Boolean).join(" - ");
 

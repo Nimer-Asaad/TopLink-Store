@@ -95,7 +95,22 @@ export function returnPurchase(shopId, invoiceId, { items, note }) {
   });
 }
 
-/** دفعة أو خصم انكتبوا بالغلط */
+/**
+ * حساب المورد مش مزبوط: set = الرصيد الصح (سالب = إلنا عنده)، أو by = زيادة أو نقص. السبب لازم.
+ * بيغيّر حسابه بس: لا مخزون ولا جارور ولا ربح.
+ */
+export function adjustSupplier(shopId, id, { set, by, note }) {
+  if (!getSupplier(shopId, id)) throw new Error("ما في مورد");
+  const reason = String(note ?? "").trim(), value = Number(set ?? by);
+  if (!reason) throw new Error("اكتب سبب التصحيح");
+  if ((set == null) === (by == null) || (set ?? by) === "" || !Number.isFinite(value) || Math.abs(value) > 1e7) throw new Error("اكتب المبلغ");
+  const debt = supplierDebt(shopId, id), change = round2(set != null ? value - debt : value);
+  if (!change) throw new Error(set != null ? "الحساب أصلاً هيك" : "اكتب المبلغ");
+  run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,'adjust',?,?,?)", shopId, id, change, reason, localDate(getShop(shopId).timezone));
+  return { debt_now: supplierDebt(shopId, id) };
+}
+
+/** دفعة أو خصم أو تصحيح انكتبوا بالغلط */
 export function removePayment(shopId, id) {
-  if (!run("DELETE FROM supplier_ledger WHERE shop_id = ? AND id = ? AND kind IN ('payment','discount')", shopId, id).changes) throw new Error("بس الدفعات والخصومات بتنحذف");
+  if (!run("DELETE FROM supplier_ledger WHERE shop_id = ? AND id = ? AND kind IN ('payment','discount','adjust')", shopId, id).changes) throw new Error("بس الدفعات والخصومات والتصحيحات بتنحذف");
 }
