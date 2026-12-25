@@ -7,7 +7,7 @@ import { getShop } from "./shops.js";
 
 const TABLES = ["products", "store_items", "suppliers", "supplier_ledger", "supplier_prices", "supplier_orders", "purchase_returns", "sales", "sale_items", "sale_returns",
   "stock_movements", "customer_debts", "debt_payments", "contacts", "service_transactions", "partners", "partner_entries", "provider_marks", "service_counts", "repairs", "repair_parts", "customer_orders", "order_notes",
-  "expenses", "online_expenses", "online_ledger", "wanted_items", "move_products", "twins", "shops", "store_rules", "store_reviews"];
+  "expenses", "online_expenses", "online_ledger", "wanted_items", "move_products", "bill_names", "supplier_returns", "twins", "shops", "store_rules", "store_reviews"];
 /** ما بينحفظوا أبداً */
 const SECRET = { shops: ["api_key", "wa_token", "telegram_chat_id", "wa_phone_number_id", "webhook_url"] };
 /** بيتغيروا لحالهم (البوت، المزامنة)، فما بنقارنهم وما بنرجّعهم */
@@ -61,10 +61,11 @@ function describe(shopId, log) {
   const m = (n) => money(n, getShop(shopId).currency);
   const first = (t, test = () => true) => log.filter((l) => l.tbl === t).map((l) => ({ ...(l.after ?? l.before), id: l.row_id, was: l.before, now: l.after })).find(test);
   const parts = [];
-  const order = first("customer_orders", (o) => o.was?.status !== o.now?.status), repair = first("repairs"), sale = first("sales", (s) => s.was?.total !== s.now?.total), bill = first("supplier_ledger"), pay = first("debt_payments");
+  const order = first("customer_orders", (o) => o.was?.status !== o.now?.status), repair = first("repairs"), sale = first("sales", (s) => s.was?.total !== s.now?.total), bill = first("supplier_ledger"), pay = first("debt_payments"), back = first("supplier_returns");
   if (order) parts.push(`طلب #${order.id}`, order.customer_name, m(order.total), order.trial ? "تجربة" : ORDER_STATUS[order.status]);
   else if (repair) parts.push(`تصليح #${repair.id}`, repair.device, repair.customer_name);
   else if (sale) parts.push(`فاتورة #${sale.id}`, m(sale.was && sale.now ? sale.was.total - sale.now.total : sale.total), sale.customer_name);
+  else if (back) parts.push(one("SELECT name FROM suppliers WHERE id = ?", back.supplier_id)?.name, `${back.was ? back.now?.settled - back.was.settled : back.quantity}× ${one("SELECT name FROM products WHERE id = ?", back.product_id)?.name}`);
   else if (bill) parts.push(one("SELECT name FROM suppliers WHERE id = ?", bill.supplier_id)?.name, bill.invoice_no, m(bill.amount));
   else if (pay) parts.push(pay.customer_name, m(pay.amount));
   const online = !parts.length && first("online_ledger");

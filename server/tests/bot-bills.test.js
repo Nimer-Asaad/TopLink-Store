@@ -1,0 +1,154 @@
+// فاتورة مورد من صورة بالواتساب: المطابقة، الإدخال مرة وحدة، السند، والتراجع
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bills-"));
+process.env.DB_PATH = path.join(dir, "shop.db");
+process.env.SIMULATE = "true";
+process.env.TELEGRAM_BOT_TOKEN = "";
+process.env.STORE_BOT_KEY = "bot-secret";
+
+const { one, run } = await import("../src/db.js");
+const { createShop } = await import("../src/business/shops.js");
+const { addKinds, addProduct, getProduct } = await import("../src/business/inventory.js");
+const { checkBill, enterBill, payBill, undoBill } = await import("../src/business/bot-bills.js");
+const { addSupplier, supplierDebt } = await import("../src/business/suppliers.js");
+const { purchaseDetails, savePurchase } = await import("../src/business/shop-suppliers.js");
+const { operations, undo } = await import("../src/business/undo.js");
+const { config } = await import("../src/config.js");
+const { publicRoutes } = await import("../src/storefront.js");
+const { default: express } = await import("express");
+
+let n = 0;
+const newShop = () => createShop({ name: "محل", owner_phone: "9705980000" + String(++n).padStart(2, "0") }).id;
+const refused = (work, status, more = {}) => assert.throws(work, (e) => { assert.equal(e.status, status, e.message); for (const [k, v] of Object.entries(more)) assert.equal(e.before?.[k], v); return true; });
+
+test("المطابقة: الباركود والاسم أكيد، والقريب بينسأل عنه، والموديل المختلف ما بيطلع", () => {
+  const shop = newShop(), add = (name, more = {}) => addProduct(shop, { name, cost_price: 5, sell_price: 10, quantity: 3, ...more });
+  const scanned = add("شاحن قديم", { scan_code: "8800000973369" }), s01t = add("كيبل 6A USB S01T"), s01v = add("كيبل 6A USB S01V"), warrior = add("Warrior كابل");
+  const samsung = add("شاحن سامسونج 25W"); add("شاحن سامسونج 45W"); add("بوربانك PZX C139 10000mAh");
+  const site = add("PZX C136 10000mAh", { quantity: 0 });
+  run("INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available) VALUES (?,?,?,?,?,'شواحن','شواحن','[]','[]',1,35,1)", site.id, shop, "atoz-1", "atoz-1", "PZX C136 10000mAh");
+  const r = checkBill(shop, { lines: [
+    { name: "إشي ثاني", code: "8800000 973369" }, { name: "6A USB CABLE S01T", code: "6976883930151" }, { name: "كابل Warrior", code: "" }, { name: "25W SAMSUNG PD علبة", code: "1" }, { name: "PZX C136 10000mAh", code: "" },
+  ] });
+  assert.equal(r.lines[0].known.id, scanned.id);
+  assert.deepEqual([r.lines[1].known, r.lines[1].maybe[0].id, r.lines[1].maybe.some((p) => p.id === s01v.id)], [null, s01t.id, false]);
+  assert.equal(r.lines[2].known.id, warrior.id);
+  assert.deepEqual(r.lines[3].maybe.map((p) => p.id), [samsung.id]);
+  assert.equal(r.lines[4].known, null);
+  assert.ok(r.lines.every((l) => l.maybe.every((p) => p.id !== site.id && !p.name.includes("C139"))), "موديل ثاني، أو منتج مورد ما عنا منه");
+});
+
+test("منتج إله أصناف: بنعرض أصنافه، واللي اختاره المرة الماضية أول واحد", () => {
+  const shop = newShop(), glass = addProduct(shop, { name: "لزقة شاشة", cost_price: 2, sell_price: 10, quantity: 1 });
+  addKinds(shop, glass.id, { kinds: [{ name: "A15", quantity: 0 }, { name: "A25", quantity: 0 }] });
+  run("UPDATE products SET quantity = -2 WHERE shop_id = ? AND kind = 'A25'", shop);
+  const lines = [{ name: "لزقة شاشة", code: "" }], [line] = checkBill(shop, { lines }).lines;
+  assert.equal(line.known, null);
+  assert.deepEqual(line.maybe.map((p) => p.kind), [null, "A25", "A15"]);
+  const a25 = line.maybe[1];
+  enterBill(shop, { key: "kinds", supplier: "سند", number: "3", lines: [{ product_id: a25.id, name: "لزقة شاشة", quantity: 5, price: 200 }] });
+  assert.equal(getProduct(shop, a25.id).quantity, 3, "من تحت الصفر");
+  const [again, exact] = checkBill(shop, { supplier: "سند", lines: [...lines, { name: "لزقة شاشة - A25", code: "" }] }).lines;
+  assert.deepEqual([again.known, again.maybe[0].id, again.maybe.length], [null, a25.id, 3], "ممكن يكون صنف ثاني هالمرة");
+  assert.equal(exact.known.id, a25.id);
+});
+
+test("المورد من اسمه أو من كلمة منه، وإذا في اثنين ما منخمّن", () => {
+  const shop = newShop(), amal = addSupplier(shop, { name: "الأمل للاتصالات" }), a = addSupplier(shop, { name: "أبو علي نابلس" });
+  addSupplier(shop, { name: "أبو علي طولكرم" });
+  const of = (supplier) => checkBill(shop, { supplier, lines: [] }).supplier?.id;
+  assert.deepEqual([of("الامل"), of("شركة الأمل للاتصالات"), of("أبو علي"), of("ابو علي نابلس"), of("حدا ثاني"), of("")], [amal.id, amal.id, undefined, a.id, undefined, undefined]);
+});
+
+const bill = (more) => ({ key: "wamid.A", supplier: "الأمل", number: "17", lines: [{ name: "S01T كيبل", code: "6976883930151", quantity: 15, price: 300 }, { name: "Warrior", code: "", quantity: 10, price: 250 }], ...more });
+
+test("الإدخال: مخزون وتكلفة ودين، والجديد مخفي وبدون سعر، والتكرار ممنوع", () => {
+  const shop = newShop(), old = addProduct(shop, { name: "كيبل S01T", cost_price: 2, sell_price: 10, quantity: 1 });
+  const lines = bill().lines.map((l, i) => (i ? l : { ...l, product_id: old.id }));
+  const r = enterBill(shop, bill({ lines, discount: 100, paid: 2000 }));
+  assert.deepEqual([r.total, r.debt, r.number, r.added.map((p) => p.name)], [7000, 4900, "17", ["Warrior"]]);
+  const p = getProduct(shop, old.id), fresh = getProduct(shop, r.added[0].id);
+  assert.deepEqual([p.quantity, p.cost_price, p.sell_price, p.scan_code], [16, 3, 10, "6976883930151"]);
+  assert.deepEqual([fresh.quantity, fresh.cost_price, fresh.sell_price, fresh.online], [10, 2.5, 0, 0]);
+  // الجواب ضاع والبوت أعاد
+  assert.deepEqual(enterBill(shop, bill({ lines })), r);
+  assert.equal(getProduct(shop, old.id).quantity, 16);
+  // صورة ثانية لنفس الفاتورة: ممنوع حتى لو أصرّ. ونفس الرقم بمجموع ثاني بيمشي إذا وافق
+  refused(() => enterBill(shop, bill({ key: "B", lines, again: true })), 409, { where: "here", exact: true });
+  const other = bill({ key: "C", lines: [lines[1]] });
+  refused(() => enterBill(shop, other), 409, { exact: false });
+  assert.equal(enterBill(shop, { ...other, again: true }).total, 2500);
+  // بدون رقم، بس نفس المورد والمجموع بنفس الأسبوعين
+  refused(() => enterBill(shop, bill({ key: "D", number: "", lines })), 409, { exact: false });
+  assert.equal(checkBill(shop, bill({ total: 7000 })).before.exact, true);
+  // آخر سعر من نفس المورد، وإذا ما اشتريناه منه فمن غيره
+  const last = (supplier) => checkBill(shop, bill({ supplier })).lines[0].known;
+  assert.deepEqual([last("الأمل").here.cost, last("الأمل").here.date, last("الأمل").other], [300, one("SELECT local_date FROM supplier_ledger WHERE id = ?", r.id).local_date, null]);
+  addSupplier(shop, { name: "سند" });
+  assert.deepEqual([last("سند").here, last("سند").other.supplier, last("سند").other.cost], [null, "الأمل", 300]);
+  // المرة الجاي بيعرفهم من الاسم أو الباركود
+  assert.deepEqual(checkBill(shop, bill()).lines.map((l) => l.known.id), [old.id, fresh.id]);
+});
+
+test("فاتورة من البرنامج القديم: بضاعتها محسوبة، فبننبّه", () => {
+  const shop = newShop();
+  addSupplier(shop, { name: "الأمل" });
+  run("INSERT INTO old_purchases (shop_id, kind, supplier, amount, paid, discount, returned, created_at) VALUES (?,'purchase','الأمل',70,0,0,0,'2026-12-06 15:00:00')", shop);
+  const { before } = checkBill(shop, bill({ total: 7000 }));
+  assert.deepEqual([before.where, before.date], ["old", "2026-12-06"]);
+  refused(() => enterBill(shop, bill()), 409, { where: "old" });
+  assert.equal(enterBill(shop, bill({ again: true })).total, 7000);
+});
+
+test("سند قبض: دفعة وخصم على الفاتورة، والمكرر بينسأل عنه", () => {
+  const shop = newShop(), r = enterBill(shop, bill()), pay = { key: "P", supplier_id: r.supplier_id, amount: 6900, discount: 100, bill_id: r.id };
+  assert.deepEqual(payBill(shop, pay), { supplier: "الأمل", amount: 6900, discount: 100, debt: 0 });
+  assert.equal(purchaseDetails(shop, r.id).left, 0);
+  payBill(shop, pay);
+  assert.equal(supplierDebt(shop, r.supplier_id), 0);
+  refused(() => payBill(shop, { ...pay, key: "Q" }), 409, { exact: false });
+  refused(() => payBill(shop, { ...pay, key: "R", amount: 100, discount: 500 }), 400);
+  undoBill(shop, "P");
+  assert.equal(supplierDebt(shop, r.supplier_id), 70);
+});
+
+test("التراجع بيرجّع كل إشي، وبيبان بسجل العمليات", () => {
+  const shop = newShop(), r = enterBill(shop, bill());
+  assert.deepEqual([operations(shop)[0].title, operations(shop)[0].side], ["فاتورة شراء من الواتساب", "shop"]);
+  undoBill(shop, "wamid.A");
+  assert.deepEqual([supplierDebt(shop, r.supplier_id), getProduct(shop, r.added[0].id), one("SELECT COUNT(*) AS n FROM bill_names WHERE shop_id = ?", shop).n], [0, undefined, 0]);
+  refused(() => enterBill(shop, bill()), 409);
+  assert.equal(enterBill(shop, bill({ key: "again" })).total, 7000);
+  // تراجع عنها من الموقع أول
+  undo(shop, operations(shop)[0].id);
+  refused(() => undoBill(shop, "again"), 409);
+});
+
+test("بيانات غلط ما بتدخل", () => {
+  const shop = newShop(), line = bill().lines[0];
+  for (const more of [{ lines: [] }, { lines: [{ ...line, quantity: 1.5 }] }, { lines: [{ ...line, price: -1 }] }, { lines: [{ ...line, product_id: 999999 }] }, { supplier: "" }, { supplier_id: 999999 }, { paid: 999999 }, { key: "" }])
+    refused(() => enterBill(shop, bill(more)), 400);
+  assert.equal(one("SELECT COUNT(*) AS n FROM products WHERE shop_id = ?", shop).n, 0);
+});
+
+test("المسارات بسر البوت بس", async () => {
+  const router = express.Router(), app = express();
+  publicRoutes(router);
+  app.use("/api", router);
+  const shop = newShop();
+  run("UPDATE shops SET catalog_enabled = id = ?", shop);
+  const server = app.listen(0);
+  await new Promise((done) => server.once("listening", done));
+  const send = (what, body, key = config.storeBotKey) => fetch(`http://127.0.0.1:${server.address().port}/api/bot-bills/${what}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify(body) });
+  assert.equal((await send("enter", bill(), "x")).status, 401);
+  assert.equal((await send("enter", bill())).status, 200);
+  const again = await send("enter", bill({ key: "B" }));
+  assert.deepEqual([again.status, (await again.json()).before.exact], [409, true]);
+  assert.equal((await send("undo", { key: "wamid.A" })).status, 200);
+  server.close();
+});

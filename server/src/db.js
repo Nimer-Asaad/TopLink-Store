@@ -596,6 +596,42 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS old_purchase_items_bill ON old_purchase_items(purchase_id);
   CREATE INDEX IF NOT EXISTS old_purchase_items_move ON old_purchase_items(move_id);
 `);
+// فواتير الموردين من صورة بالواتساب (business/bot-bills.js): key من البوت حتى ما تدخل مرتين، وbill_names شو اسم منتجنا عند كل مورد
+db.exec(`
+  CREATE TABLE IF NOT EXISTS bot_bills (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    key TEXT NOT NULL,
+    op_id INTEGER, -- undo_ops
+    answer TEXT NOT NULL,
+    undone INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (shop_id, key)
+  );
+  CREATE TABLE IF NOT EXISTS bill_names (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+    name_key TEXT NOT NULL,
+    code TEXT,
+    product_id INTEGER NOT NULL REFERENCES products(id)
+  );
+  CREATE INDEX IF NOT EXISTS bill_names_shop ON bill_names(shop_id, name_key);
+  -- مرتجع للمورد من الواتساب (business/bot-returns.js). settled = كم قطعة وصل بدالها أو انخصم حقها
+  CREATE TABLE IF NOT EXISTS supplier_returns (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    quantity INTEGER NOT NULL,
+    settled INTEGER NOT NULL DEFAULT 0,
+    unit_cost REAL NOT NULL,
+    reason TEXT,
+    way TEXT NOT NULL, -- swap | money
+    local_date TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
 // النواقص (business/wanted.js): منتج من عنا، ومين دخل لحاله لما خلص، وقديش كان موجود وقتها
 addColumn("wanted_items", "product_id", "INTEGER");
 addColumn("wanted_items", "auto", "INTEGER NOT NULL DEFAULT 0");

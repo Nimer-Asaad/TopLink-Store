@@ -7,6 +7,8 @@ import { config } from "./config.js";
 import { repairsOf } from "./repair-news.js";
 import { allInShop, enough, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
+import { checkBill, enterBill, payBill, undoBill } from "./business/bot-bills.js";
+import { enterReturn, openReturns, settleReturn } from "./business/bot-returns.js";
 import { PLAIN } from "./business/inventory.js";
 import { onlineTwins } from "./business/twins.js";
 import { storeReport } from "./business/reports.js";
@@ -243,6 +245,19 @@ export function storeRoutes(router) {
       res.status(e.status || 500).json({ error: e.status ? e.message : "server" });
     }
   });
+  // صورة فاتورة أو مرتجع من صاحب المحل. فيها أسعار تكلفة وديون الموردين: البوت بيعرضها على رقمه بس
+  for (const [path, work] of [["bot-bills/check", checkBill], ["bot-bills/enter", enterBill], ["bot-bills/pay", payBill], ["bot-bills/undo", (shopId, body) => undoBill(shopId, body?.key)],
+    ["bot-returns/open", openReturns], ["bot-returns/enter", enterReturn], ["bot-returns/settle", settleReturn]])
+    router.post("/" + path, botOnly, express.json({ limit: "256kb" }), (req, res) => {
+      const shop = openShop();
+      if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });
+      try {
+        res.set("Cache-Control", "no-store").json(work(shop.id, req.body));
+      } catch (e) {
+        if (!e.status) console.error(e);
+        res.status(e.status || 500).json({ error: e.status ? e.message : "server", ...(e.before ? { before: e.before } : {}) });
+      }
+    });
   // صاحب المتجر بيعلّم المنتج غير متوفر من الواتساب: نفس العلامة اللي بصفحة الإدارة
   router.post("/bot-availability", botOnly, express.json({ limit: "64kb" }), (req, res) => {
     const shop = openShop();
