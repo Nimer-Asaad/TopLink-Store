@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { ErrorBox, Field, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
+import { ErrorBox, Table, Field, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
 import { clock, dayBefore, round, useAction, useSites } from "./shared";
 import type { Balance, Partner, ServicesDay, SiteOp } from "./types";
 
@@ -79,16 +79,13 @@ function SiteOps({ ops, names, partners, counted, onSaved }: { ops: SiteOp[]; pa
         {unsure.length > 1 && <small className="muted">إذا مش كلهم لنفس الواحد، علّم كل عملية لحالها من الجدول.</small>}
       </div>}
       <ErrorBox error={error} />
-      <div className="table-wrap"><table>
-        <thead><tr><th>الوقت</th><th>الموقع</th><th>العملية</th><th>الرقم</th><th>المبلغ</th><th>التكلفة</th><th>الربح</th><th></th></tr></thead>
-        <tbody>{ops.map((o) => (
-          <tr key={o.provider + o.ref} className={o.status === "done" ? "" : "off"}><td>{o.at.slice(11)}</td><td>{names[o.provider]}</td><td>{o.name} {STATUS[o.status] && <span className="badge bad">{STATUS[o.status]}</span>}</td>
+      <Table head={["الوقت", "الموقع", "العملية", "الرقم", "المبلغ", "التكلفة", "الربح", ""]}>{ops.map((o) => (
+          <tr key={o.provider + o.ref} className={o.status === "done" ? "" : "off"}><td>{o.at.slice(11)}</td><td>{names[o.provider]}</td><td className="wide">{o.name} {STATUS[o.status] && <span className="badge bad">{STATUS[o.status]}</span>}</td>
             <td dir="auto">{o.phone}</td><td>{m(o.sold ?? o.owes ?? o.amount)}</td><td>{m(o.cost)}</td><td>{m(round((o.sold ?? o.owes ?? o.amount) - o.cost))}</td>
             <td className="acts">{o.sold !== null ? <span className="badge good">انباعت بنقطة البيع</span>
               : o.partner ? <><span className="badge warn">على {o.partner}{o.note && <>، <bdi>{o.note}</bdi></>}</span><button className="ghost" disabled={busy} onClick={() => setOpen(o)}>عدّل</button><button className="ghost" disabled={busy} onClick={() => mark([o], null, "رجعت من المحل")}>شيلها</button></>
               : (o.status === "done" || o.status === "pending") && <button disabled={busy} onClick={() => setOpen(o)}>برا المحل</button>}</td></tr>
-        ))}</tbody>
-      </table></div>
+        ))}</Table>
       {open && <OutsideDialog op={open} partners={partners} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); onSaved(); }} />}
     </>
   );
@@ -136,15 +133,12 @@ export default function Services() {
       {data && !data.services.length && <p className="muted">ما في خدمات بهاد اليوم.</p>}
       {!!data?.services.length && <>
         <p className="muted">{done.length} عملية بقيمة {m(done.reduce((n, s) => n + s.amount, 0))}، وربحها {m(done.reduce((n, s) => n + s.profit, 0))}</p>
-        <div className="table-wrap"><table>
-          <thead><tr><th>الوقت</th><th>الخدمة</th><th>الزبون</th><th>المبلغ</th><th>الربح</th><th></th></tr></thead>
-          <tbody>{data.services.map((s) => (
-            <tr key={s.id} className={s.status === "reversed" ? "off" : ""}><td>{clock(s.created_at)}</td><td>{s.provider} {s.note && <small className="muted">{s.note}</small>} {!s.counted && <span className="badge warn">{s.op_ref ? "الموقع لغاها، الغيها ورجّع المصاري" : "ربحها محسوب من الموقع"}</span>}</td><td>{s.customer_name}</td><td>{m(s.amount)}</td><td>{m(s.profit)}</td>
+        <Table head={["الوقت", "الخدمة", "الزبون", "المبلغ", "الربح", ""]}>{data.services.map((s) => (
+            <tr key={s.id} className={s.status === "reversed" ? "off" : ""}><td>{clock(s.created_at)}</td><td className="wide">{s.provider} {s.note && <small className="muted">{s.note}</small>} {!s.counted && <span className="badge warn">{s.op_ref ? "الموقع لغاها، الغيها ورجّع المصاري" : "ربحها محسوب من الموقع"}</span>}</td><td>{s.customer_name}</td><td>{m(s.amount)}</td><td>{m(s.profit)}</td>
               <td className="acts">{s.status === "reversed" ? <span className="badge bad">ملغية</span> : <button className="danger" disabled={busy} onClick={() => confirm(`إلغاء ${s.provider} بقيمة ${m(s.amount)}؟`) && act(async () => {
                 const r = await api.post<{ cash_back: number }>(`/pos/services/${s.id}/reverse`); toast(r.cash_back ? `انلغت. رجّع للزبون ${m(r.cash_back)}` : "انلغت، وانشال دينها"); reload();
               })}>إلغاء</button>}</td></tr>
-          ))}</tbody>
-        </table></div>
+          ))}</Table>
       </>}
       {!!data?.site_ops.length && <SiteOps ops={data.site_ops} partners={data.partners} names={Object.fromEntries(data.balances.map((b) => [b.balance, b.name]))} counted={data.balances.filter((b) => b.site?.read && b.site.counts).map((b) => b.balance)} onSaved={reload} />}
     </>

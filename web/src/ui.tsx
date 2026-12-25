@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useShop } from "./shop";
+
+/** شاشة لمس: ما منفتح لوحة المفاتيح لحالها */
+export const TOUCH = matchMedia("(pointer: coarse)").matches;
 
 export function useMoney() {
   const { me } = useShop();
@@ -35,6 +38,16 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         <div className="modal-head"><h3>{title}</h3><button className="ghost" onClick={onClose}>✕</button></div>
         {children}
       </div>
+    </div>
+  );
+}
+
+/** جدول بالشاشة الكبيرة، وعالجوال كل سطر بطاقة لحاله (mobile.css). اسم العمود بيبين فوق القيمة، والخانة wide بتاخذ السطر كله */
+export function Table({ head, className, children }: { head: string[]; className?: string; children: ReactNode }) {
+  const labels = Object.fromEntries(head.map((h, i) => [`--c${i + 1}`, h && JSON.stringify(h)]).filter(([, h]) => h));
+  return (
+    <div className={`table-wrap stack ${className ?? ""}`} style={labels as CSSProperties}>
+      <table><thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead><tbody>{children}</tbody></table>
     </div>
   );
 }

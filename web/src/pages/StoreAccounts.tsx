@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { ErrorBox, Skeleton, useLoad } from "../ui";
+import { ErrorBox, Skeleton, Table, useLoad } from "../ui";
 
 type Account = { id: number; name: string; email: string; active: number; google: number; created_at: string };
 
@@ -18,12 +18,11 @@ export default function StoreAccounts() {
     <ErrorBox error={error || message} />
     {!data && !error && <Skeleton />}
     {accounts?.length === 0 && <p>ما في حسابات مطابقة.</p>}
-    {!!accounts?.length && <div className="table-wrap"><table>
-      <thead><tr>{["الاسم", "الإيميل", "طريقة التسجيل", "تاريخ الإنشاء", "الحالة", "الإجراء"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-      <tbody>{accounts.map(row => <tr key={row.id}>
-        <td>{row.name}</td><td><bdi>{row.email}</bdi></td><td>{row.google ? "Google" : "الإيميل"}</td>
+    {!!accounts?.length && <Table head={["الاسم", "الإيميل", "طريقة التسجيل", "تاريخ الإنشاء", "الحالة", "الإجراء"]}>
+      {accounts.map(row => <tr key={row.id}>
+        <td className="wide">{row.name}</td><td className="wide"><bdi>{row.email}</bdi></td><td>{row.google ? "Google" : "الإيميل"}</td>
         <td><bdi>{row.created_at.slice(0, 10)}</bdi></td><td>{row.active ? "فعّال" : "موقوف"}</td>
-        <td><button disabled={busy} onClick={async () => {
+        <td className="acts"><button disabled={busy} onClick={async () => {
           setBusy(true);
           setMessage("");
           try {
@@ -33,7 +32,7 @@ export default function StoreAccounts() {
             setMessage((e as Error).message);
           } finally { setBusy(false); }
         }}>{row.active ? "إيقاف" : "تفعيل"}</button></td>
-      </tr>)}</tbody>
-    </table></div>}
+      </tr>)}
+    </Table>}
   </>;
 }

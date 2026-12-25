@@ -16,7 +16,7 @@ import type { Product } from "../types";
 import { TAGS } from "../store/catalog";
 import { Pager } from "../store/Pager";
 import { brandOf, kindOf, tally } from "../store/facets";
-import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
+import { ErrorBox, Table, Field, Modal, num, toast, useForm, useLoad, useMoney, TOUCH } from "../ui";
 
 const PER_PAGE = 50;
 /** الرئيسية و10 زيادة، نفس حد السيرفر */
@@ -66,8 +66,8 @@ function ProductForm({ product, shop, find, onDone }: { product?: Product; shop?
   return (
     <>
       <div className="form">
-        {product?.parent_id ? <Field label={`اسم الصنف * (من ${product.card_name})`}><input {...bind("kind")} autoFocus /></Field>
-          : <Field label="الاسم *"><input {...bind("name")} autoFocus /></Field>}
+        {product?.parent_id ? <Field label={`اسم الصنف * (من ${product.card_name})`}><input {...bind("kind")} autoFocus={!TOUCH} /></Field>
+          : <Field label="الاسم *"><input {...bind("name")} autoFocus={!TOUCH} /></Field>}
         {kinds && !product.parent_id && <Field label="اسم الصنف لهاي القطع (فاضي = عادي)"><input {...bind("kind")} /></Field>}
         {kinds && <p className="muted">الاسم الأساسي والتصنيف والماركة والشرح للمنتج كله. الكمية والسعر والصورة والباركود لهاد الصنف لحاله.</p>}
         <Field label="الماركة"><input {...bind("brand")}/></Field>
@@ -235,7 +235,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
   const photo = (url: string | null, name: string) => url && <div className="mini"><Picture name={name} url={url} /></div>;
   const single = (p: Product, inside = false) => (
     <tr key={p.id} className={inside ? "clickable model" : "clickable"} onClick={() => setEdit(p)}>
-      <td>{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} {label(p)}{!inside && from(p)}{!inside && twinLines([p])}</td><td>{!inside && p.category}</td>
+      <td className="wide">{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} {label(p)}{!inside && from(p)}{!inside && twinLines([p])}</td><td>{!inside && p.category}</td>
       <td>{p.held > 0 && p.quantity > 0 && <small className="muted from">و{p.held} محجوز لطلبات</small>}{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.quantity < 0 ? <span className="badge warn">انباع {-p.quantity} زيادة، بده عدّ</span> : p.held ? <span className="badge warn">محجوز</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
       <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}{p.site_price !== null && p.site_price !== p.sell_price && <small className="muted from">بموقع {p.supplier ?? "المورد"} هسا {m(p.site_price)}</small>}</td>
       <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
@@ -257,7 +257,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
     return (
       <Fragment key={p.card}>
         <tr className="clickable" onClick={toggle}>
-          <td>
+          <td className="wide">
             {photo(g.find((x) => x.image_url)?.image_url ?? null, p.card_name)}{p.card_name}{" "}
             <button className="models" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle(); }}>
               {part ? `${g.length} من ${p.choices}` : p.choices} {p.supplied === null ? "أصناف" : "موديل"} {open ? <ChevronDown size={15} /> : <ChevronLeft size={15} />}
@@ -345,14 +345,9 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       <Pager page={page} pages={pages} turn={turn} />
       <ErrorBox error={error} />
       {!data&&!error&&<Skeleton/>}
-      <div className="table-wrap goods">
-        <table>
-          <thead><tr><th>الاسم</th><th>التصنيف</th><th>التوفر</th><th>التكلفة</th><th>البيع</th><th>الربح</th><th></th></tr></thead>
-          <tbody>
+      <Table className="goods" head={["الاسم", "التصنيف", "التوفر", "التكلفة", "البيع", "الربح", ""]}>
             {shownNow.map((g) => g[0].choices > 1 ? grouped(g) : single(g[0]))}
-          </tbody>
-        </table>
-      </div>
+          </Table>
       <Pager page={page} pages={pages} turn={turn} />
       {edit && (
         <Modal title={edit === "new" ? "منتج جديد" : `تعديل: ${edit.name}`} onClose={() => setEdit(null)}>

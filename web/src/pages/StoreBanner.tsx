@@ -64,7 +64,7 @@ function BannerForm({ data }: { data: Catalog }) {
       })}
     </div>
     <div className="toolbar">
-      <label>وقت عرض الشريحة بالثواني
+      <label>وقت عرض الشريحة بالثواني{" "}
         <input required type="number" min={3} max={20} value={seconds} onChange={e => setSeconds(Number(e.target.value))} />
       </label>
     </div>

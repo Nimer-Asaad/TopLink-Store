@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pencil, Printer } from "lucide-react";
 import { api } from "../api";
 import { useShop } from "../shop";
-import { ErrorBox, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
+import { ErrorBox, Table, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
 import { SaleDialog } from "./Invoices";
 import { printCustomer } from "./print";
 import { localPhone, useAction, useSettled, when } from "./shared";
@@ -56,16 +56,13 @@ function CustomerDialog({ who, onClose, onChange }: { who: Person; onClose: () =
             </form>
           )}
           {!!p.debts.length && (
-            <div className="table-wrap"><table>
-              <thead><tr><th>التاريخ</th><th>عن شو</th><th>المبلغ</th><th>الباقي</th><th></th></tr></thead>
-              <tbody>{p.debts.map((d) => (
-                <tr key={d.id}><td>{d.created_at.slice(0, 10)}</td><td>{FROM[d.source_type]} · {d.note}{d.due_date && !d.settled && <small className="muted"> · السداد {d.due_date}</small>}</td><td>{m(d.amount)}</td>
+            <Table head={["التاريخ", "عن شو", "المبلغ", "الباقي", ""]}>{p.debts.map((d) => (
+                <tr key={d.id}><td>{d.created_at.slice(0, 10)}</td><td className="wide">{FROM[d.source_type]} · {d.note}{d.due_date && !d.settled && <small className="muted"> · السداد {d.due_date}</small>}</td><td>{m(d.amount)}</td>
                   <td>{d.settled ? <span className="badge good">انسدّ</span> : <b>{m(d.remaining)}</b>}</td>
                   <td className="acts">{!d.settled && <button disabled={busy} onClick={() => confirm(`دفع ${m(d.remaining)} كامل؟`) && pay({ debt_id: d.id, amount: d.remaining })}>دفعه كامل</button>}
                     {d.source_type === "sale" && d.source_id && <button onClick={() => setSale(d.source_id)}>الفاتورة</button>}
                     {d.source_type === "manual" && !d.paid && <button className="danger" disabled={busy} onClick={() => confirm("حذف هاد الدين؟ للي انكتب بالغلط بس.") && act(async () => { await api.del("/pos/debts/" + d.id); refresh(); })}>حذف</button>}</td></tr>
-              ))}</tbody>
-            </table></div>
+              ))}</Table>
           )}
           {!!p.payments.length && <p className="muted">آخر الدفعات: {p.payments.slice(0, 5).map((x) => `${m(x.amount)} (${x.created_at.slice(0, 10)})`).join("، ")}</p>}
           {!!p.sales.length && <><h3>مشترياته</h3><div className="table-wrap"><table><tbody>{p.sales.map((s) => <tr key={s.id} className="clickable" onClick={() => setSale(s.id)}><td>#{s.id}</td><td>{when(s.created_at)}</td><td>{m(s.total)}</td></tr>)}</tbody></table></div></>}
@@ -110,10 +107,7 @@ export default function Customers() {
       {!data && !error && <Skeleton />}
       {data && <p className="muted">{data.length} زبون، مجموع ديونهم <b>{m(data.reduce((n, c) => n + c.debt, 0))}</b></p>}
       {!!data?.length && (
-        <div className="table-wrap"><table>
-          <thead><tr><th>الاسم</th><th>الرقم</th><th>الدين</th><th>فواتير</th><th>تصليحات</th></tr></thead>
-          <tbody>{data.map((c) => <tr key={c.phone + "|" + c.name} className="clickable" onClick={() => setShow(c)}><td>{c.name ?? "بدون اسم"}</td><td><bdi dir="ltr">{localPhone(c.phone)}</bdi></td><td>{c.debt > 0 ? <b className="bad">{m(c.debt)}</b> : "ما عليه"}</td><td>{c.purchases}</td><td>{c.repairs}</td></tr>)}</tbody>
-        </table></div>
+        <Table className="two" head={["الاسم", "الرقم", "الدين", "فواتير", "تصليحات"]}>{data.map((c) => <tr key={c.phone + "|" + c.name} className="clickable" onClick={() => setShow(c)}><td className="wide">{c.name ?? "بدون اسم"}</td><td><bdi dir="ltr">{localPhone(c.phone)}</bdi></td><td>{c.debt > 0 ? <b className="bad">{m(c.debt)}</b> : "ما عليه"}</td><td>{c.purchases}</td><td>{c.repairs}</td></tr>)}</Table>
       )}
       {show === "new" && <Modal title="دين جديد" onClose={() => setShow(null)}><NewDebt onDone={() => { setShow(null); reload(); }} /></Modal>}
       {show && show !== "new" && <CustomerDialog who={show} onClose={() => setShow(null)} onChange={reload} />}
