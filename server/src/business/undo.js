@@ -21,7 +21,8 @@ let current = null, columns = null;
 db.function("undo_op", () => current);
 
 function ready() {
-  if (columns) return;
+  // أول عملية جوّا tx وفشلت: الـ ROLLBACK شال الـ triggers معها، فمننعملها من جديد
+  if (columns && one("SELECT 1 FROM temp.sqlite_master WHERE name = 'undo_shops_INSERT'")) return;
   columns = new Map();
   for (const t of TABLES) {
     const cols = all(`PRAGMA main.table_info(${t})`).map((c) => c.name).filter((c) => !SECRET[t]?.includes(c));

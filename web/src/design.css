@@ -1662,3 +1662,10 @@ td .badge {
   border-radius: 12px;
   background: #000;
 }
+/* دفعات العمال، والعمال بالإعدادات */
+.reported { margin: 48px 0 12px; border-color: var(--primary); }
+.reported + .page { padding-top: 0; }
+.reported-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.reported-row > div { flex: 1 1 160px; min-width: 0; }
+.reported-row small { display: block; }
+@media (max-width: 860px) { .reported { margin-top: 0; } }
