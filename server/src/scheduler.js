@@ -17,11 +17,6 @@ export async function tick(now = new Date()) {
         await sendMorningBrief(shop, now);
         done.push({ shop: shop.id, job: "morning", date: d });
       }
-      // بعد تحديث الموردين بالليل
-      if (t >= "03:00" && t < "08:00" && runOnce(shop.id, "match_new", d)) {
-        const n = await judgeNew(shop.id);
-        if (n) done.push({ shop: shop.id, job: "match_new", date: d });
-      }
       if (t >= shop.report_time && runOnce(shop.id, "daily_report", d)) {
         await sendDailySummary(shop, d);
         done.push({ shop: shop.id, job: "daily_report", date: d });
@@ -31,6 +26,17 @@ export async function tick(now = new Date()) {
     }
   }
   return done;
+}
+
+/** مرة بالليل، بعد تحديث الموردين: مقارنة منتجات المحل الجديدة بمنتجاتهم. ما بتتعلق بـ SCHEDULER_ENABLED لأنها ما بتبعث رسائل */
+export async function matchNew(now = new Date()) {
+  for (const shop of allShops()) {
+    const t = localTime(shop.timezone, now);
+    if (t >= "03:00" && t < "08:00" && runOnce(shop.id, "match_new", localDate(shop.timezone, now))) {
+      const n = await judgeNew(shop.id);
+      if (n) console.log(`[matches] انفحص ${n} منتج`);
+    }
+  }
 }
 
 let timer = null;
