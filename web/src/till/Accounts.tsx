@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { api } from "../api";
+import { useShop } from "../shop";
 import { ErrorBox, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
 import { round, useAction } from "./shared";
 import type { Expense, Partner, PartnerEntry, TillHome, TillProduct } from "./types";
@@ -8,12 +9,12 @@ import type { Expense, Partner, PartnerEntry, TillHome, TillProduct } from "./ty
 type Kind = "goods" | "cash" | "payment";
 const KINDS = { goods: "بضاعة", cash: "كاش", topup: "شحن من برا", payment: "سدد" };
 
-/** البضاعة الموجودة بالمحل بس: بالاسم أو الباركود */
+/** نفس بضاعة الكاشير (‎/pos/home‎): بالاسم أو الباركود */
 function PickProduct({ onPick }: { onPick: (p: TillProduct) => void }) {
   const { data, error } = useLoad(() => api.get<TillHome>("/pos/home"));
   const [q, setQ] = useState("");
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const found = words.length ? data?.products.filter((p) => p.quantity > 0 && (p.scan_code === q.trim() || p.barcode === q.trim() || words.every((w) => p.name.toLowerCase().includes(w)))).slice(0, 8) : [];
+  const found = words.length ? data?.products.filter((p) => p.scan_code === q.trim() || p.barcode === q.trim() || words.every((w) => p.name.toLowerCase().includes(w))).slice(0, 8) : [];
   return (
     <div className="site-list">
       <input autoFocus placeholder="اكتب اسم المنتج أو امسح الباركود" aria-label="المنتج" value={q} onChange={(e) => setQ(e.target.value)}
@@ -28,6 +29,7 @@ function PickProduct({ onPick }: { onPick: (p: TillProduct) => void }) {
 function EntryDialog({ partner, kind, onClose, onSaved }: { partner: Partner; kind: Kind; onClose: () => void; onSaved: () => void }) {
   const m = useMoney();
   const { v, setV, bind } = useForm({ amount: "", quantity: "1", note: "" });
+  const short = !!useShop().me!.shop.sell_short;
   const [product, setProduct] = useState<TillProduct | null>(null);
   const { busy, error, act } = useAction();
   const title = { goods: `بضاعة أخذها ${partner.name}`, cash: `كاش أخذه ${partner.name} من الجارور`, payment: `${partner.name} سدد للمحل` }[kind];
@@ -35,7 +37,7 @@ function EntryDialog({ partner, kind, onClose, onSaved }: { partner: Partner; ki
     <Modal title={title} onClose={onClose}>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void act(async () => { await api.post("/pos/partners/" + partner.id, { ...v, kind, product_id: product?.id }); toast("انحفظت"); onSaved(); }); }}>
         {kind === "goods" && (product ? <div className="spread"><b>{product.name}</b><button type="button" className="ghost" onClick={() => setProduct(null)}>غيّره</button></div> : <PickProduct onPick={setProduct} />)}
-        {kind === "goods" && product && <Field label={`كم قطعة؟ موجود ${product.quantity}`}><input required type="number" min="1" max={product.quantity} step="1" {...bind("quantity")} /></Field>}
+        {kind === "goods" && product && <Field label={`كم قطعة؟ موجود ${product.quantity}`}><input required type="number" min="1" max={short ? undefined : product.quantity} step="1" {...bind("quantity")} /></Field>}
         {(kind !== "goods" || product) && <>
           <Field label={kind === "goods" ? "المبلغ (فاضي = سعر التكلفة)" : "المبلغ"}><input autoFocus={kind !== "goods"} required={kind !== "goods"} type="number" min="0.01" step="0.01" {...bind("amount")} /></Field>
           {kind === "payment" && partner.balance > 0 && <button type="button" onClick={() => setV({ ...v, amount: String(partner.balance) })}>كل اللي عليه، {m(partner.balance)}</button>}
