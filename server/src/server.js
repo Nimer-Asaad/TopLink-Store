@@ -21,6 +21,7 @@ import { startTelegramPolling } from "./channels/telegram.js";
 import { handleIncoming } from "./agent/brain.js";
 import { forwardOrders } from "./order-webhook.js";
 import { sendStages } from "./order-stages.js";
+import { sendPaymentNews } from "./payment-news.js";
 import { sendRepairNews } from "./repair-news.js";
 import { matchNew, startScheduler, tick } from "./scheduler.js";
 import { sendDailySummary, sendMorningBrief } from "./notifications.js";
@@ -131,7 +132,7 @@ if (isMain) {
   setInterval(() => scheduledOvi().catch((e) => console.error("Ovi:", e.message)), 60_000).unref();
   if (config.matchKey) setInterval(() => matchNew().catch((e) => console.error("[matches]", e.message)), 60_000).unref();
   if (config.schedulerEnabled) startScheduler();
-  setInterval(() => forwardOrders().then(sendStages).then(sendRepairNews).then(sendNotices), 60_000);
+  setInterval(() => forwardOrders().then(sendStages).then(sendRepairNews).then(sendPaymentNews).then(sendNotices), 60_000);
   void forwardOrders();
   if (config.telegramPolling) startTelegramPolling();
 }

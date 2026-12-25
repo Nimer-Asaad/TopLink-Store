@@ -11,6 +11,7 @@ import Settings from "./pages/Settings";
 import Orders from "./pages/Orders";
 import { StoreFront } from "./store/Store";
 import Operations, { UndoBar } from "./pages/Operations";
+import { WaitingPayments } from "./WaitingPayments";
 import { usePendingOrders } from "./orders";
 import { useWantedCount } from "./till/useWanted";
 
@@ -120,6 +121,7 @@ export default function App() {
             localStorage.setItem("theme",dark?"light":"dark");change(!dark)
           }}>{dark?<Sun/>:<Moon/>}</button>
         </div>
+        <WaitingPayments />
         <div key={location.pathname} className="page">
         <Suspense fallback={<Skeleton />}><Routes>
           <Route path="/" element={<Admin />} />

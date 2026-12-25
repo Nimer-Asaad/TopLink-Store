@@ -1,6 +1,7 @@
 // طلبات شاشات المحل: ‎/api/pos/...‎ (بعد تسجيل دخول صاحب المحل)
 import express from "express";
 import { all, one } from "./db.js";
+import { addWorker, decidePayment, listWorkers, removeWorker, waitingPayments } from "./business/bot-payments.js";
 import { addDebt, customerProfile, listCustomers, payDebt, removeDebt, renameCustomer } from "./business/customers.js";
 import { shopDay } from "./business/shop-day.js";
 import { joinProducts } from "./business/inventory.js";
@@ -17,6 +18,7 @@ import { checkout, listShopSales, returnSale, shopSale } from "./business/shop-s
 import { adjustSupplier, payPurchase, purchaseDetails, purchaseList, removePayment, returnPurchase, savePurchase, supplierAccount, supplierNamed } from "./business/shop-suppliers.js";
 import { addSupplier, listSuppliers, recordSupplierPayment, updateSupplier } from "./business/suppliers.js";
 import { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } from "./business/wanted.js";
+import { sendPaymentNews } from "./payment-news.js";
 import { sendRepairsSoon } from "./repair-news.js";
 import { localDate, localToWa } from "./util.js";
 
@@ -58,6 +60,16 @@ export function shopRoutes(wrap) {
   r.post("/debts/pay", wrap((req) => payDebt(req.shop.id, req.body)));
   r.delete("/debts/:id", wrap((req) => removeDebt(req.shop.id, id(req))));
 
+  // دفعات العمال من الواتساب، ومين العمال
+  r.get("/workers", wrap((req) => listWorkers(req.shop.id)));
+  r.post("/workers", wrap((req) => addWorker(req.shop.id, req.body)));
+  r.delete("/workers/:id", wrap((req) => removeWorker(req.shop.id, id(req))));
+  r.get("/reported-payments", wrap((req) => waitingPayments(req.shop.id)));
+  r.post("/reported-payments/:id", wrap((req) => {
+    const r = decidePayment(req.shop.id, { id: id(req), yes: req.body.yes, again: req.body.again });
+    void sendPaymentNews();
+    return r;
+  }));
   r.get("/suppliers", wrap((req) => listSuppliers(req.shop.id)));
   r.post("/suppliers", wrap((req) => addSupplier(req.shop.id, req.body)));
   r.patch("/suppliers/:id", wrap((req) => updateSupplier(req.shop.id, id(req), req.body)));
