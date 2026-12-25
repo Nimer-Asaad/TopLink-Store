@@ -2,6 +2,7 @@ import { refreshGallery } from "./gallery-refresh.js";
 import { db, all, one, run, tx } from "./db.js";
 import { config } from "./config.js";
 import { localDate } from "./util.js";
+import { CARD } from "./business/inventory.js";
 import { onlineTwins } from "./business/twins.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -87,7 +88,7 @@ export function saveRules(id, b) {
 export function offers(id) {
   const { free, category, sale, expires, pairA, pairB, bundle, coupon } = rules(id);
   const best = all(
-    `SELECT coalesce(s.card_id,'p'||i.product_id) AS id FROM sale_items i JOIN sales a ON a.id=i.sale_id LEFT JOIN store_items s ON s.product_id=i.product_id WHERE a.shop_id=? AND i.product_id IS NOT NULL GROUP BY 1 HAVING SUM(i.quantity)>0 ORDER BY SUM(i.quantity) DESC LIMIT 10`,
+    `SELECT ${CARD} AS id FROM sale_items i JOIN sales a ON a.id=i.sale_id JOIN products p ON p.id=i.product_id LEFT JOIN store_items s ON s.product_id=i.product_id WHERE a.shop_id=? AND i.product_id IS NOT NULL GROUP BY 1 HAVING SUM(i.quantity)>0 ORDER BY SUM(i.quantity) DESC LIMIT 10`,
     id,
   ).map((r) => r.id);
   return { best, free, category, sale, expires, pairA, pairB, bundle, coupon: !!coupon };
@@ -140,7 +141,7 @@ export function quote(shop, items, code, area) {
       fail("راجع الكمية");
     seen.add(i.id);
     const p = one(
-      `SELECT p.id product_id,p.name,p.sell_price,p.cost_price,coalesce(s.card_id,'p'||p.id) card,coalesce(s.category,p.category,'متنوع') category FROM products p LEFT JOIN store_items s ON p.id=s.product_id WHERE p.shop_id=? AND p.active=1 AND p.online=1 AND coalesce(s.code,'p'||p.id)=?`,
+      `SELECT p.id product_id,p.name,p.sell_price,p.cost_price,${CARD} card,coalesce(s.category,p.category,'متنوع') category FROM products p LEFT JOIN store_items s ON p.id=s.product_id WHERE p.shop_id=? AND p.active=1 AND p.online=1 AND coalesce(s.code,'p'||p.id)=?`,
       shop.id,
       i.id,
     );
@@ -206,7 +207,7 @@ export function review(shop, { card, key, stars, body }) {
     !order ||
     !JSON.parse(order.items).some((i) =>
       one(
-        "SELECT 1 FROM products p LEFT JOIN store_items s ON p.id=s.product_id WHERE p.shop_id=? AND p.id=? AND coalesce(s.card_id,'p'||p.id)=?",
+        `SELECT 1 FROM products p LEFT JOIN store_items s ON p.id=s.product_id WHERE p.shop_id=? AND p.id=? AND ${CARD}=?`,
         shop,
         i.asked ?? i.product_id,
         card,

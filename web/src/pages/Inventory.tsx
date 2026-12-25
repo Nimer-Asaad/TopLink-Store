@@ -6,6 +6,8 @@ import { CleanSwitch, Upload, Picture, useClean } from "../Media";
 import { VideoUpload } from "../VideoUpload";
 import { useShop } from "../shop";
 import { Offers } from "../till/Offers";
+import { FindTwin } from "../till/FindTwin";
+import { KindsDialog } from "../till/Kinds";
 import { SwapDialog, swapProduct } from "../till/Swap";
 import { TwinDialog, TwinLine, type Twin } from "../till/Twins";
 import { api } from "../api";
@@ -24,12 +26,12 @@ const SEEN = ["ظاهرة", "مخفية"];
 const TWINS = ["بتستنى جوابك", "نفس المنتج"];
 const ALL = { supplier: "", brand: "", category: "", kind: "", state: "", seen: "", twin: "" };
 const NOBODY = "ما كتبت من مين";
-const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "", scan_code: "", about: "" };
+const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "", scan_code: "", about: "", kind: "" };
 
 function ProductForm({ product, shop, onDone }: { product?: Product; shop?: boolean; onDone: () => void }) {
   const { v, bind } = useForm(product ? {
     brand:product.brand||"", name: product.name, category: product.category || "",
-    cost_price: String(product.cost_price), sell_price: String(product.sell_price), quantity: String(product.quantity), notes: product.notes || "", supplier: product.supplier || "", scan_code: product.scan_code || "", about: product.about || "",
+    cost_price: String(product.cost_price), sell_price: String(product.sell_price), quantity: String(product.quantity), notes: product.notes || "", supplier: product.supplier || "", scan_code: product.scan_code || "", about: product.about || "", kind: product.kind || "",
   } : EMPTY);
   // أول صورة هي الرئيسية
   const [images,setImages]=useState<string[]>(()=>[...new Set([product?.image_url||"",...(product?.photos??[])])].filter(Boolean));
@@ -44,12 +46,14 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
   const clean = useClean();
   // بضاعة A to Z تاجرها معروف من النقل
   const imported = !!product && product.supplied !== null;
+  const kinds = !!product && !imported && (product.choices > 1 || product.parent_id !== null);
   const suppliers = useLoad(() => api.get<{ id: number; name: string }[]>("/suppliers"), []);
   const save = async () => {
     const body = {
       image_url:images[0]||null, photos:images.slice(1), video, image_for_all:everyModel, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
       sell_price: num(v.sell_price) ?? 0, quantity: num(v.quantity) ?? 0, notes: v.notes || null, scan_code: v.scan_code,
       ...(imported ? {} : { supplier: v.supplier, about: v.about.trim() || null }),
+      ...(kinds ? { kind: v.kind } : {}),
     };
     try {
       if (product) await api.patch(`/products/${product.id}`, body); else await api.post("/products", body);
@@ -59,7 +63,10 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
   return (
     <>
       <div className="form">
-        <Field label="الاسم *"><input {...bind("name")} autoFocus /></Field>
+        {product?.parent_id ? <Field label={`اسم الصنف * (من ${product.card_name})`}><input {...bind("kind")} autoFocus /></Field>
+          : <Field label="الاسم *"><input {...bind("name")} autoFocus /></Field>}
+        {kinds && !product.parent_id && <Field label="اسم الصنف لهاي القطع (فاضي = عادي)"><input {...bind("kind")} /></Field>}
+        {kinds && <p className="muted">الاسم الأساسي والتصنيف والماركة والشرح للمنتج كله. الكمية والسعر والصورة والباركود لهاد الصنف لحاله.</p>}
         <Field label="الماركة"><input {...bind("brand")}/></Field>
         <Field label={`صور المنتج (${images.length} من ${MAX_PHOTOS})`}>
           {images.length<MAX_PHOTOS?<Upload many={MAX_PHOTOS-images.length} clean={clean.on} onBusy={setUploading} onPhoto={async(photo)=>{const {url}=await api.post<{url:string}>("/photos",{photo});setImages((old)=>[...old,url]);}}/>:<span className="muted">وصلت أكثر إشي. احذف صورة مشان تضيف غيرها.</span>}
@@ -94,7 +101,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
         <Field label="ملاحظات"><input {...bind("notes")} /></Field>
       </div>
       <ErrorBox error={err} />
-      <div className="actions"><button className="primary" onClick={save} disabled={uploading||filming||!v.name}>حفظ</button></div>
+      <div className="actions"><button className="primary" onClick={save} disabled={uploading||filming||!v.name||(!!product?.parent_id&&!v.kind.trim())}>حفظ</button></div>
     </>
   );
 }
@@ -178,6 +185,8 @@ export default function Inventory({ shop }: { shop?: boolean }) {
     setShowing(false);
   };
   const [swap, setSwap] = useState<Product | null>(null);
+  const [adding, setAdding] = useState<Product | null>(null);
+  const [finding, setFinding] = useState<Product | null>(null);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // البحث اللي بيلاقي موديل أو كم موديل من المنتج بيفتحه لحاله
   const isOpen = (g: Product[]) => opened[g[0].card] ?? (g.length < g[0].choices && g.length <= 5);
@@ -208,13 +217,15 @@ export default function Inventory({ shop }: { shop?: boolean }) {
   const single = (p: Product, inside = false) => (
     <tr key={p.id} className={inside ? "clickable model" : "clickable"} onClick={() => setEdit(p)}>
       <td>{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} {label(p)}{!inside && from(p)}{!inside && twinLines([p])}</td><td>{!inside && p.category}</td>
-      <td>{p.held > 0 && p.quantity > 0 && <small className="muted from">و{p.held} محجوز لطلبات</small>}{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.held ? <span className="badge warn">محجوز</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
+      <td>{p.held > 0 && p.quantity > 0 && <small className="muted from">و{p.held} محجوز لطلبات</small>}{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.quantity < 0 ? <span className="badge warn">انباع {-p.quantity} زيادة، بده عدّ</span> : p.held ? <span className="badge warn">محجوز</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
       <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}{p.site_price !== null && p.site_price !== p.sell_price && <small className="muted from">بموقع {p.supplier ?? "المورد"} هسا {m(p.site_price)}</small>}</td>
       <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>
       <td className="acts">
         <button onClick={(e) => { e.stopPropagation(); void mark(p); }}>{p.stopped ? "رجّعه متوفر" : "غير متوفر"}</button>
         {p.online !== 0 && <button onClick={(e) => { e.stopPropagation(); void show(p, false); }}>اخفيه</button>}
-        {shop && p.supplied === null && <button onClick={(e) => { e.stopPropagation(); setSwap(p); }}>بدّله</button>}
+        {p.supplied === null && !inside && <button onClick={(e) => { e.stopPropagation(); setAdding(p); }}>+ أصناف</button>}
+        {p.supplied === null && !twinsBy.get(p.id)?.some((t) => t.same) && <button onClick={(e) => { e.stopPropagation(); setFinding(p); }}>زيّه عند المورد</button>}
+        {shop && p.supplied === null && (p.choices === 1 || p.parent_id !== null) && <button onClick={(e) => { e.stopPropagation(); setSwap(p); }}>بدّله</button>}
         <button className="danger" onClick={(e) => { e.stopPropagation(); void remove(p); }}>حذف</button>
       </td>
     </tr>
@@ -230,7 +241,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
           <td>
             {photo(g.find((x) => x.image_url)?.image_url ?? null, p.card_name)}{p.card_name}{" "}
             <button className="models" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle(); }}>
-              {part ? `${g.length} من ${p.choices} موديل` : `${p.choices} موديل`} {open ? <ChevronDown size={15} /> : <ChevronLeft size={15} />}
+              {part ? `${g.length} من ${p.choices}` : p.choices} {p.supplied === null ? "أصناف" : "موديل"} {open ? <ChevronDown size={15} /> : <ChevronLeft size={15} />}
             </button>
             {p.tag && <span className="badge good">{TAGS[p.tag]}</span>}{hidden && unhide("اعرضه كله للزباين", () => { if (pick.seen || sure()) void show(p, true, true); })}{from(p)}{twinLines(g)}
           </td>
@@ -239,6 +250,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
           <td>{range(g.map((x) => x.cost_price)) || "—"}</td><td>{range(g.map((x) => x.sell_price)) || <span className="badge warn">بدون سعر</span>}</td>
           <td>{profits(g)}</td>
           <td className="acts">
+            {p.supplied === null && <button onClick={(e) => { e.stopPropagation(); setAdding(p); }}>+ أصناف</button>}
             <button onClick={(e) => {
               e.stopPropagation();
               if (sure()) void mark(p, true, stopped);
@@ -327,6 +339,8 @@ export default function Inventory({ shop }: { shop?: boolean }) {
           <ProductForm shop={shop} product={edit === "new" ? undefined : edit} onDone={() => { setEdit(null); reload(); }} />
         </Modal>
       )}
+      {adding && <KindsDialog product={adding} stock={data?.find((p) => p.id === (adding.parent_id ?? adding.id))?.quantity ?? 0} onClose={() => setAdding(null)} onDone={() => { setAdding(null); setOpened({ ...opened, [adding.card]: true }); reload(); }} />}
+      {finding && <FindTwin product={finding} onClose={() => setFinding(null)} onDone={() => { setFinding(null); twins.reload(); }} />}
       {compare && <TwinDialog twins={twins.data ?? []} first={compare} onChange={twins.reload} onClose={() => setCompare(null)} />}
       {swap && <SwapDialog product={{ id: swap.id, name: swap.name, price: swap.sell_price, quantity: swap.quantity, image_url: swap.image_url }} onClose={() => setSwap(null)}
         onSwap={async (into) => { await swapProduct(swap.id, into); setSwap(null); toast(`صار "${into.name}"`); reload(); }} />}

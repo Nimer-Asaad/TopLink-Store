@@ -976,3 +976,34 @@ td.long {
 .account td:not(:nth-child(2)) {
   white-space: nowrap;
 }
+
+/* أصناف تحت منتج واحد */
+.kinds {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.kind-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 2fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) auto;
+  align-items: end;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.kind-row input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .kind-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .kind-row .name {
+    grid-column: span 2;
+  }
+}

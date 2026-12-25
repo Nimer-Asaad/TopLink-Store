@@ -213,11 +213,15 @@ export function completeCustomerOrder(shopId, id, { paid, payment_method } = {})
   if (!o) throw new Error(`ما في طلب رقم ${id}`);
   if (o.status === "completed" || o.status === "cancelled") throw new Error(`الطلب ${o.status_label} من قبل`);
   return tx(() => {
-    releaseStock(shopId, settle(shopId, o));
+    const ready = settle(shopId, o), held = new Map();
+    for (const h of ready.held ?? []) held.set(h.product_id, (held.get(h.product_id) ?? 0) + h.quantity);
+    // انباع منها بالمحل أكثر من الكمية المكتوبة: المحجوز للطلب إله، والناقص بضل ناقص لحد الجرد
+    const short = new Set([...held.keys()].filter((id) => getProduct(shopId, id)?.quantity < 0));
+    releaseStock(shopId, ready);
     for (const [id, lines] of Map.groupBy(o.items, (i) => i.product_id)) {
       const p = id && getProduct(shopId, id);
       if (!p) continue;
-      const missing = lines.reduce((n, i) => n + i.quantity, 0) - p.quantity;
+      const missing = lines.reduce((n, i) => n + i.quantity, 0) - (short.has(id) ? held.get(id) : Math.max(0, p.quantity));
       if (missing <= 0 || !one("SELECT 1 FROM store_items WHERE product_id = ?", id)) continue;
       run("UPDATE products SET quantity = quantity + ? WHERE id = ?", missing, id);
       logMovement(shopId, id, missing, "purchase");
@@ -229,7 +233,7 @@ export function completeCustomerOrder(shopId, id, { paid, payment_method } = {})
         ...(o.delivery_fee > 0 ? [{ name: `توصيل${o.area ? ` (${o.area})` : ""}`, quantity: 1, unit_price: o.delivery_fee, unit_cost: o.delivery_fee }] : []),
       ],
       customer_name: o.customer_name, customer_phone: o.customer_phone,
-      paid, payment_method, source: `${o.source}_order`, note: `طلب ${o.source === "website" ? "من الموقع" : "واتساب"} #${o.id}`,
+      short, paid, payment_method, source: `${o.source}_order`, note: `طلب ${o.source === "website" ? "من الموقع" : "واتساب"} #${o.id}`,
     });
     run("UPDATE customer_orders SET status = 'completed', sale_id = ?, updated_at = datetime('now') WHERE id = ?", sale.id, id);
     const order = getCustomerOrder(shopId, id);

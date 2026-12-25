@@ -1,5 +1,5 @@
 export interface Shop {
-  catalog_enabled: number; store_whatsapp: string | null; store_contact: string | null; store_hours: string | null; delivery_areas: string | null; partner_name: string | null;
+  catalog_enabled: number; store_whatsapp: string | null; store_contact: string | null; store_hours: string | null; delivery_areas: string | null; partner_name: string | null; sell_short: number;
   id: number; name: string; owner_name: string | null; owner_phone: string; currency: string; timezone: string;
   info: string; morning_time: string; report_time: string; telegram_chat_id: string | null;
   wa_phone_number_id: string | null; has_whatsapp_token: boolean; wa_template_name: string | null; wa_template_lang: string | null;
@@ -18,6 +18,8 @@ export interface Product {
   supplier: string | null; choices: number; stopped: number; supplied: number | null; site_price: number | null; image_url: string | null; online: number; tag: "new" | "sale" | null; brand: string | null;
   /** scan_code = باركود السكانر، وheld = محجوز لطلبات أونلاين (مش محسوب بالكمية) */
   scan_code: string | null; held: number;
+  /** صنف من منتج بالمحل: رقم المنتج الأصلي، واسم الصنف (الأصلي بين أصنافه ممكن يكون إله اسم كمان) */
+  parent_id: number | null; kind: string | null;
   /** شرح منتج المحل. فاضي لبضاعة الموردين */
   about: string | null;
   id: number; name: string; category: string | null; barcode: string | null; cost_price: number; sell_price: number;

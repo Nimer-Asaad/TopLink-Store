@@ -66,6 +66,56 @@ function setScanCode(shopId, id, code) {
   run("UPDATE products SET scan_code = ? WHERE id = ?", clean, id);
 }
 
+/** أصناف منتج المحل بضلوا سوا: كلهم تحت رقم المنتج الأصلي. p = products، s = store_items */
+export const CARD = "COALESCE(s.card_id, 'p' || COALESCE(p.parent_id, p.id))";
+/** اسم المنتج الأصلي بين أصنافه إذا ما كتب إله صاحب المحل اسم */
+export const PLAIN = "عادي";
+const kindsOf = (shopId, rootId) => all("SELECT id, kind FROM products WHERE shop_id = ? AND parent_id = ? AND active = 1", shopId, rootId);
+const sameKind = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** اسم صنف جديد أو تعديله: ما بيتكرر بين أصناف نفس المنتج */
+function kindName(shopId, root, name, exceptId = null) {
+  const clean = String(name ?? "").trim().replace(/\s+/g, " ");
+  if (!clean) throw new Error("اكتب اسم الصنف");
+  if (clean.length > 80) throw new Error("اسم الصنف طويل");
+  const taken = [...kindsOf(shopId, root.id), ...(root.active ? [{ id: root.id, kind: root.kind ?? PLAIN }] : [])];
+  if (taken.some((k) => k.id !== exceptId && sameKind(k.kind, clean))) throw new Error(`الصنف "${clean}" موجود`);
+  return clean;
+}
+
+/**
+ * أصناف تحت منتج من المحل: [{name, quantity, cost_price, sell_price, image_url, scan_code}]. اللي ما انكتب بينوخذ من المنتج.
+ * fromStock: القطع من الموجود أصلاً، فبتنقص من كمية المنتج بدل ما تنضاف على البضاعة.
+ */
+export function addKinds(shopId, id, { kinds, from_stock: fromStock = false }) {
+  return tx(() => {
+    const p = getProduct(shopId, id);
+    if (!p?.active) throw new Error("المنتج مش موجود");
+    if (one("SELECT 1 FROM store_items WHERE product_id = ?", id)) throw new Error("هاد من موقع المورد، وأصنافه بتيجي من عنده");
+    if (!Array.isArray(kinds) || !kinds.length || kinds.length > 100) throw new Error("ضيف صنف واحد على الأقل");
+    const root = p.parent_id ? getProduct(shopId, p.parent_id) : p;
+    const number = (v, or, what) => { const n = v === "" || v == null ? or : Number(v); if (!Number.isFinite(n) || n < 0) throw new Error(`${what} لازم رقم`); return n; };
+    let taken = 0;
+    for (const k of kinds) {
+      const kind = kindName(shopId, root, k.name), quantity = number(k.quantity, 0, "الكمية");
+      if (!Number.isInteger(quantity)) throw new Error("الكمية لازم رقم صحيح");
+      const made = addProduct(shopId, {
+        name: `${root.name} - ${kind}`, category: p.category, brand: p.brand, tag: p.tag, notes: p.notes, online: p.online, supplier_id: p.supplier_id, image_url: k.image_url || p.image_url,
+        cost_price: number(k.cost_price, p.cost_price, "التكلفة"), sell_price: number(k.sell_price, p.sell_price, "السعر"), quantity, scan_code: k.scan_code,
+      });
+      run("UPDATE products SET parent_id = ?, kind = ?, photos = ?, video = ? WHERE id = ?", root.id, kind, p.photos, p.video, made.id);
+      taken += quantity;
+    }
+    if (fromStock && taken) {
+      if (!root.active || root.quantity < taken) throw new Error(`الموجود من "${root.name}" ${root.active ? root.quantity : 0} بس`);
+      adjustStock(shopId, root.id, -taken);
+      // القطع ما خلصت، بس توزعت على أصنافها: ما بتدخل عالنواقص
+      if (root.quantity === taken) run("DELETE FROM shop_stock WHERE product_id = ?", root.id);
+    }
+    return { added: kinds.length };
+  });
+}
+
 const TAGS = [null, "new", "sale"];
 /** الشارة للكرت كامل: كل ألوان وموديلات المنتج مع بعض */
 function setTag(shopId, id, tag) {
@@ -95,6 +145,7 @@ export function joinProducts(shopId, id, intoId) {
     if (!p?.active || !into?.active) throw new Error("واحد من المنتجين مش موجود");
     if (p.id === into.id) throw new Error("هاد نفس المنتج");
     if (one("SELECT 1 FROM store_items WHERE product_id = ?", p.id)) throw new Error("هاد المنتج جاي من موقع المورد، بدّل اللي ضفته إنت");
+    if (kindsOf(shopId, p.id).length) throw new Error("هاد المنتج إله أصناف، بدّل كل صنف لحاله");
     run("UPDATE products SET active = 0, quantity = 0, scan_code = NULL, updated_at = datetime('now') WHERE id = ?", p.id);
     receive(shopId, into, { quantity: p.quantity, code: p.scan_code, price: p.sell_price, image: p.image_url });
     const { photos, video } = cardMedia(shopId).get(cardOf(into.id)) ?? {};
@@ -118,16 +169,16 @@ export function receive(shopId, into, { quantity, code, price, image }) {
        sell_price = CASE WHEN ? > 0 THEN ? ELSE sell_price END, updated_at = datetime('now') WHERE id = ?`, quantity, free, image ?? null, mine, mine, into.id);
 }
 
-const cardOf = (id) => one("SELECT card_id FROM store_items WHERE product_id = ?", id)?.card_id ?? `p${id}`;
+const cardOf = (id) => one(`SELECT ${CARD} AS card FROM products p LEFT JOIN store_items s ON s.product_id = p.id WHERE p.id = ?`, id).card;
 /** المنتج -> صوره الزيادة والفيديو. موديل جديد من التحديث بياخد اللي لباقي الموديلات. */
 const cardMedia = (shopId) => new Map(all(
-  `SELECT COALESCE(s.card_id, 'p' || p.id) AS card, MAX(p.photos) AS photos, MAX(p.video) AS video FROM products p LEFT JOIN store_items s ON s.product_id = p.id
+  `SELECT ${CARD} AS card, MAX(p.photos) AS photos, MAX(p.video) AS video FROM products p LEFT JOIN store_items s ON s.product_id = p.id
    WHERE p.shop_id = ? AND p.active = 1 AND (p.photos IS NOT NULL OR p.video IS NOT NULL) GROUP BY card`,
   shopId).map((r) => [r.card, { photos: r.photos && JSON.parse(r.photos), video: r.video }]));
 
 /** نفس التغيير لكل ألوان وموديلات المنتج */
 function updateCard(shopId, id, column, value) {
-  run(`UPDATE products SET ${column} = ?, updated_at = datetime('now') WHERE shop_id = ? AND (id = ? OR id IN (
+  run(`UPDATE products SET ${column} = ?, updated_at = datetime('now') WHERE shop_id = ? AND (COALESCE(parent_id, id) = (SELECT COALESCE(parent_id, id) FROM products WHERE id = ?) OR id IN (
          SELECT product_id FROM store_items WHERE shop_id = ? AND card_id = (SELECT card_id FROM store_items WHERE product_id = ?)))`,
     value, shopId, id, shopId, id);
 }
@@ -172,8 +223,12 @@ export function adminProducts(shopId, query, options) {
     `SELECT s.product_id, s.card_id, s.card_name, s.choice, c.n FROM store_items s
      LEFT JOIN (SELECT i.card_id, COUNT(*) AS n FROM store_items i JOIN products p ON p.id = i.product_id WHERE i.shop_id = ? AND p.active = 1 GROUP BY i.card_id) c
      ON c.card_id = s.card_id WHERE s.shop_id = ?`, shopId, shopId).map((r) => [r.product_id, r]));
+  const roots = new Map(all(`SELECT r.id, r.name, r.about, r.active + COUNT(k.id) AS n FROM products k JOIN products r ON r.id = k.parent_id
+    WHERE k.shop_id = ? AND k.active = 1 GROUP BY r.id`, shopId).map((r) => [r.id, r]));
   return searchProducts(shopId, query, options).map((p) => {
-    const c = cards.get(p.id);
+    const root = roots.get(p.parent_id ?? p.id);
+    if (root) p = { ...p, about: root.about };
+    const c = root ? { card_id: `p${root.id}`, card_name: root.name, n: root.n, choice: JSON.stringify([p.kind ?? PLAIN]) } : cards.get(p.id);
     return {
       ...p, supplier: names.get(p.supplier_id) ?? null, choices: c?.n ?? 1,
       card: c?.card_id ?? `p${p.id}`, photos: media.get(c?.card_id ?? `p${p.id}`)?.photos ?? [], video: media.get(c?.card_id ?? `p${p.id}`)?.video ?? null, card_name: c?.card_name ?? p.name, model: c?.choice ? JSON.parse(c.choice).join(" · ") : "",
@@ -210,6 +265,17 @@ const PRODUCT_FIELDS = ["name", "category", "cost_price", "sell_price", "quantit
 export function updateProduct(shopId, id, patch) {
   const p = getProduct(shopId, id);
   if (!p) throw new Error(`ما في منتج رقم ${id}`);
+  if (p.parent_id) patch = { ...patch, name: undefined };
+  if (patch.kind !== undefined) {
+    const root = p.parent_id ? getProduct(shopId, p.parent_id) : p;
+    const kind = !p.parent_id && !String(patch.kind ?? "").trim() ? null : kindName(shopId, root, patch.kind, id);
+    run("UPDATE products SET kind = ? WHERE id = ?", kind, id);
+    if (p.parent_id) patch.name = `${root.name} - ${kind}`;
+  }
+  const kinds = p.parent_id ? [] : kindsOf(shopId, id);
+  if (kinds.length && patch.name && patch.name !== p.name) for (const k of kinds) run("UPDATE products SET name = ? WHERE id = ?", `${patch.name} - ${k.kind}`, k.id);
+  // هدول للمنتج كله، مش للصنف لحاله
+  if (kinds.length || p.parent_id) for (const k of ["category", "brand", "about"]) if (patch[k] !== undefined) updateCard(shopId, id, k, patch[k]);
   const supplier = patch.supplier_id === undefined ? p.supplier_id : patch.supplier_id;
   const cost = Number(patch.cost_price ?? p.cost_price);
   const added = Math.trunc(Number(patch.quantity ?? p.quantity))-p.quantity;
@@ -232,7 +298,7 @@ export function adjustStock(shopId, id, delta) {
   const p = getProduct(shopId, id);
   if (!p) throw new Error(`ما في منتج رقم ${id}`);
   const q = p.quantity + Math.trunc(delta);
-  if (q < 0) throw new Error(`الكمية ما بتكفي: موجود ${p.quantity} من "${p.name}"`);
+  if (q < 0 && delta < 0) throw new Error(`الكمية ما بتكفي: موجود ${p.quantity} من "${p.name}"`);
   run("UPDATE products SET quantity = ?, updated_at = datetime('now') WHERE id = ?", q, id);
   logMovement(shopId, id, Math.trunc(delta), "adjust");
   return getProduct(shopId, id);
@@ -252,9 +318,9 @@ export const suggestedQty = (p) => Math.max(1, p.min_quantity * 2 - p.quantity);
 /** رأس المال بالبضاعة = مجموع (الكمية × سعر التكلفة) */
 export function inventoryValue(shopId) {
   return one(
-    `SELECT IFNULL(SUM(quantity * cost_price),0) AS cost_value,
-            IFNULL(SUM(quantity * sell_price),0) AS sell_value,
-            IFNULL(SUM(quantity),0) AS units, COUNT(*) AS products
+    `SELECT IFNULL(SUM(MAX(quantity, 0) * cost_price),0) AS cost_value,
+            IFNULL(SUM(MAX(quantity, 0) * sell_price),0) AS sell_value,
+            IFNULL(SUM(MAX(quantity, 0)),0) AS units, COUNT(*) AS products
      FROM products WHERE shop_id = ? AND active = 1`, shopId);
 }
 
@@ -267,6 +333,7 @@ const nextSaleId = () => one(`SELECT 1 + MAX(IFNULL((SELECT MAX(id) FROM sales),
 /**
  * تسجيل بيعة. كل item: {product_id} أو {name} (لقطعة مش بالمخزون)، مع quantity و unit_price (اختياري = سعر البيع).
  * بتنقص المخزون وبتحسب التكلفة والربح.
+ * short: أرقام المنتجات اللي مسموح تنباع حتى لو الكمية بتنزل تحت الصفر، أو true لكلهم.
  */
 export function recordSale(shopId, s) {
   const shop = getShop(shopId);
@@ -278,7 +345,7 @@ export function recordSale(shopId, s) {
       if (it.product_id) {
         const p = getProduct(shopId, it.product_id);
         if (!p) throw new Error(`ما في منتج رقم ${it.product_id}`);
-        if (p.quantity < qty) throw new Error(`"${p.name}" موجود منه ${p.quantity} بس`);
+        if (p.quantity < qty && s.short !== true && !(s.short && s.short.has(p.id))) throw new Error(`"${p.name}" موجود منه ${p.quantity} بس`);
         run("UPDATE products SET quantity = quantity - ?, updated_at = datetime('now') WHERE id = ?", qty, p.id);
         const price = it.unit_price != null ? Number(it.unit_price) : p.sell_price;
         return { product_id: p.id, name: p.name, quantity: qty, unit_price: price, unit_cost: p.cost_price };

@@ -385,6 +385,8 @@ addColumn("cash_shifts", "end_ids", "TEXT");
 addColumn("shops", "catalog_enabled", "INTEGER NOT NULL DEFAULT 0");
 addColumn("products", "online", "INTEGER NOT NULL DEFAULT 1");
 addColumn("products", "brand", "TEXT");
+addColumn("products", "parent_id", "INTEGER"); // صنف من منتج بالمحل (لزقة لموديل معيّن): إله كمية وسعر وباركود لحاله، والزباين بيشوفوه خيار جوّا منتجه
+addColumn("products", "kind", "TEXT"); // اسم الصنف. منتج إله أصناف وما إله kind = "عادي"
 addColumn("products", "tag", "TEXT"); // شارة بالمتجر: new | sale
 addColumn("products", "stopped", "INTEGER NOT NULL DEFAULT 0"); // صاحب المتجر علّمه غير متوفر
 addColumn("repairs", "serial", "TEXT");
@@ -495,6 +497,7 @@ addColumn("supplier_ledger", "invoice_no", "TEXT"); // رقم فاتورة ال�
 addColumn("repairs", "labor", "REAL NOT NULL DEFAULT 0"); // أجرة الشغل بدون القطع
 addColumn("repairs", "discount", "REAL NOT NULL DEFAULT 0");
 addColumn("repairs", "sale_id", "INTEGER");
+addColumn("shops", "sell_short", "INTEGER NOT NULL DEFAULT 0"); // الكاشير بيبيع حتى لو الكمية صفر، لحد ما يخلص الجرد
 addColumn("shops", "partner_name", "TEXT"); // شريك ربح الأونلاين
 db.exec(`CREATE TABLE IF NOT EXISTS online_expenses (
   id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), name TEXT NOT NULL, amount REAL NOT NULL, local_date TEXT NOT NULL,

@@ -6,7 +6,7 @@ const EDITABLE = [
   "name", "business_type", "owner_name", "owner_phone", "currency", "timezone",
   "wa_phone_number_id", "wa_token", "telegram_chat_id", "webhook_url", "info",
   "morning_time", "report_time", "default_labor", "wa_template_name", "wa_template_lang",
-  "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled", "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name",
+  "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled", "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name", "sell_short",
 ];
 
 export function createShop(data) {
@@ -37,7 +37,7 @@ export const listShops = () => all("SELECT * FROM shops ORDER BY id");
 export function updateShop(id, patch) {
   for (const [k, v] of Object.entries(patch)) {
     if (!EDITABLE.includes(k)) continue;
-    run(`UPDATE shops SET ${k} = ? WHERE id = ?`, k === "owner_phone" ? normPhone(v) : v, id);
+    run(`UPDATE shops SET ${k} = ? WHERE id = ?`, k === "owner_phone" ? normPhone(v) : k === "sell_short" ? (Number(v) ? 1 : 0) : v, id);
   }
   return getShop(id);
 }

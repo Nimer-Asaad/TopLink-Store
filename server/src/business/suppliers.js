@@ -33,17 +33,17 @@ export function listSuppliers(shopId) {
     .map((s) => ({ ...s, debt: supplierDebt(shopId, s.id) }));
 }
 
-/** الدين للتاجر = المشتريات - الدفعات */
+/** الدين للتاجر = المشتريات - الدفعات. adjust = تصحيح بإيد صاحب المحل، سالب أو موجب */
 export function supplierDebt(shopId, supplierId) {
   const r = one(
-    `SELECT IFNULL(SUM(CASE WHEN kind='purchase' THEN amount ELSE -amount END),0) AS debt
+    `SELECT IFNULL(SUM(CASE WHEN kind IN ('purchase','adjust') THEN amount ELSE -amount END),0) AS debt
      FROM supplier_ledger WHERE shop_id = ? AND supplier_id = ?`, shopId, supplierId);
   return round2(r.debt);
 }
 
 export function totalSupplierDebt(shopId) {
   const r = one(
-    `SELECT IFNULL(SUM(CASE WHEN kind='purchase' THEN amount ELSE -amount END),0) AS debt
+    `SELECT IFNULL(SUM(CASE WHEN kind IN ('purchase','adjust') THEN amount ELSE -amount END),0) AS debt
      FROM supplier_ledger WHERE shop_id = ?`, shopId);
   return round2(r.debt);
 }

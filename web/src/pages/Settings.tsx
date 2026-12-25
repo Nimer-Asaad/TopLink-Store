@@ -12,9 +12,10 @@ export default function Settings() {
     store_hours: s.store_hours || "", delivery_areas: s.delivery_areas || "",
     receipt_phone: s.receipt_phone || "", receipt_address: s.receipt_address || "", receipt_footer: s.receipt_footer || "", receipt_format: s.receipt_format || "80mm", partner_name: s.partner_name || "",
   });
+  const [short, setShort] = useState(!!s.sell_short);
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
-    try { await api.patch("/shop", v); await refresh(); toast("✅ انحفظت الإعدادات"); setErr(null); } catch (e) { setErr((e as Error).message); }
+    try { await api.patch("/shop", { ...v, sell_short: Number(short) }); await refresh(); toast("✅ انحفظت الإعدادات"); setErr(null); } catch (e) { setErr((e as Error).message); }
   };
   return (
     <>
@@ -47,6 +48,7 @@ export default function Settings() {
           <Field label="السطر اللي بالآخر"><input {...bind("receipt_footer")} placeholder="شكراً لزيارتكم" /></Field>
           <Field label="اسم شريكك بربح الأونلاين (بيطلع بالتقارير بس)"><input {...bind("partner_name")} /></Field>
         </div>
+        <label><input type="checkbox" style={{ width: "auto" }} checked={short} onChange={(e) => setShort(e.target.checked)} /> الكاشير بيبيع حتى لو الكمية صفر <small className="muted">للمحل بس، مش للأونلاين. شغّلها لحد ما يخلص الجرد وبعدها طفّيها. اللي بينباع زيادة بيتجمع بصفحة الجرد مشان تعدّه.</small></label>
       </div>
       <ErrorBox error={err} />
       <div className="actions"><button className="primary" onClick={save}>حفظ</button></div>

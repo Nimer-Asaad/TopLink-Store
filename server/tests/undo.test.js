@@ -50,11 +50,14 @@ test("كل عملية بترجع هي وعكسها", async () => {
   const p = (await roundTrip("منتج", "POST", "/products", { name: "كيبل", cost_price: 5.55, sell_price: 20, quantity: 10 })).data;
   const twin = (await roundTrip("منتج ثاني", "POST", "/products", { name: "كيبل ثاني", cost_price: 6, sell_price: 22, quantity: 2, scan_code: "77" })).data;
   await roundTrip("جرد", "PATCH", `/products/${p.id}`, { quantity: 12, sell_price: 21 });
+  await roundTrip("أصناف", "POST", `/products/${p.id}/kinds`, { from_stock: true, kinds: [{ name: "متر", quantity: 1 }, { name: "مترين", quantity: 1, sell_price: 30 }] });
   const site = Number(run("INSERT INTO products (shop_id, name, sell_price) VALUES (?, 'كيبل المورد', 30)", shop.id).lastInsertRowid);
   run("INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available) VALUES (?,?,'x1','x','كيبل المورد','x','x','[]','[]',0,30,1)", site, shop.id);
   await roundTrip("نفس المنتج", "POST", "/twins", { product_id: p.id, card: "x", same: true });
   await roundTrip("مش نفسه", "POST", "/twins", { product_id: p.id, card: "x", same: false });
   const sale = (await roundTrip("بيع بدين وخدمة", "POST", "/pos/checkout", { items: [{ product_id: p.id, quantity: 3 }], services: [{ plan: "mada", amount: 200 }], paid: 230, customer_name: "سامر", customer_phone: "0599111222" })).data;
+  const fixed = (await call("POST", "/pos/suppliers", { name: "مورد للتصحيح" })).data;
+  await roundTrip("تصحيح حساب مورد", "POST", `/pos/suppliers/${fixed.id}/adjust`, { set: 120, note: "بضاعة ما انكتبت" });
   await roundTrip("دفعة", "POST", "/pos/debts/pay", { customer_phone: "0599111222", amount: 10 });
   await roundTrip("إرجاع", "POST", `/pos/sales/${sale.sale.id}/return`, { items: [{ item_id: sale.sale.items[0].id, quantity: 1 }] });
   await roundTrip("زبون", "PATCH", "/pos/customer", { phone: "0599111222", name: "سامر", new_name: "سامر أحمد", new_phone: "0599111222" });
