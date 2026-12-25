@@ -67,7 +67,7 @@ export function providerDay(shopId, provider, date) {
   return { read: days.at(-1) === date, since: days[0] ?? null, gaps, counts: sync.counts === 1, missing: sync.missing, ...tidy(sum(date)), month: tidy(sum(date.slice(0, 8) + "01")), balance, synced_at: sync.synced_at, problem: sync.problem };
 }
 
-const OPS = `SELECT o.provider, o.ref, o.at, o.name, o.amount, o.cost, o.profit, o.phone, o.status, o.here, k.id IS NOT NULL AS marked, k.partner_id, k.amount AS owes, (SELECT name FROM partners WHERE id = k.partner_id) AS partner,
+const OPS = `SELECT o.provider, o.ref, o.at, o.name, o.amount, o.cost, o.profit, o.phone, o.status, o.here, k.id IS NOT NULL AS marked, k.partner_id, k.amount AS owes, k.note, (SELECT name FROM partners WHERE id = k.partner_id) AS partner,
   (SELECT t.amount FROM service_transactions t WHERE t.shop_id = o.shop_id AND t.balance = o.provider AND t.op_ref = o.ref AND t.status = 'done') AS sold
   FROM provider_ops o LEFT JOIN provider_marks k ON k.shop_id = o.shop_id AND k.provider = o.provider AND k.ref = o.ref`;
 /** partner = على حساب مين، owes = قديش عليه، marked بدون partner = تأكد إنها من المحل، sold = بقديش انباعت من نقطة البيع */
@@ -79,8 +79,8 @@ export function opsToSell(shopId) {
   return all(`${OPS} WHERE o.shop_id = ? AND o.at >= ? AND o.status IN ('done', 'pending') ORDER BY o.at DESC`, shopId, from).filter((o) => o.sold === null && !o.partner_id);
 }
 
-/** مين عمل العمليات. partner = رقم صاحب الحساب، أو "shop" من المحل، وفاضي = شيل العلامة. amount لعملية وحدة بس، وفاضي = سعرها. */
-export function markOps(shopId, { ops, partner, amount }) {
+/** مين عمل العمليات. partner = رقم صاحب الحساب، أو "shop" من المحل، وفاضي = شيل العلامة. amount لعملية وحدة بس، وفاضي = سعرها. note = لمين انشحنت. */
+export function markOps(shopId, { ops, partner, amount, note }) {
   if (!Array.isArray(ops) || !ops.length || ops.length > 200) throw new Error("اختار عملية");
   const who = partner && partner !== "shop" ? partnerOf(shopId, partner).id : null;
   const typed = amount === "" || amount == null ? null : Number(amount);
@@ -90,7 +90,7 @@ export function markOps(shopId, { ops, partner, amount }) {
       run("DELETE FROM provider_marks WHERE shop_id = ? AND provider = ? AND ref = ?", shopId, String(o?.provider ?? ""), String(o?.ref ?? ""));
       if (!partner) continue;
       const op = sellableOp(shopId, o);
-      run("INSERT INTO provider_marks (shop_id, provider, ref, partner_id, amount) VALUES (?,?,?,?,?)", shopId, op.provider, op.ref, who, who && round2(typed ?? op.amount));
+      run("INSERT INTO provider_marks (shop_id, provider, ref, partner_id, amount, note) VALUES (?,?,?,?,?,?)", shopId, op.provider, op.ref, who, who && round2(typed ?? op.amount), (who && String(note ?? "").trim().slice(0, 300)) || null);
     }
     return { ok: true };
   });

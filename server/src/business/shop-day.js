@@ -25,7 +25,7 @@ export function shopDay(shopId, date) {
     ...services.map((s) => ({ ...service(s, s.status !== "done", s.status !== "done" ? redo.get(s.id)?.op ?? null : null), uncounted: s.status === "done" && !hand.has(s.id) })),
     ...providerOps(shopId, date).map((o) => ({ ...o, id: `${o.provider}-${o.ref}` })).filter((o) => site.has(o.id)).map((o) => ({
       kind: "service", id: o.id, at: utcFrom(timezone, o.at), title: `${BALANCES[o.provider]} · ${o.name}`, detail: o.phone, customer: null,
-      amount: site.get(o.id).amount, profit: site.get(o.id).profit, outside: o.partner ?? undefined, discount: 0, debt: false, old: false, reversed: false, redo: null, site: true,
+      amount: site.get(o.id).amount, profit: site.get(o.id).profit, outside: o.partner ? [o.partner, o.note].filter(Boolean).join("، ") : undefined, discount: 0, debt: false, old: false, reversed: false, redo: null, site: true,
     })),
     ...[...redo.values()].filter((x) => !listed.has(x.row.id)).map((x) => service(x.row, true, x.op)),
     ...countedRepairs(shopId, date, date).map((x) => ({

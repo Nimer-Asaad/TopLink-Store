@@ -76,7 +76,7 @@ function describe(shopId, log) {
   const nameOf = (id) => one("SELECT name FROM partners WHERE id = ?", id)?.name;
   const entry = !parts.length && first("partner_entries");
   if (entry) parts.push(nameOf(entry.partner_id), { goods: "بضاعة", cash: "كاش من الجارور", payment: "سدد" }[entry.kind], entry.name && `${entry.quantity}× ${entry.name}`, m(entry.amount));
-  if (!parts.length && marks.length) parts.push(nameOf(marks.at(-1).partner_id) ?? "من المحل", `${new Set(marks.map((k) => k.provider + k.ref)).size} عملية`);
+  if (!parts.length && marks.length) parts.push(nameOf(marks.at(-1).partner_id) ?? "من المحل", `${new Set(marks.map((k) => k.provider + k.ref)).size} عملية`, marks.at(-1).note);
   if (parts.length) return parts.filter(Boolean).join(" · ");
   const debt = first("customer_debts"), spent = first("online_expenses") ?? first("expenses"), named = first("wanted_items") ?? first("contacts") ?? first("suppliers");
   if (debt) return [debt.customer_name, m(debt.amount)].filter(Boolean).join(" · ");
