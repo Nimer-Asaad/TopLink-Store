@@ -402,6 +402,19 @@ test("المخفي: بيطلع عند الزباين أو بينشال من صف
   assert.ok(!(await seen()).some((id) => ["atoz-2", "atoz-3", "atoz-9"].includes(id)), "موديل جديد لمنتج مخفي بيضل مخفي");
   await show("atoz-3", { online: true, whole: true });
   assert.ok((await seen()).includes("atoz-2"));
+
+  // كل اللي بالصفحة مرة وحدة، واللي للفرز بيضل مخفي، وبترجع كلها بعملية وحدة
+  for (const id of ["atoz-2", "atoz-3", "atoz-4"]) await show(id, { online: false });
+  await owner("PATCH", `/products/${product("atoz-3").id}`, { notes: "للفرز: أصلي أو تقليد" });
+  const ids = ["atoz-2", "atoz-3", "atoz-4"].map((id) => product(id).id);
+  assert.equal((await owner("POST", "/products/show", { ids })).shown, 2);
+  assert.deepEqual(["atoz-2", "atoz-3", "atoz-4"].map((id) => product(id).online), [1, 0, 1]);
+  const [op] = await owner("GET", "/operations").then((o) => o.list ?? o.operations ?? o);
+  assert.equal(op.title, "عرض منتجات للزباين");
+  await owner("POST", `/operations/${op.id}/undo`, {});
+  assert.deepEqual(["atoz-2", "atoz-3", "atoz-4"].map((id) => product(id).online), [0, 0, 0]);
+  await owner("PATCH", `/products/${product("atoz-3").id}`, { notes: null });
+  assert.equal((await owner("POST", "/products/show", { ids })).shown, 3);
 });
 
 test("غير متوفر: بيضل ظاهر وما بينطلب، ومن الإدارة أو البوت نفس العلامة، وبتضل بعد إعادة النقل", async () => {
