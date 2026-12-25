@@ -25,6 +25,9 @@ export function saveSupplierCatalog(shopId, { name, prefix }, entries) {
       `SELECT s.card_id FROM store_items s JOIN products p ON p.id = s.product_id WHERE s.shop_id = ?
        GROUP BY s.card_id HAVING MIN(p.stopped) = 1`, shopId).map((r) => r.card_id));
     // والمنتج اللي حذفه كله ما بيرجع بلون جديد
+    const hidden = new Set(all(
+      `SELECT s.card_id FROM store_items s JOIN products p ON p.id = s.product_id WHERE s.shop_id = ? AND p.active = 1
+       GROUP BY s.card_id HAVING MAX(p.online) = 0`, shopId).map((r) => r.card_id));
     const deleted = new Set(all(
       `SELECT s.card_id FROM store_items s JOIN products p ON p.id = s.product_id WHERE s.shop_id = ?
        GROUP BY s.card_id HAVING MAX(p.active) = 0`, shopId).map((r) => r.card_id));
@@ -38,8 +41,8 @@ export function saveSupplierCatalog(shopId, { name, prefix }, entries) {
       if (!old) {
         count.added++;
         id = Number(run(
-          `INSERT INTO products (shop_id, name, category, cost_price, sell_price, supplier_id, barcode, image_url, stopped, active) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-          shopId, e.name, e.subcategory, cost, sell, supplierId, e.sku, e.image, stopped.has(e.card) ? 1 : 0, deleted.has(e.card) ? 0 : 1).lastInsertRowid);
+          `INSERT INTO products (shop_id, name, category, cost_price, sell_price, supplier_id, barcode, image_url, stopped, online, active) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+          shopId, e.name, e.subcategory, cost, sell, supplierId, e.sku, e.image, stopped.has(e.card) ? 1 : 0, hidden.has(e.card) ? 0 : 1, deleted.has(e.card) ? 0 : 1).lastInsertRowid);
       } else {
         const next = {
           sell_price: old.sell_price === old.list_price ? sell : old.sell_price,

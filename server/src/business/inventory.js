@@ -132,6 +132,14 @@ function updateCard(shopId, id, column, value) {
     value, shopId, id, shopId, id);
 }
 
+/** بيعرضه للزباين أو بيخفيه عنهم: الصنف لحاله، أو المنتج بكل ألوانه وموديلاته */
+export function setOnline(shopId, id, online, wholeCard = false) {
+  if (!getProduct(shopId, id)?.active) throw new Error(`ما في منتج رقم ${id}`);
+  if (wholeCard) updateCard(shopId, id, "online", online ? 1 : 0);
+  else run("UPDATE products SET online = ?, updated_at = datetime('now') WHERE shop_id = ? AND id = ?", online ? 1 : 0, shopId, id);
+  return getProduct(shopId, id);
+}
+
 /** صاحب المتجر بيعلّمه غير متوفر أو بيرجّعه: الصنف لحاله، أو المنتج بكل ألوانه وموديلاته. بيضل ظاهر بس ما بينطلب. */
 export function setStopped(shopId, id, stopped, wholeCard = false) {
   if (!getProduct(shopId, id)) throw new Error(`ما في منتج رقم ${id}`);

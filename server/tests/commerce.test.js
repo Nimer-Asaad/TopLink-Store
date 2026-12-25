@@ -137,6 +137,8 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
   const beforeTime = Date.now;
   fs.mkdirSync(path.join(dir, "gallery"), { recursive: true });
   fs.writeFileSync(path.join(dir, "gallery/0.json"), "{}");
+  // المعرض جديد طول الفحص، مشان ما ينزل من موقعهم الحقيقي
+  fs.utimesSync(path.join(dir, "gallery/0.json"), new Date("2031-01-01"), new Date("2031-01-01"));
   let change = false,
     valid = false,
     signIns = 0,
@@ -192,8 +194,6 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
     scheduledSync();
     assert.equal(dashboard(id).running, false);
     Date.now = () => Date.parse("2030-01-10T22:00:00Z");
-    // المعرض جديد، مشان ما ينزل من موقعهم الحقيقي وقت الفحص
-    fs.utimesSync(path.join(dir, "gallery/0.json"), Date.now() / 1000, Date.now() / 1000);
     scheduledSync();
     assert.equal(dashboard(id).running, true);
     await wait();
@@ -213,7 +213,6 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
     fs.writeFileSync(file, "expired");
     const before = signIns, cost = item(1).cost_price;
     Date.now = () => Date.parse("2030-01-11T22:00:00Z");
-    fs.utimesSync(path.join(dir, "gallery/0.json"), new Date("2031-01-01"), new Date("2031-01-01"));
     scheduledSync();
     await wait();
     assert.equal(signIns, before + 1);

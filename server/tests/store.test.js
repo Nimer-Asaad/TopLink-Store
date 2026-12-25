@@ -390,6 +390,20 @@ test("الشارة: من صفحة الإدارة، لكل ألوان المنت�
   assert.equal((await tags())["atoz-1"], null);
 });
 
+test("المخفي: بيطلع عند الزباين أو بينشال من صفحة المنتجات، لحاله أو بكل موديلاته، وبيضل مخفي بعد التحديث", async () => {
+  load(list());
+  const seen = async () => (await catalog()).flatMap((c) => c.items.map((i) => i.id));
+  const show = (id, body) => owner("POST", `/products/${product(id).id}/online`, body);
+  await show("atoz-2", { online: false });
+  assert.deepEqual([(await seen()).includes("atoz-2"), (await seen()).includes("atoz-3")], [false, true]);
+  await show("atoz-2", { online: false, whole: true });
+  assert.deepEqual([product("atoz-2").online, product("atoz-3").online, product("atoz-4").online], [0, 0, 1]);
+  load([...list(), entry(9)]);
+  assert.ok(!(await seen()).some((id) => ["atoz-2", "atoz-3", "atoz-9"].includes(id)), "موديل جديد لمنتج مخفي بيضل مخفي");
+  await show("atoz-3", { online: true, whole: true });
+  assert.ok((await seen()).includes("atoz-2"));
+});
+
 test("غير متوفر: بيضل ظاهر وما بينطلب، ومن الإدارة أو البوت نفس العلامة، وبتضل بعد إعادة النقل", async () => {
   load(list());
   const available = async () => Object.fromEntries((await catalog()).flatMap((c) => c.items.map((i) => [i.id, i.available])));
