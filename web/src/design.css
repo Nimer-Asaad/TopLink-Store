@@ -669,6 +669,10 @@ details summary {
 .customer-google:hover { background: var(--tint); }
 .customer-auth-switch { text-align: center; color: var(--muted); }
 .customer-auth-switch button { border: 0; color: var(--primary); padding: 4px 6px; }
+.customer-account-details { margin: 0; display: grid; gap: 8px; }
+.customer-account-details > div { padding: 8px 12px; border-radius: 10px; background: var(--tint); }
+.customer-account-details dt { color: var(--muted); }
+.customer-account-details dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .customer-auth :is(a, button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .store header {
   background: #101c35;

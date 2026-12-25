@@ -93,7 +93,9 @@ export function customerRoutes(router, openShop) {
     const shop = openShop(req.params.shop);
     if (!shop) return res.sendStatus(404);
     const token = cookie(req, SESSION);
-    const account = token && one(`SELECT a.name, a.email FROM storefront_accounts a
+    const account = token && one(`SELECT a.name, a.email, a.created_at,
+      CASE WHEN a.google_sub IS NOT NULL THEN 'google' ELSE 'email' END AS method
+      FROM storefront_accounts a
       JOIN storefront_sessions s ON s.account_id=a.id
       WHERE s.token=? AND s.expires>? AND a.shop_id=? AND a.active=1`, hash(token), Date.now(), shop.id);
     res.json({ account: account || null, google: Boolean(google) });
@@ -109,6 +111,9 @@ export function customerRoutes(router, openShop) {
     }
     const existing = one("SELECT id, password, active FROM storefront_accounts WHERE shop_id=? AND email=?", shop.id, normalized);
     if (action === "register") {
+      if (shop.id === ownerShop && normalized === ownerEmail) {
+        return res.status(400).json({ error: "هذا الإيميل خاص بالإدارة. استخدم الدخول عبر Google." });
+      }
       if (typeof name !== "string" || !name.trim() || name.trim().length > 80) return res.status(400).json({ error: "أدخل اسمك" });
       const salt = random();
       const derived = await derive(password, salt, 64);
@@ -166,6 +171,10 @@ export function customerRoutes(router, openShop) {
       const profile = ticket.getPayload();
       if (!profile?.email_verified || !profile.email || !profile.sub) throw new Error("missing identity");
       const email = profile.email.toLowerCase();
+      if (!owner && shop.id === ownerShop && email === ownerEmail) {
+        beginOwnerSession(req, res);
+        return res.redirect("/shop");
+      }
       if (owner) {
         if (!ownerShop || !ownerEmail || email !== ownerEmail) throw new Error("owner mismatch");
         beginOwnerSession(req, res);

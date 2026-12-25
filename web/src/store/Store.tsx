@@ -15,7 +15,7 @@ import { ProductDialog } from "./ProductDialog";
 const PER_PAGE = 24;
 type Account = { to: string; label: string } | null;
 const SIGN_IN = { to: "/login", label: "تسجيل الدخول" };
-const ADMIN = { to: "/", label: "حسابي" };
+const ADMIN = { to: "/shop", label: "إدارة المحل" };
 const NO_FILTERS = { brand: "", min: "", max: "", stock: false, sort: "" };
 
 const CardView = memo(function CardView({ card, currency, open }: { card: Card; currency: string; open: (c: Card) => void }) {
