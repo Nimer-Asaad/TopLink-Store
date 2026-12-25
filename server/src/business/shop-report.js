@@ -13,11 +13,11 @@ import { totalSupplierDebt } from "./suppliers.js";
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 
-/** ربح الأونلاين بعد مصاريفه بينقسم بالنص. إله حسابه، وما بيدخل بثلث المحل. */
+/** ربح الأونلاين بينقسم بالنص قبل المصاريف، والمصاريف كلها من حصة الشريك. إله حسابه، وما بيدخل بثلث المحل. */
 function onlineShare(shopId, from, to, profit) {
   const expenses = all("SELECT id, name, amount, local_date FROM online_expenses WHERE shop_id = ? AND local_date BETWEEN ? AND ? ORDER BY local_date DESC, id DESC", shopId, from, to);
-  const spent = expenses.reduce((n, e) => n + agorot(e.amount), 0), net = agorot(profit) - spent;
-  return { expenses, spent: spent / 100, net: net / 100, half: Math.round(net / 2) / 100 };
+  const spent = expenses.reduce((n, e) => n + agorot(e.amount), 0), cents = agorot(profit), mine = Math.round(cents / 2);
+  return { expenses, spent: spent / 100, mine: mine / 100, partner: (cents - mine - spent) / 100 };
 }
 
 export function addOnlineExpense(shopId, { name, amount: value, date }) {
@@ -33,7 +33,7 @@ export function removeOnlineExpense(shopId, id) {
   if (!run("DELETE FROM online_expenses WHERE shop_id = ? AND id = ?", shopId, id).changes) throw new Error("المصروف مش موجود");
 }
 
-/** ربح الأونلاين لحاله: الطلبات وخصومات الموردين، ومصاريفه، ونصه */
+/** ربح الأونلاين لحاله: الطلبات وخصومات الموردين، ومصاريفه، والقسمة */
 export function onlineReport(shopId, from, to) {
   const args = [shopId, from, to];
   const sales = one(`SELECT COUNT(*) AS count, IFNULL(SUM(total),0) AS total, IFNULL(SUM(profit),0) AS profit FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND ${ONLINE}`, ...args);

@@ -202,9 +202,12 @@ test("جرد الخدمات والتقرير: المحل لحاله والأون
   assert.throws(() => addOnlineExpense(shop, { name: "", amount: 5 }), /عن شو/);
   assert.throws(() => addOnlineExpense(shop, { name: "إعلان", amount: "" }), /المبلغ/);
   const online = onlineReport(shop, today, today), { total } = shopReport(shop, today, today);
-  assert.deepEqual([online.spent, online.net, online.half, online.expenses.length, total], [15.5, 44.5, 22.25, 1, 36], "المصروف القديم برّا الفترة، والمحل ما بيتأثر");
+  assert.deepEqual([online.spent, online.mine, online.partner, online.expenses.length, total], [15.5, 30, 14.5, 1, 36], "نص بنص والمصاريف من الشريك، والمصروف القديم برّا الفترة، والمحل ما بيتأثر");
   removeOnlineExpense(shop, online.expenses[0].id);
-  assert.equal(onlineReport(shop, today, today).half, 30);
+  assert.equal(onlineReport(shop, today, today).partner, 30);
+  addOnlineExpense(shop, { name: "إعلان", amount: 40.01 });
+  assert.deepEqual([onlineReport(shop, today, today).mine, onlineReport(shop, today, today).partner], [30, -10.01], "المصاريف أكثر من حصته");
+  removeOnlineExpense(shop, onlineReport(shop, today, today).expenses[0].id);
   assert.equal(storeReport(shop, today, today).sales.profit, 6000, "صفحة الأونلاين بدون بيع المحل");
   const mine = () => serviceCount(shop, today).balances.find((b) => b.balance === "palpay");
   assert.deepEqual([mine().sales, mine().profit, mine().last_closing], [200, 1, null]);
@@ -609,13 +612,13 @@ test("حسابات الأونلاين: تكلفة كل قطعة على صاحب�
   assert.throws(() => addOnlineEntry(shop, 999, { amount: 3 }), /الحساب/);
 
   // خصم من المورد: بينقص من اللي إله وبيدخل ربح الأونلاين وقسمته، وما بيلمس تقارير المحل
-  const online = () => { const r = onlineReport(shop, today, today); return [r.discounts, r.profit, r.net, r.half]; };
-  assert.deepEqual(online(), [0, 12, 12, 6]);
+  const online = () => { const r = onlineReport(shop, today, today); return [r.discounts, r.profit, r.mine, r.partner]; };
+  assert.deepEqual(online(), [0, 12, 6, 6]);
   const before = shopReport(shop, today, today), cut = recorded(shop, { title: "حساب أونلاين" }, () => addOnlineEntry(shop, atoz.id, { kind: "discount", amount: 3 })).id;
-  assert.deepEqual([owed(), online(), profit()], [[4, -3], [3, 15, 15, 7.5], 12]);
+  assert.deepEqual([owed(), online(), profit()], [[4, -3], [3, 15, 7.5, 7.5], 12]);
   assert.deepEqual([shopReport(shop, today, today), supplierDebt(shop, atoz.id)], [before, 0]);
   undo(shop, cut);
-  assert.deepEqual([owed(), online()], [[4, 0], [0, 12, 12, 6]]);
+  assert.deepEqual([owed(), online()], [[4, 0], [0, 12, 6, 6]]);
   assert.throws(() => addOnlineEntry(shop, 0, { kind: "discount", amount: 3 }), /المورد بس/);
 
   // رجع من الزبون وضل بالمحل: المورد بضل إله، والمحل أخذ قطعته الثالثة

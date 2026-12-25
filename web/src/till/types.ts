@@ -72,7 +72,7 @@ export interface Report {
 }
 export interface OnlineSales {
   today: string; from: string; to: string; count: number; total: number; profit: number; discounts: number;
-  expenses: { id: number; name: string; amount: number; local_date: string }[]; spent: number; net: number; half: number; top: Report["top"];
+  expenses: { id: number; name: string; amount: number; local_date: string }[]; spent: number; mine: number; partner: number; top: Report["top"];
 }
 export interface MoveItem {
   id: number; name: string; category: string | null; barcode: string | null; cost: number; price: number; quantity: number; supplier: string | null;
