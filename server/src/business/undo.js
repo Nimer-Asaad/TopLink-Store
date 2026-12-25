@@ -213,7 +213,7 @@ const TITLES = {
   "POST /pos/online-expenses": ["مصروف أونلاين", ONLINE], "DELETE /pos/online-expenses/:id": ["حذف مصروف أونلاين", ONLINE],
   "POST /pos/online-accounts/:id": ["حساب أونلاين", ONLINE], "PATCH /pos/online-entries/:id": ["تعديل حساب أونلاين", ONLINE], "DELETE /pos/online-entries/:id": ["حذف من حساب أونلاين", ONLINE],
   "POST /customer-orders/:id/move": ["حركة طلب", ONLINE], "POST /customer-orders/:id/from-shop": ["قطعة من المحل لطلب", ONLINE], "POST /customer-orders/:id/notes": ["ملاحظة على طلب", ONLINE], "DELETE /order-notes/:id": ["حذف ملاحظة", ONLINE],
-  "POST /products": ["منتج جديد", ""], "POST /products/:id/kinds": ["أصناف لمنتج", ""], "PATCH /products/:id": ["تعديل منتج", ""], "DELETE /products/:id": ["حذف منتج", ""], "POST /products/:id/availability": ["متوفر أو لا", ""], "POST /products/:id/online": ["عرض أو إخفاء منتج", ""], "POST /products/show": ["عرض منتجات للزباين", ""], "POST /twins": ["نفس منتج المورد أو لا", ""], "POST /twins/price": ["سعر الأونلاين", ""],
+  "POST /products": ["منتج جديد", ""], "POST /products/:id/kinds": ["أصناف لمنتج", ""], "PATCH /products/:id": ["تعديل منتج", ""], "DELETE /products/:id": ["حذف منتج", ""], "POST /products/:id/availability": ["متوفر أو لا", ""], "POST /products/:id/online": ["عرض أو إخفاء منتج", ""], "POST /products/show": ["عرض منتجات للزباين", ""], "POST /twins": ["نفس منتج المورد أو لا", ""], "POST /twins/price": ["سعر الأونلاين", ""], "POST /finds/:id/approve": ["صورة وشرح لمنتج", ""],
   "PATCH /shop": ["الإعدادات", ""], "POST /commerce": ["العروض والأرباح", ONLINE], "POST /commerce/reviews": ["التقييمات", ONLINE],
 };
 /** الملاحظة اللي انبعثت للزبون ما بترجع، فما منحفظها */

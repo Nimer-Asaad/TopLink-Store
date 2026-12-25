@@ -28,6 +28,7 @@ import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisit
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { askBot } from "./bot-client.js";
 import { answerTwin, findTwins, setOnlinePrice, twinsOf } from "./business/twins.js";
+import { approveFind, askFind, findOf, findsOf, noticeNew, skipFind, startSweep, workFinds } from "./business/finds.js";
 import { operations, recorded, titleOf, undo } from "./business/undo.js";
 import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
@@ -36,6 +37,7 @@ import { localDate, utcFrom } from "./util.js";
 import { addPart, finishVideo, startVideo, videoState } from "./videos.js";
 
 const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id) });
+const goFind = (id) => void workFinds(id).catch((e) => console.error("[finds]", e.message));
 const wrap = (fn) => async (req, res) => {
   try {
     const name = req.method !== "GET" && req.shop && titleOf(req);
@@ -196,6 +198,13 @@ export function apiRouter() {
   r.get("/twins/find", wrap((req) => findTwins(req.shop.id, Number(req.query.product), String(req.query.q ?? ""))));
   r.post("/twins/price", wrap((req) => setOnlinePrice(req.shop.id, Number(req.body?.product_id), req.body?.price)));
   r.post("/twins", wrap((req) => answerTwin(req.shop.id, req.body)));
+  r.get("/finds", wrap((req) => findsOf(req.shop.id)));
+  r.get("/finds/of/:product", wrap((req) => findOf(req.shop.id, Number(req.params.product))));
+  r.post("/finds/start", wrap((req) => { const started = startSweep(req.shop.id); goFind(req.shop.id); return started; }));
+  r.post("/finds/ask", wrap((req) => { askFind(req.shop.id, Number(req.body?.product_id)); goFind(req.shop.id); return { ok: true }; }));
+  r.post("/finds/notice", wrap((req) => { noticeNew(req.shop.id); goFind(req.shop.id); return { ok: true }; }));
+  r.post("/finds/:id/approve", wrap((req) => approveFind(req.shop.id, Number(req.params.id), req.body ?? {})));
+  r.post("/finds/:id/skip", wrap((req) => skipFind(req.shop.id, Number(req.params.id))));
   r.post("/products/:id/kinds", wrap((req) => addKinds(req.shop.id, Number(req.params.id), req.body)));
   r.post("/products/show", wrap((req) => showMany(req.shop.id, req.body.ids)));
   r.post("/products/:id/online", wrap((req) => setOnline(req.shop.id, Number(req.params.id), !!req.body.online, !!req.body.whole)));
