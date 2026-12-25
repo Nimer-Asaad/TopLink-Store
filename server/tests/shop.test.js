@@ -27,6 +27,7 @@ const { shopDay } = await import("../src/business/shop-day.js");
 const { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } = await import("../src/business/wanted.js");
 const { config } = await import("../src/config.js");
 const { judgeNew, judgeNow, loadMatches, questionsOf } = await import("../src/business/matches.js");
+const { matchNew } = await import("../src/scheduler.js");
 const { answerTwin, twinsOf } = await import("../src/business/twins.js");
 const { readCatalog, placeWebOrder } = await import("../src/store.js");
 const { recorded, undo } = await import("../src/business/undo.js");
@@ -390,6 +391,26 @@ test("مقارنة الموردين: نفس النوع بس، والجواب م�
     await judgeNow(shop, "سماعة راس P9 جديدة");
     assert.deepEqual(offers(shop, { product_id: head.id }).map((o) => [o.cost, o.same]), [[9, false]], "جواب غريب ما بينحفظ");
     assert.equal(cheapest(shop, [{ product_id: 0, name: "سماعة راس P9 جديدة" }])[0], null, "الشبيه مش أرخص سعر لنفس المنتج");
+
+    // لحاله بالليل، مرة وحدة، حتى لو المجدول تبع الرسائل مسكّر
+    run("UPDATE products SET name = 'سماعة راس P9 ليل' WHERE id = ?", head.id);
+    const askedFor = () => asked.flat().filter((q) => q.name === "سماعة راس P9 ليل").length;
+    await matchNew(new Date("2026-12-25T10:00:00Z"));
+    assert.equal(askedFor(), 0, "بالنهار ما بيشتغل");
+    await matchNew(new Date("2026-12-26T01:30:00Z"));
+    assert.equal(askedFor(), 1);
+    await matchNew(new Date("2026-12-26T01:31:00Z"));
+    assert.equal(askedFor(), 1);
+    const spent = asked.length;
+    await matchNew(new Date("2026-12-27T01:30:00Z"));
+    assert.equal(asked.length, spent, "ليلة بدون إشي جديد: ولا طلب");
+    answer = () => undefined;
+    run("UPDATE products SET name = 'سماعة راس P9 ناقص' WHERE id = ?", head.id);
+    await matchNew(new Date("2026-12-28T01:30:00Z"));
+    assert.equal(asked.length, spent + 1);
+    await matchNew(new Date("2026-12-29T01:30:00Z"));
+    assert.equal(asked.length, spent + 1, "حتى لو الجواب ناقص ما بينعاد السؤال");
+    run("UPDATE products SET name = 'سماعة راس P9 جديدة' WHERE id = ?", head.id);
 
     config.matchDaily = asked.length;
     const last = asked.length;

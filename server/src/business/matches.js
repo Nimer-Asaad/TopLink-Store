@@ -174,16 +174,13 @@ async function ask(shopId, questions) {
   return null;
 }
 
-/** المرشّح اللي ما إجا عليه جواب بيضل بدون جواب، وما بينعرض */
+/** المرشّح اللي الذكاء ردّ بدون ما يذكره بينحفظ no، عشان ما ينسأل عنه كل ليلة. إذا ما ردّ أصلاً ما بينحفظ إشي */
 async function judge(shopId, questions) {
   const answers = await ask(shopId, questions);
   if (!answers) return false;
-  tx(() => {
-    for (const a of answers) {
-      const q = questions[a.item], c = q?.candidates[a.candidate];
-      if (c && LEVELS.includes(a.answer)) saveMatch(shopId, q.name, c.name, a.answer);
-    }
-  });
+  const levels = questions.map((q) => q.candidates.map(() => "no"));
+  for (const a of answers) if (levels[a.item]?.[a.candidate] && LEVELS.includes(a.answer)) levels[a.item][a.candidate] = a.answer;
+  tx(() => questions.forEach((q, i) => q.candidates.forEach((c, j) => saveMatch(shopId, q.name, c.name, levels[i][j]))));
   return true;
 }
 
