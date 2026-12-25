@@ -149,6 +149,22 @@ export default function Inventory({ shop }: { shop?: boolean }) {
   const bySource = new Map(cardsBy("supplier"));
   // كل التجار بضلوا ظاهرين حتى لو عددهم صفر مع باقي الفلاتر
   const sources = tally(facts.map((f) => f.supplier)).map(([v]): [string, number] => [v, bySource.get(v) ?? 0]);
+  const shownNow = groups.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  // اللي ملاحظته "للفرز" لسا ما انعرف أصلي أو تقليد، فبينعرض لحاله بس
+  const hiddenGroups = shownNow.map((g) => g.filter((p) => p.online === 0)).filter((g) => g.length);
+  const ready = hiddenGroups.map((g) => g.filter((p) => !p.notes?.includes("للفرز"))).filter((g) => g.length);
+  const [showing, setShowing] = useState(false);
+  const showPage = async () => {
+    const left = hiddenGroups.length - ready.length, free = ready.filter((g) => g.every((p) => !(p.sell_price > 0))).length;
+    if (!confirm([`عرض ${ready.length} منتج من هاي الصفحة للزباين؟`, left && `${left} للفرز بضلوا مخفيين.`, free && `${free} منهم بدون سعر.`, "بتقدر ترجّعها من سجل العمليات."].filter(Boolean).join("\n"))) return;
+    setShowing(true);
+    try {
+      await api.post("/products/show", { ids: ready.flat().map((p) => p.id) });
+      toast(`✅ صار ${ready.length} منتج ظاهر للزباين`);
+      reload();
+    } catch (e) { toast((e as Error).message); }
+    setShowing(false);
+  };
   const [swap, setSwap] = useState<Product | null>(null);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // البحث اللي بيلاقي موديل أو كم موديل من المنتج بيفتحه لحاله
@@ -274,13 +290,18 @@ export default function Inventory({ shop }: { shop?: boolean }) {
         {Object.values(pick).some(Boolean) && <button onClick={() => setPick(ALL)}>مسح الفلتر</button>}
       </div>
       <p className="muted">{groups.length} منتج، فيهم {count} موديل ولون. اكبس على المنتج لتشوف موديلاته.{pages > 1 && ` صفحة ${page} من ${pages}.`}</p>
+      {!!hiddenGroups.length && <div className="toolbar">
+        {!!ready.length && <button className="primary" disabled={showing} onClick={() => void showPage()}>اعرض كل اللي بالصفحة للزباين ({ready.length})</button>}
+        {hiddenGroups.length > ready.length && <span className="muted">{hiddenGroups.length - ready.length} للفرز، اعرضهم واحد واحد بعد ما تتأكد منهم.</span>}
+      </div>}
+      <Pager page={page} pages={pages} turn={turn} />
       <ErrorBox error={error} />
       {!data&&!error&&<Skeleton/>}
       <div className="table-wrap goods">
         <table>
           <thead><tr><th>الاسم</th><th>التصنيف</th><th>التوفر</th><th>التكلفة</th><th>البيع</th><th>الربح</th><th></th></tr></thead>
           <tbody>
-            {groups.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((g) => g[0].choices > 1 ? grouped(g) : single(g[0]))}
+            {shownNow.map((g) => g[0].choices > 1 ? grouped(g) : single(g[0]))}
           </tbody>
         </table>
       </div>

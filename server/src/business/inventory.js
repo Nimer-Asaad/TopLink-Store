@@ -140,6 +140,15 @@ export function setOnline(shopId, id, online, wholeCard = false) {
   return getProduct(shopId, id);
 }
 
+/** بيعرض مجموعة مخفية مرة وحدة، إلا اللي ملاحظته "للفرز": هاد لازم يتأكد منه صاحب المحل بإيده */
+export function showMany(shopId, ids) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 20000 || !ids.every(Number.isInteger)) throw new Error("ما في منتجات نعرضها");
+  const { changes } = run(
+    `UPDATE products SET online = 1, updated_at = datetime('now')
+     WHERE shop_id = ? AND active = 1 AND online = 0 AND IFNULL(notes, '') NOT LIKE '%للفرز%' AND id IN (SELECT value FROM json_each(?))`, shopId, JSON.stringify(ids));
+  return { shown: Number(changes) };
+}
+
 /** صاحب المتجر بيعلّمه غير متوفر أو بيرجّعه: الصنف لحاله، أو المنتج بكل ألوانه وموديلاته. بيضل ظاهر بس ما بينطلب. */
 export function setStopped(shopId, id, stopped, wholeCard = false) {
   if (!getProduct(shopId, id)) throw new Error(`ما في منتج رقم ${id}`);
