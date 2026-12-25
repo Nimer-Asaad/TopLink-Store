@@ -7,7 +7,7 @@ import {Library,Strip,Comparison,Tools,Related,Ratings,Promotions,useIds,track,t
 import { Picture } from "../Media";
 import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
-import { appear, Banner, Brands, flyToBasket, WhatsappButton } from "./Highlights";
+import { appear, Banner, BannerProducts, Brands, flyToBasket, WhatsappButton } from "./Highlights";
 import { call, canBuy, COPY, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
 import { Pager } from "./Pager";
 import { ProductDialog } from "./ProductDialog";
@@ -161,9 +161,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
             <h1>كل التكنولوجيا اللي بدك إياها، بمكان واحد</h1>
             <a className="hero-action" href="#store-catalog">تصفّح الأقسام</a>
           </div>
-          <div className="hero-products" aria-hidden="true">
-            {heroProducts.map((card) => <Picture key={card.id} url={card.image} />)}
-          </div>
+          <BannerProducts cards={heroProducts} open={setOpen} />
         </div>} />}
         {browsing && (
           <div className="store-benefits">

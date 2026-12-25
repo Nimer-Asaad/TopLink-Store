@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, MessageCircle, Truck } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle } from "lucide-react";
 import { Picture } from "../Media";
 import { canBuy, money, priceRange, TAGS, type Card, type Shop } from "./catalog";
 
@@ -7,6 +7,24 @@ const TURN = 5000;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Slide { key: string; image?: ReactNode; label?: string; title: string; text: string; fees?: Shop["areas"]; action: string; go: () => void }
+
+export function BannerProducts({ cards, open }: { cards: Card[]; open: (card: Card) => void }) {
+  const visible = cards.filter((card) => card.image && card.items.some(canBuy));
+  const groups = new Set<string>();
+  const varied = visible.filter((card) => {
+    const key = card.category + ":" + card.subcategory;
+    if (groups.has(key)) return false;
+    groups.add(key);
+    return true;
+  });
+  const selected = [...new Set([...varied, ...visible])].slice(0, 3);
+  if (!selected.length) return null;
+  return <div className="banner-products">
+    {selected.map((card) => <button key={card.id} type="button" aria-label={card.name} onClick={() => open(card)}>
+      <Picture url={card.image} />
+    </button>)}
+  </div>;
+}
 
 /** المنتجات اللي عليها شارة أول، وبعدها الأقسام والتوصيل. ما في عروض من عنا: العرض بس اللي حطه صاحب المتجر. */
 export function Banner({ cards, categories, shop, open, choose, intro }: { cards: Card[]; categories: string[]; shop: Shop; open: (c: Card) => void; choose: (category: string) => void; intro: ReactNode }) {
@@ -18,19 +36,19 @@ export function Banner({ cards, categories, shop, open, choose, intro }: { cards
     ...tagged.map((c) => {
       const price = priceRange(c);
       return {
-        key: c.id, image: <Picture name={c.name} url={c.image} />, label: TAGS[c.tag!], title: c.name,
+        key: c.id, image: <BannerProducts cards={[c, ...tagged.filter((item) => item.id !== c.id && item.tag === c.tag)]} open={open} />, label: TAGS[c.tag!], title: c.name,
         text: price ? (price.more ? "من " : "") + money(price.from, shop.currency) : c.subcategory, action: "شوف المنتج", go: () => open(c),
       };
     }),
     ...categories.slice(0, 6).map((name) => {
       const inside = cards.filter((c) => c.category === name);
       return {
-        key: "category-" + name, image: <Picture name={name} url={inside.find((c) => c.image)?.image} />, title: name,
+        key: "category-" + name, image: <BannerProducts cards={inside} open={open} />, title: name,
         text: `${inside.length} منتج`, action: "تصفّح القسم", go: () => choose(name),
       };
     }),
     ...(shop.areas.length ? [{
-      key: "delivery", image: <div className="picture placeholder"><Truck size={64} strokeWidth={1.4} /></div>, title: "التوصيل لباب بيتك",
+      key: "delivery", image: <BannerProducts cards={cards} open={open} />, title: "التوصيل لباب بيتك",
       text: "الدفع كاش عند الاستلام", fees: shop.areas, action: "ابدأ التسوق", go: () => document.querySelector(".shelf")?.scrollIntoView({ behavior: calm() ? "auto" : "smooth" }),
     }] : []),
   ];
