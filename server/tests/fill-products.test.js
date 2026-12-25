@@ -74,3 +74,11 @@ test("الرسمة بتتبدّل بصورة حقيقية، وشرح صاحب ا
   assert.equal(getProduct(shop.id, b).image_url, "/api/images/shop-2.webp");
   assert.equal(fillProducts(shop.id, list, { imagesDir, photosDir }).pictures, 0);
 });
+
+test("صورة غلط عبّيناها بتتبدّل، وصورة صاحب المحل بتضل", () => {
+  const a = add("شاحن حيط", { image_url: "/api/images/atoz-1.webp" }), b = add("شاحن سيارة", { image_url: "/api/images/mine.webp" });
+  const list = [a, b].map((id, i) => ({ id, name: i ? "شاحن سيارة" : "شاحن حيط", image: "shop-2.webp", was_image: "atoz-1.webp" }));
+  assert.equal(fillProducts(shop.id, list, { imagesDir, photosDir }).pictures, 1);
+  assert.equal(getProduct(shop.id, a).image_url, "/api/images/shop-2.webp");
+  assert.equal(getProduct(shop.id, b).image_url, "/api/images/mine.webp");
+});
