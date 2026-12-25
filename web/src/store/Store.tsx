@@ -159,7 +159,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
           <div className="store-shortcuts">
             {account?.to === ADMIN.to
               ? <Link to={account.to} aria-label={account.label} title={account.label}><UserRound size={22} /></Link>
-              : <Link to={`/store/${shop.id}/account`} aria-label="حساب الزبون" title="حساب الزبون"><UserRound size={22} /></Link>}
+              : <Link to={`/store/${shop.id}/account`} aria-label="حسابي" title="حسابي"><UserRound size={22} /></Link>}
             <button type="button" aria-label={`المفضلة، ${fav.length} منتج`} title="المفضلة" onClick={() => show("المفضلة")}><Heart size={22} /></button>
             <button className="basket" aria-label={`السلة، ${pieces} قطعة`} title="السلة" onClick={() => setShowBasket(true)}>
               <ShoppingCart size={22} /><span className="count" aria-hidden="true">{pieces}</span>

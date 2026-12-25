@@ -669,10 +669,50 @@ details summary {
 .customer-google:hover { background: var(--tint); }
 .customer-auth-switch { text-align: center; color: var(--muted); }
 .customer-auth-switch button { border: 0; color: var(--primary); padding: 4px 6px; }
-.customer-account-details { margin: 0; display: grid; gap: 8px; }
-.customer-account-details > div { padding: 8px 12px; border-radius: 10px; background: var(--tint); }
-.customer-account-details dt { color: var(--muted); }
-.customer-account-details dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.customer-profile { min-height: 100dvh; background: var(--bg); }
+.customer-profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px max(16px, calc((100vw - 1320px) / 2));
+  background: var(--navy);
+}
+.customer-profile-header a { display: inline-flex; align-items: center; gap: 8px; color: white; font-weight: 700; }
+.customer-profile-header img { border-radius: 10px; }
+.customer-profile-main { width: min(760px, 100%); margin: 0 auto; padding: clamp(20px, 4vw, 48px) 16px; }
+.customer-profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--tint);
+}
+.customer-profile-heading :is(h1, p) { margin: 0; }
+.customer-profile-heading h1 { font-size: 26px; }
+.customer-profile-heading p { color: var(--muted); }
+.customer-profile-avatar {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex: none;
+  background: var(--card);
+  color: var(--primary);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.customer-account-details { margin: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.customer-account-details > div { display: flex; align-items: center; gap: 15px; padding: 16px 20px; }
+.customer-account-details > div + div { border-block-start: 1px solid var(--line); }
+.customer-account-details svg { color: var(--primary); flex: none; }
+.customer-account-details dt { font-weight: 700; }
+.customer-account-details dd { margin: 2px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.customer-profile-logout { display: inline-flex; gap: 8px; align-items: center; margin-top: 14px; }
 .customer-auth :is(a, button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .store header {
   background: #101c35;

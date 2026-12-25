@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarDays, LogOut, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { ErrorBox, Skeleton, useLoad } from "../ui";
 import { call } from "./catalog";
 
@@ -28,22 +28,38 @@ export function CustomerAccount() {
       setMessage((e as Error).message);
     } finally { setBusy(false); }
   }
+  if (data?.account) {
+    const account = data.account;
+    return <div className="customer-profile">
+      <header className="customer-profile-header">
+        <Link to={"/store/" + shop}><img src="/mark.png" width="36" height="36" alt="" /> TopLink Store</Link>
+        <Link to={"/store/" + shop}><ArrowRight size={18} /> الرجوع للمتجر</Link>
+      </header>
+      <main className="customer-profile-main">
+        <div className="customer-profile-heading">
+          <div className="customer-profile-avatar"><UserRound size={30} /></div>
+          <div><h1>حسابي</h1><p>{account.name}</p></div>
+        </div>
+        <ErrorBox error={message} />
+        <dl className="customer-account-details">
+          <div><UserRound size={22} /><div><dt>المعلومات الشخصية</dt><dd>{account.name}</dd></div></div>
+          <div><Mail size={22} /><div><dt>البريد الإلكتروني</dt><dd><bdi>{account.email}</bdi></dd></div></div>
+          <div><ShieldCheck size={22} /><div><dt>طريقة تسجيل الدخول</dt><dd>{account.method === "google" ? "Google" : "البريد الإلكتروني وكلمة المرور"}</dd></div></div>
+          {account.created_at && <div><CalendarDays size={22} /><div><dt>تاريخ إنشاء الحساب</dt><dd><bdi>{account.created_at.slice(0, 10)}</bdi></dd></div></div>}
+        </dl>
+        <button type="button" className="customer-profile-logout" disabled={busy} onClick={() => void submit("logout", {})}>
+          <LogOut size={18} /> تسجيل الخروج
+        </button>
+      </main>
+    </div>;
+  }
   return <main className="customer-auth">
     <section className="customer-auth-card" aria-labelledby="customer-auth-title">
     <Link className="customer-auth-back" to={"/store/" + shop}><ArrowRight size={17} /> ارجع للمتجر</Link>
     <img className="customer-auth-logo" src="/logo.webp" alt="TopLink Store" />
-    <h1 id="customer-auth-title">{data?.account ? "حسابي" : register ? "إنشاء حساب زبون" : "تسجيل دخول الزبائن"}</h1>
+    <h1 id="customer-auth-title">{register ? "إنشاء حساب زبون" : "تسجيل دخول الزبائن"}</h1>
     <ErrorBox error={error || message} />
     {!data && !error && <Skeleton />}
-    {data?.account && <>
-      <dl className="customer-account-details">
-        <div><dt>الاسم</dt><dd>{data.account.name}</dd></div>
-        <div><dt>البريد الإلكتروني</dt><dd><bdi>{data.account.email}</bdi></dd></div>
-        <div><dt>طريقة التسجيل</dt><dd>{data.account.method === "google" ? "Google" : "البريد الإلكتروني"}</dd></div>
-        <div><dt>تاريخ إنشاء الحساب</dt><dd><bdi>{data.account.created_at.slice(0, 10)}</bdi></dd></div>
-      </dl>
-      <button disabled={busy} onClick={() => void submit("logout", {})}>تسجيل الخروج</button>
-    </>}
     {data && !data.account && <>
       <form className="customer-auth-form" onSubmit={event => {
         event.preventDefault();
