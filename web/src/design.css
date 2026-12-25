@@ -241,6 +241,9 @@ aside nav {
 .banner-admin-preview figure { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .banner-admin-preview .picture { height: 100px; border-radius: 8px; }
 .banner-admin-preview figcaption { padding: 6px; font-weight: 700; overflow-wrap: anywhere; }
+.banner-product-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-block: 12px; }
+.banner-product-picker button { display: grid; justify-items: center; gap: 7px; padding: 8px; min-width: 0; overflow-wrap: anywhere; }
+.banner-product-picker .picture { width: 100%; height: 74px; background: var(--card); }
 button.primary,
 .welcome a.primary,
 [data-theme="dark"] aside nav a.active {

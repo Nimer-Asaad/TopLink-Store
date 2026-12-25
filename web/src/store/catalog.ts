@@ -17,7 +17,7 @@ export const COPY = "كوبي ون، مش أصلي";
 export interface Offers {best:string[];free:number;category:string;sale:number;expires:number;pairA:string;pairB:string;bundle:number;coupon:boolean}
 export interface Shop {
   offers?: Offers;
-  banner?: { products: string[]; seconds: number };
+  banner?: { products: string[]; seconds: number; slides?: Record<string, string[]> };
   id: number; name: string; currency: string; whatsapp: string | null; contact: string | null; hours: string | null; areas: { name: string; fee: number; when: string | null }[];
 }
 export interface Catalog { shop: Shop; cards: Card[] }
@@ -51,6 +51,39 @@ export function coverProducts(cards: Card[], selected: string[] = []): Card[] {
   if (pinned.length) return pinned.slice(0, 3);
   const categories = [...new Set(cards.map(card => card.category))];
   return categories.flatMap(name => available.find(card => card.category === name) ?? []).slice(0, 3);
+}
+
+export function carouselSlides(cards: Card[], shop: Shop) {
+  const tagged = [...cards.filter(card => card.tag === "sale"), ...cards.filter(card => card.tag === "new")]
+    .filter(card => card.items.some(canBuy)).slice(0, 6);
+  const categories = [...new Set(cards.map(card => card.category))];
+  return [
+    { key: "intro", title: "واجهة المتجر", products: cards },
+    ...tagged.map(card => ({
+      key: card.id, title: card.name, card,
+      products: [card, ...tagged.filter(other => other.id !== card.id && other.tag === card.tag)],
+    })),
+    ...categories.map(category => ({
+      key: "category-" + category, title: category, category,
+      products: cards.filter(card => card.category === category),
+    })),
+    ...(shop.areas.length ? [{ key: "delivery", title: "التوصيل لباب بيتك", products: cards }] : []),
+  ] as { key: string; title: string; products: Card[]; card?: Card; category?: string }[];
+}
+
+export function slideProducts(cards: Card[], slide: ReturnType<typeof carouselSlides>[number], selected: string[] = []) {
+  if (slide.key === "intro") return coverProducts(cards, selected);
+  const pinned = selected.flatMap(id => cards.find(card => card.id === id && card.image && card.items.some(canBuy)) ?? []);
+  if (pinned.length) return pinned;
+  const available = slide.products.filter(card => card.image && card.items.some(canBuy));
+  const groups = new Set<string>();
+  const varied = available.filter(card => {
+    const key = card.category + ":" + card.subcategory;
+    if (groups.has(key)) return false;
+    groups.add(key);
+    return true;
+  });
+  return [...new Set([...varied, ...available])].slice(0, 3);
 }
 export const money = (agorot: number, currency: string) =>
   `${(agorot / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;

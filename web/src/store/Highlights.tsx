@@ -1,56 +1,42 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, MessageCircle } from "lucide-react";
 import { Picture } from "../Media";
-import { canBuy, money, priceRange, TAGS, type Card, type Shop } from "./catalog";
+import { carouselSlides, money, priceRange, slideProducts, TAGS, type Card, type Shop } from "./catalog";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Slide { key: string; image?: ReactNode; label?: string; title: string; text: string; fees?: Shop["areas"]; action: string; go: () => void }
 
 export function BannerProducts({ cards, open }: { cards: Card[]; open: (card: Card) => void }) {
-  const visible = cards.filter((card) => card.image && card.items.some(canBuy));
-  const groups = new Set<string>();
-  const varied = visible.filter((card) => {
-    const key = card.category + ":" + card.subcategory;
-    if (groups.has(key)) return false;
-    groups.add(key);
-    return true;
-  });
-  const selected = [...new Set([...varied, ...visible])].slice(0, 3);
-  if (!selected.length) return null;
+  if (!cards.length) return null;
   return <div className="banner-products">
-    {selected.map((card) => <button key={card.id} type="button" aria-label={card.name} onClick={() => open(card)}>
+    {cards.map((card) => <button key={card.id} type="button" aria-label={card.name} onClick={() => open(card)}>
       <Picture url={card.image} />
     </button>)}
   </div>;
 }
 
 /** المنتجات اللي عليها شارة أول، وبعدها الأقسام والتوصيل. ما في عروض من عنا: العرض بس اللي حطه صاحب المتجر. */
-export function Banner({ cards, categories, shop, open, choose, intro }: { cards: Card[]; categories: string[]; shop: Shop; open: (c: Card) => void; choose: (category: string) => void; intro: ReactNode }) {
+export function Banner({ cards, shop, open, choose, intro }: { cards: Card[]; shop: Shop; open: (c: Card) => void; choose: (category: string) => void; intro: ReactNode }) {
   const [at, setAt] = useState(0);
   const [held, setHeld] = useState(false);
   const [touch, setTouch] = useState(0);
-  const tagged = [...cards.filter((c) => c.tag === "sale"), ...cards.filter((c) => c.tag === "new")].filter((c) => c.items.some(canBuy)).slice(0, 6);
-  const slides: Slide[] = [
-    ...tagged.map((c) => {
+  const slides: Slide[] = carouselSlides(cards, shop).slice(1).map(entry => {
+    const { key, title, card: c, category } = entry;
+    const image = <BannerProducts cards={slideProducts(cards, entry, shop.banner?.slides?.[key])} open={open} />;
+    if (c) {
       const price = priceRange(c);
       return {
-        key: c.id, image: <BannerProducts cards={[c, ...tagged.filter((item) => item.id !== c.id && item.tag === c.tag)]} open={open} />, label: TAGS[c.tag!], title: c.name,
+        key, image, label: TAGS[c.tag!], title,
         text: price ? (price.more ? "من " : "") + money(price.from, shop.currency) : c.subcategory, action: "شوف المنتج", go: () => open(c),
       };
-    }),
-    ...categories.slice(0, 6).map((name) => {
-      const inside = cards.filter((c) => c.category === name);
-      return {
-        key: "category-" + name, image: <BannerProducts cards={inside} open={open} />, title: name,
-        text: `${inside.length} منتج`, action: "تصفّح القسم", go: () => choose(name),
-      };
-    }),
-    ...(shop.areas.length ? [{
-      key: "delivery", image: <BannerProducts cards={cards} open={open} />, title: "التوصيل لباب بيتك",
+    }
+    if (category) return { key, image, title, text: `${entry.products.length} منتج`, action: "تصفّح القسم", go: () => choose(category) };
+    return {
+      key, image, title,
       text: "الدفع كاش عند الاستلام", fees: shop.areas, action: "ابدأ التسوق", go: () => document.querySelector(".shelf")?.scrollIntoView({ behavior: calm() ? "auto" : "smooth" }),
-    }] : []),
-  ];
+    };
+  });
   const count = slides.length + 1;
   const now = at % count;
   const cadence = (shop.banner?.seconds ?? 5) * 1000;

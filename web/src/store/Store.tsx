@@ -169,7 +169,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
       <main>
         <Library fav={fav.length} recent={recent.length} compare={compare.length} show={show}/>
         {panel==="المقارنة"?<Comparison key={compare.join()} list={from(compare)} shop={shop} open={c=>{show("");setOpen(c)}} onClose={()=>show("")} remove={id=>versus(compare.filter(x=>x!==id))}/>:panel&&<Modal title={panel} onClose={()=>show("")} wide>{library.length?<Strip title="" list={library} shop={shop} open={c=>{show("");setOpen(c)}}/>:<p>{panel==="المفضلة"?"اضغط القلب داخل المنتج لحفظه هنا.":"المنتجات التي تفتحها تظهر هنا."}</p>}</Modal>}
-        {browsing && <Banner cards={cards} categories={categories} shop={shop} open={setOpen} choose={choose} intro={<div className="store-hero">
+        {browsing && <Banner cards={cards} shop={shop} open={setOpen} choose={choose} intro={<div className="store-hero">
           <div className="hero-copy">
             <h1>كل التكنولوجيا اللي بدك إياها، بمكان واحد</h1>
             <a className="hero-action" href="#store-catalog">تصفّح الأقسام</a>
