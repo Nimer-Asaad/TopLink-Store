@@ -42,7 +42,12 @@ export interface PurchaseRow {
 }
 export interface PurchaseBill extends PurchaseRow { lines: PurchaseLine[] }
 export interface Account { supplier: Supplier; debt: number; entries: Entry[] }
-export interface Wanted { id: number; name: string; quantity: number; note: string | null; status: "wanted" | "ordered"; created_at: string }
+/** left = الموجود منه هسا، وauto = دخل لحاله لما خلص. best = أرخص سعر لنفس المنتج */
+export interface Wanted {
+  id: number; name: string; quantity: number; note: string | null; status: "wanted" | "ordered"; created_at: string; product_id: number | null; auto: 0 | 1;
+  left: number | null; image_url: string | null; best: { supplier: string; cost: number; bought: string | null } | null;
+}
+export interface WantedPage { items: Wanted[]; empty: { id: number; name: string; category: string | null }[] }
 export interface RepairPart { id: number; product_id: number | null; name: string; quantity: number; unit_price: number; unit_cost: number }
 export interface Repair {
   id: number; customer_name: string | null; customer_phone: string; device: string; model: string | null; imei: string | null; issue: string;

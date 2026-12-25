@@ -547,7 +547,7 @@ db.exec(`
     name TEXT NOT NULL,
     quantity INTEGER NOT NULL DEFAULT 1,
     note TEXT,
-    status TEXT NOT NULL DEFAULT 'wanted', -- wanted | ordered
+    status TEXT NOT NULL DEFAULT 'wanted', -- wanted | ordered | gone (صاحب المحل شاله، وما بيرجع لحاله لحد ما يدخل منه بضاعة)
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   -- منتجات برنامج المحل القديم بانتظار اختيار صاحب المحل
@@ -592,6 +592,12 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS old_purchase_items_bill ON old_purchase_items(purchase_id);
   CREATE INDEX IF NOT EXISTS old_purchase_items_move ON old_purchase_items(move_id);
 `);
+// النواقص (business/wanted.js): منتج من عنا، ومين دخل لحاله لما خلص، وقديش كان موجود وقتها
+addColumn("wanted_items", "product_id", "INTEGER");
+addColumn("wanted_items", "auto", "INTEGER NOT NULL DEFAULT 0");
+addColumn("wanted_items", "had", "INTEGER NOT NULL DEFAULT 0");
+// المنتجات اللي شفنا إنه في منها بالمحل. لما كميتها تصير صفر بتدخل النواقص.
+db.exec("CREATE TABLE IF NOT EXISTS shop_stock (product_id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL)");
 addColumn("customer_orders", "trial", "INTEGER NOT NULL DEFAULT 0"); // طلب تجربة: برّا كل التقارير
 addColumn("customer_orders", "quiet", "INTEGER NOT NULL DEFAULT 0"); // آخر مرحلة للبوت بس، بدون ما يحكي مع الزبون
 // رقم السجل بالبرنامج القديم: سجل للعرض وللتقارير، ما بيترجّع ولا بينلغى من هون

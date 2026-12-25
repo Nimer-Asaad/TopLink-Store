@@ -62,6 +62,7 @@ test("كل عملية بترجع هي وعكسها", async () => {
   const paid = await roundTrip("دفعة مورد", "POST", `/pos/suppliers/${bill.supplier_id}/payment`, { amount: 3 });
   await roundTrip("حذف دفعة", "DELETE", `/pos/supplier-payments/${paid.data.id ?? one("SELECT MAX(id) AS id FROM supplier_ledger").id}`);
   await roundTrip("نواقص", "POST", "/pos/wanted", { name: "شاحن", quantity: 2 });
+  await roundTrip("شيل نواقص", "DELETE", `/pos/wanted/${one("SELECT MAX(id) AS id FROM wanted_items").id}`);
   await roundTrip("مصروف", "POST", "/pos/online-expenses", { name: "إعلان", amount: 15 });
   await roundTrip("جرد خدمات", "POST", "/pos/services/count", { date: "2026-01-01", balance: "palpay", opening: 900, closing: 800 });
   const r = (await roundTrip("صيانة", "POST", "/pos/repairs", { device: "سامسونج", issue: "شاشة", customer_name: "علي", customer_phone: "0599333444", labor: 50, deposit: 20 })).data;

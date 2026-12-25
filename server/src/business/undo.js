@@ -193,7 +193,7 @@ const TITLES = {
   "PATCH /pos/customer": ["تعديل زبون", SHOP], "POST /pos/debts": ["دين جديد", SHOP], "POST /pos/debts/pay": ["دفعة من زبون", SHOP], "DELETE /pos/debts/:id": ["حذف دين", SHOP],
   "POST /pos/suppliers": ["مورد جديد", SHOP], "PATCH /pos/suppliers/:id": ["تعديل مورد", SHOP], "POST /pos/suppliers/:id/payment": ["دفعة لمورد", SHOP], "DELETE /pos/supplier-payments/:id": ["حذف دفعة مورد", SHOP],
   "POST /pos/purchases": ["فاتورة شراء", SHOP], "POST /pos/purchases/:id/payment": ["دفعة على فاتورة شراء", SHOP], "POST /pos/purchases/:id/return": ["إرجاع لمورد", SHOP],
-  "POST /pos/wanted": ["النواقص", SHOP], "DELETE /pos/wanted/:id": ["حذف من النواقص", SHOP],
+  "POST /pos/wanted": ["النواقص", SHOP], "DELETE /pos/wanted/:id": ["حذف من النواقص", SHOP], "POST /pos/wanted/skip": ["حذف من النواقص", SHOP],
   "POST /pos/repairs": ["استلام صيانة", SHOP], "PATCH /pos/repairs/:id": ["تعديل صيانة", SHOP], "POST /pos/repairs/:id/stage": ["حالة صيانة", SHOP], "POST /pos/repairs/:id/parts": ["قطعة لصيانة", SHOP],
   "DELETE /pos/repairs/:id/parts/:part": ["حذف قطعة من صيانة", SHOP], "POST /pos/repairs/:id/deliver": ["تسليم صيانة", SHOP], "POST /pos/repairs/:id/undo": ["إلغاء تسليم صيانة", SHOP], "POST /pos/repairs/:id/cancel": ["إلغاء صيانة", SHOP],
   "POST /pos/services/count": ["جرد الخدمات", SHOP], "POST /pos/services/:id/reverse": ["إلغاء خدمة", SHOP],

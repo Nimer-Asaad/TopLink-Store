@@ -11,8 +11,9 @@ import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
 import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repairDetails, saveRepair, setRepairStage, undoDelivery } from "./business/shop-repairs.js";
 import { addOnlineExpense, onlineReport, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
 import { checkout, listShopSales, returnSale, shopSale } from "./business/shop-sales.js";
-import { payPurchase, purchaseDetails, purchaseList, removePayment, removeWanted, returnPurchase, savePurchase, saveWanted, supplierAccount, supplierNamed, wantedItems } from "./business/shop-suppliers.js";
+import { payPurchase, purchaseDetails, purchaseList, removePayment, returnPurchase, savePurchase, supplierAccount, supplierNamed } from "./business/shop-suppliers.js";
 import { addSupplier, listSuppliers, recordSupplierPayment, updateSupplier } from "./business/suppliers.js";
+import { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } from "./business/wanted.js";
 import { sendRepairsSoon } from "./repair-news.js";
 import { localDate, localToWa } from "./util.js";
 
@@ -63,8 +64,10 @@ export function shopRoutes(wrap) {
   r.post("/purchases/:id/return", wrap((req) => returnPurchase(req.shop.id, id(req), req.body)));
   r.post("/suppliers/:id/payment", wrap((req) => recordSupplierPayment(req.shop.id, id(req), req.body.amount, req.body.note, req.body.discount || 0)));
   r.delete("/supplier-payments/:id", wrap((req) => removePayment(req.shop.id, id(req))));
-  r.get("/wanted", wrap((req) => wantedItems(req.shop.id)));
+  r.get("/wanted", wrap((req) => wantedList(req.shop.id)));
+  r.get("/wanted/count", wrap((req) => ({ count: wantedCount(req.shop.id) })));
   r.post("/wanted", wrap((req) => saveWanted(req.shop.id, req.body)));
+  r.post("/wanted/skip", wrap((req) => skipWanted(req.shop.id, req.body)));
   r.delete("/wanted/:id", wrap((req) => removeWanted(req.shop.id, id(req))));
 
   // الحالة تغيّرت، فالزبون بيوصله خبر
