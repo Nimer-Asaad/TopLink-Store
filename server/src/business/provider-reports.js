@@ -2,6 +2,8 @@
 import { all, one, run, tx } from "../db.js";
 import { localDate, round2 } from "../util.js";
 import { getShop } from "./shops.js";
+import { partnerOf } from "./partners.js";
+import { sellableOp } from "./services.js";
 
 const PROVIDERS = new Set(["telelink", "platform", "farahnet"]);
 const STATUS = new Set(["done", "pending", "cancelled", "failed"]);
@@ -30,7 +32,7 @@ export function saveProviderReport(shopId, { provider, from, to, balance, ops, p
   const rows = ops.map((o) => {
     const ref = label(o.ref, 60), at = String(o.at ?? "");
     if (!ref || !AT.test(at) || at.slice(0, 10) < from || at.slice(0, 10) > to || !STATUS.has(o.status)) throw new Error("عملية غلط بالتقرير");
-    return [shopId, provider, ref, at, label(o.name) || "عملية", figure(o.amount), figure(o.cost), figure(o.profit), label(o.phone), o.status, o.balance_after == null ? null : figure(o.balance_after)];
+    return [shopId, provider, ref, at, label(o.name) || "عملية", figure(o.amount), figure(o.cost), figure(o.profit), label(o.phone), o.status, o.balance_after == null ? null : figure(o.balance_after), typeof o.here === "boolean" ? Number(o.here) : null];
   });
   const now = figure(balance), today = localDate(getShop(shopId).timezone);
   if (new Set(rows.map((r) => r[2])).size !== rows.length) throw new Error("في عملية مكررة بالتقرير");
@@ -40,9 +42,9 @@ export function saveProviderReport(shopId, { provider, from, to, balance, ops, p
     const missing = all("SELECT ref FROM provider_ops WHERE shop_id = ? AND provider = ? AND at >= ? AND at <= ?", shopId, provider, from, to + " 99").filter((o) => !seen.has(o.ref)).length;
     for (let d = from; d <= last; d = new Date(Date.parse(d + "T12:00:00Z") + 86_400_000).toISOString().slice(0, 10)) run("INSERT OR IGNORE INTO provider_days (shop_id, provider, day) VALUES (?,?,?)", shopId, provider, d);
     for (const r of rows) {
-      run(`INSERT INTO provider_ops (shop_id, provider, ref, at, name, amount, cost, profit, phone, status, balance_after) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+      run(`INSERT INTO provider_ops (shop_id, provider, ref, at, name, amount, cost, profit, phone, status, balance_after, here) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT DO UPDATE SET at = excluded.at, name = excluded.name, amount = excluded.amount, cost = excluded.cost, profit = excluded.profit,
-             phone = excluded.phone, status = excluded.status, balance_after = excluded.balance_after`, ...r);
+             phone = excluded.phone, status = excluded.status, balance_after = excluded.balance_after, here = MAX(IFNULL(here, excluded.here), IFNULL(excluded.here, here))`, ...r);
     }
     run("INSERT INTO provider_balances (shop_id, provider, local_date, balance) VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET balance = excluded.balance", shopId, provider, today, now);
     run(`INSERT INTO provider_sync (shop_id, provider, synced_at, problem, missing) VALUES (?,?,datetime('now'),'',?)
@@ -65,8 +67,34 @@ export function providerDay(shopId, provider, date) {
   return { read: days.at(-1) === date, since: days[0] ?? null, gaps, counts: sync.counts === 1, missing: sync.missing, ...tidy(sum(date)), month: tidy(sum(date.slice(0, 8) + "01")), balance, synced_at: sync.synced_at, problem: sync.problem };
 }
 
-export const providerOps = (shopId, date) => all(
-  "SELECT provider, ref, at, name, amount, cost, profit, phone, status FROM provider_ops WHERE shop_id = ? AND at >= ? AND at <= ? ORDER BY at DESC", shopId, date, date + " 99");
+const OPS = `SELECT o.provider, o.ref, o.at, o.name, o.amount, o.cost, o.profit, o.phone, o.status, o.here, k.id IS NOT NULL AS marked, k.partner_id, k.amount AS owes, (SELECT name FROM partners WHERE id = k.partner_id) AS partner,
+  (SELECT t.amount FROM service_transactions t WHERE t.shop_id = o.shop_id AND t.balance = o.provider AND t.op_ref = o.ref AND t.status = 'done') AS sold
+  FROM provider_ops o LEFT JOIN provider_marks k ON k.shop_id = o.shop_id AND k.provider = o.provider AND k.ref = o.ref`;
+/** partner = على حساب مين، owes = قديش عليه، marked بدون partner = تأكد إنها من المحل، sold = بقديش انباعت من نقطة البيع */
+export const providerOps = (shopId, date) => all(`${OPS} WHERE o.shop_id = ? AND o.at >= ? AND o.at <= ? ORDER BY o.at DESC`, shopId, date, date + " 99");
+
+/** عمليات اليوم ومبارح اللي بتنباع من نقطة البيع: لسا ما انكتب كم دفع زبونها، ومش برا المحل */
+export function opsToSell(shopId) {
+  const from = localDate(getShop(shopId).timezone, new Date(Date.now() - 86_400_000));
+  return all(`${OPS} WHERE o.shop_id = ? AND o.at >= ? AND o.status IN ('done', 'pending') ORDER BY o.at DESC`, shopId, from).filter((o) => o.sold === null && !o.partner_id);
+}
+
+/** مين عمل العمليات. partner = رقم صاحب الحساب، أو "shop" من المحل، وفاضي = شيل العلامة. amount لعملية وحدة بس، وفاضي = سعرها. */
+export function markOps(shopId, { ops, partner, amount }) {
+  if (!Array.isArray(ops) || !ops.length || ops.length > 200) throw new Error("اختار عملية");
+  const who = partner && partner !== "shop" ? partnerOf(shopId, partner).id : null;
+  const typed = amount === "" || amount == null ? null : Number(amount);
+  if (typed !== null && (ops.length > 1 || !Number.isFinite(typed) || typed < 0)) throw new Error("المبلغ غلط");
+  return tx(() => {
+    for (const o of ops) {
+      run("DELETE FROM provider_marks WHERE shop_id = ? AND provider = ? AND ref = ?", shopId, String(o?.provider ?? ""), String(o?.ref ?? ""));
+      if (!partner) continue;
+      const op = sellableOp(shopId, o);
+      run("INSERT INTO provider_marks (shop_id, provider, ref, partner_id, amount) VALUES (?,?,?,?,?)", shopId, op.provider, op.ref, who, who && round2(typed ?? op.amount));
+    }
+    return { ok: true };
+  });
+}
 
 /** ربح الموقع من تقريره، أو من المكتوب بالإيد */
 export function setSiteProfit(shopId, provider, on) {

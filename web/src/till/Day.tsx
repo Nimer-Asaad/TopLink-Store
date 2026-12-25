@@ -75,7 +75,7 @@ function Day({ tabs }: { tabs: React.ReactNode }) {
             {d.rows.map((x) => (
               <div key={x.kind + x.id} className={`card op-row${x.reversed ? " undone" : ""}`}>
                 <div>
-                  <b>{x.title}</b><span className="badge">{KINDS[x.kind]}</span>{x.site && <span className="badge">من الموقع</span>}{x.uncounted && <span className="badge warn">محسوبة من الموقع</span>}{x.old && <span className="badge">قديمة</span>}{x.debt && !x.reversed && <span className="badge warn">فيها دين</span>}{x.reversed && <span className="badge bad">مسترجعة</span>}
+                  <b>{x.title}</b><span className="badge">{KINDS[x.kind]}</span>{x.site && <span className="badge">من الموقع</span>}{x.outside && <span className="badge">برا المحل · {x.outside}</span>}{x.uncounted && <span className="badge warn">محسوبة من الموقع</span>}{x.old && <span className="badge">قديمة</span>}{x.debt && !x.reversed && <span className="badge warn">فيها دين</span>}{x.reversed && <span className="badge bad">مسترجعة</span>}
                   <div className="op-detail">{[x.detail, x.customer].filter(Boolean).join(" · ")}</div>
                   <small className="muted">{clock(x.at)}{x.discount > 0 && ` · خصم ${m(x.discount)}`}</small>
                 </div>

@@ -13,9 +13,18 @@ const day = (n = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Hebron
 const load = async (p) => (await chrome.storage.local.get(p))[p] ?? {};
 const save = async (p, change) => { await chrome.storage.local.set({ [p]: { ...(await load(p)), ...change } }); };
 
-chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create("sync", { periodInMinutes: 15, delayInMinutes: 1 }); });
+chrome.runtime.onInstalled.addListener(async () => {
+  chrome.alarms.create("sync", { periodInMinutes: 15, delayInMinutes: 1 });
+  if (!(await load("used")).since) await save("used", { since: Date.now() });
+  // الصفحات اللي كانت مفتوحة قبل التركيب
+  for (const { match } of Object.values(SITES)) for (const tab of await chrome.tabs.query({ url: match, discarded: false }))
+    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["activity.js"] }).catch(() => {});
+});
 chrome.runtime.onStartup.addListener(() => { chrome.alarms.create("sync", { periodInMinutes: 15, delayInMinutes: 1 }); });
-chrome.alarms.onAlarm.addListener(() => { void runAll(); });
+chrome.alarms.onAlarm.addListener((a) => {
+  const p = a.name.replace("soon-", "");
+  void (SITES[p] ? run(p, true).catch((e) => problem(p, "error", e.message)) : runAll());
+});
 
 const runAll = () => Promise.all(Object.keys(SITES).map((p) => run(p).catch((e) => problem(p, "error", e.message))));
 
@@ -54,7 +63,24 @@ async function reportsTab(p, tabs) {
   throw new Error("صفحة التقارير ما فتحت");
 }
 
-async function run(p) {
+/** في حدا بيشتغل ع الموقع من هالجهاز. بنحفظ الوقت 4 أيام، وبعد ما يهدا بنسحب عمليات اليوم. */
+async function used(p) {
+  const now = Date.now(), times = ((await load("used"))[p] ?? []).filter((t) => now - t < 4 * 86_400_000);
+  if (now - (times.at(-1) ?? 0) > 30_000) await save("used", { [p]: [...times, now] });
+  chrome.alarms.create("soon-" + p, { delayInMinutes: 0.75 });
+}
+
+const NEAR = 4 * 60_000;
+/** true = انعملت وحدا بيشتغل ع الموقع من هالكروم، false = لأ، null = قبل ما نبلّش نراقب */
+function here(at, times, since) {
+  // الوقت بالتقرير بتوقيت المحل
+  const local = (t) => Date.parse(new Date(t).toLocaleString("sv-SE", { timeZone: "Asia/Hebron" }).replace(" ", "T") + "Z"), when = Date.parse(at.replace(" ", "T") + ":00Z");
+  if (times.some((t) => Math.abs(local(t) - when) <= NEAR)) return true;
+  return since && when - local(since) > NEAR ? false : null;
+}
+
+/** quick = عمليات اليوم بس، إذا اللي قبله مقروء */
+async function run(p, quick = false) {
   const s = await load(p);
   if (s.running && Date.now() - s.running < STUCK) return;
   const tabs = await chrome.tabs.query({ url: SITES[p].match });
@@ -62,12 +88,16 @@ async function run(p) {
   await save(p, { running: Date.now(), tab: 0 });
   const tab = await reportsTab(p, tabs);
   await chrome.tabs.update(tab.id, { autoDiscardable: false });
-  await save(p, { running: Date.now(), tab: tab.id, ...period(p, s.until) });
+  await save(p, { running: Date.now(), tab: tab.id, ...(quick && s.until === day() ? { from: day(), to: day() } : period(p, s.until)) });
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["readers.js", "site.js"] });
 }
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.type === "run") void runAll();
+  if (m.type === "used") {
+    const p = Object.keys(SITES).find((k) => sender.url?.startsWith(SITES[k].match.slice(0, -1)));
+    if (p) void used(p);
+  }
   if (m.type === "job") {
     void jobOf(sender.tab?.id).then(reply);
     return true;
@@ -86,6 +116,8 @@ async function jobOf(tabId) {
 async function arrived({ provider, from, to, result, signedOut, error }, tabId) {
   if (!SITES[provider] || (await load(provider)).tab !== tabId) return;
   if (!result) return problem(provider, signedOut ? "signed_out" : "error", error);
+  const seen = await load("used");
+  for (const o of result.ops) o.here = here(o.at, seen[provider] ?? [], seen.since);
   const sent = await send({ provider, from, to, ...result });
   if (sent) return problem(provider, "toplink", sent);
   await save(provider, { running: 0, problem: "", detail: "", until: to, synced: Date.now(), balance: result.balance });

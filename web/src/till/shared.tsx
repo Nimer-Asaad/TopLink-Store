@@ -12,6 +12,16 @@ export const round = (n: number) => Math.round(n * 100) / 100;
 /** أرقام بس من الرقم اللي بينعرض: 0599... بدون 970 */
 export const localPhone = (phone: string | null) => (phone ?? "").replace(/^97[02](?=5\d{8}$)/, "0");
 
+/** إضافة كروم (مجلد extension) بتعلّم الصفحة، وبتخبّرها لما يوصل تقرير. بيرجّع كبسة التحديث، أو null بدون الإضافة. */
+export function useSites(reload: () => void) {
+  const [extension] = useState(() => !!document.documentElement.dataset.sync);
+  useEffect(() => {
+    window.addEventListener("toplink-synced", reload);
+    return () => window.removeEventListener("toplink-synced", reload);
+  }, [reload]);
+  return extension ? () => { window.dispatchEvent(new Event("toplink-sync")); toast("بنسحب التقارير، والمنصة بتطوّل دقيقة أو أكثر"); } : null;
+}
+
 /** عملية على السيرفر: بتقفل الكبسات لحد ما تخلص، وبتعرض الغلط */
 export function useAction() {
   const [busy, setBusy] = useState(false);

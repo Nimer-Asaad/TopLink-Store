@@ -28,7 +28,7 @@ const call = async (method, url, body) => {
 const undo = (id) => call("POST", `/operations/${id}/undo`, {});
 const SOFT = ["updated_at", "stage_at", "stage_sent", "customer_told", "finished_at", "tracking_token", "quiet"];
 const TABLES = ["products", "sales", "sale_items", "sale_returns", "stock_movements", "customer_debts", "debt_payments", "supplier_ledger", "supplier_prices", "purchase_returns", "suppliers",
-  "service_transactions", "service_counts", "repairs", "repair_parts", "customer_orders", "online_expenses", "wanted_items", "twins", "order_notes", "contacts", "store_rules", "shops"];
+  "service_transactions", "service_counts", "repairs", "repair_parts", "customer_orders", "online_expenses", "wanted_items", "twins", "order_notes", "contacts", "store_rules", "shops", "partners", "partner_entries", "provider_marks", "expenses"];
 const state = () => Object.fromEntries(TABLES.map((t) => [t, all(`SELECT rowid AS r, * FROM ${t} ORDER BY rowid`).map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !SOFT.includes(k))))]));
 /** بيعمل العملية، بيتراجع، بيقارن، بعدين بيرجّع العملية وبيقارن كمان */
 const roundTrip = async (name, method, url, body) => {

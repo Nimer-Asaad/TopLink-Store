@@ -17,15 +17,15 @@ export function shopDay(shopId, date) {
   const redo = new Map(removed.filter((x) => x.tbl === "service_transactions").map((x) => [x.row.id, x]));
   const services = servicesOn(shopId, date), listed = new Set(services.map((s) => s.id));
   // يوم انحسب من تقرير الموقع: عمليات الموقع بتطلع بالسجل، والمكتوب بالإيد بيضل بدون ما ينحسب
-  const counted = countedOn(shopId, date), hand = new Set(counted.map((s) => s.id)), sites = new Set(counted.filter((s) => s.id === null).map((s) => s.balance));
+  const counted = countedOn(shopId, date), hand = new Set(counted.map((s) => s.id)), site = new Map(counted.filter((s) => s.ref !== null).map((s) => [`${s.balance}-${s.ref}`, s]));
   const { timezone } = getShop(shopId);
   const rows = [
     ...listShopSales(shopId, { from: date, to: date, channel: "shop" }).map((s) => sale(s, s.summary)),
     ...removed.filter((x) => x.tbl === "sales" && !x.row.repair_id && !/_order$/.test(x.row.source)).map((x) => sale(x.row, x.items.map((i) => `${i.quantity}× ${i.name}`).join("، "), x.op)),
     ...services.map((s) => ({ ...service(s, s.status !== "done", s.status !== "done" ? redo.get(s.id)?.op ?? null : null), uncounted: s.status === "done" && !hand.has(s.id) })),
-    ...providerOps(shopId, date).filter((o) => o.status === "done" && sites.has(o.provider)).map((o) => ({
-      kind: "service", id: `${o.provider}-${o.ref}`, at: utcFrom(timezone, o.at), title: `${BALANCES[o.provider]} · ${o.name}`, detail: o.phone, customer: null,
-      amount: o.amount, profit: o.profit, discount: 0, debt: false, old: false, reversed: false, redo: null, site: true,
+    ...providerOps(shopId, date).map((o) => ({ ...o, id: `${o.provider}-${o.ref}` })).filter((o) => site.has(o.id)).map((o) => ({
+      kind: "service", id: o.id, at: utcFrom(timezone, o.at), title: `${BALANCES[o.provider]} · ${o.name}`, detail: o.phone, customer: null,
+      amount: site.get(o.id).amount, profit: site.get(o.id).profit, outside: o.partner ?? undefined, discount: 0, debt: false, old: false, reversed: false, redo: null, site: true,
     })),
     ...[...redo.values()].filter((x) => !listed.has(x.row.id)).map((x) => service(x.row, true, x.op)),
     ...countedRepairs(shopId, date, date).map((x) => ({

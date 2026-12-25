@@ -942,3 +942,37 @@ td.long {
   width: 100%;
   height: clamp(100px, 18vh, 190px);
 }
+
+.site-ask {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.site-ask .actions {
+  margin: 0;
+}
+.site-list {
+  margin-bottom: 14px;
+}
+.site-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+}
+.site-rows button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  text-align: start;
+  white-space: normal;
+  height: auto;
+  padding: 10px 12px;
+}
+.account .table-wrap {
+  margin-top: 12px;
+}
+.account td:not(:nth-child(2)) {
+  white-space: nowrap;
+}

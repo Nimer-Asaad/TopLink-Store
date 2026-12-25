@@ -6,12 +6,13 @@ import { Picture } from "../Media";
 import { useShop } from "../shop";
 import { ErrorBox, Field, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
 import { printSale } from "./print";
-import { CustomerFields, METHODS, round, useAction } from "./shared";
-import type { Receipt, TillHome, TillProduct } from "./types";
+import { CustomerFields, METHODS, round, useAction, useSites } from "./shared";
+import type { Receipt, SiteOp, TillHome, TillProduct } from "./types";
 
 const SHOWN = 120;
 interface Line { product: TillProduct; quantity: number; price: string }
-interface ServiceLine { key: number; plan: string; label: string; amount: number; note: string; profit: number }
+interface ServiceLine { key: number; plan: string; label: string; amount: number; note: string; profit: number; /** عملية من تقرير الموقع */ op?: SiteOp; /** اللي دفعه الزبون، وهو بينكتب */ typed?: string }
+const SITES: Record<string, string> = { telelink: "تيليلينك", platform: "المنصة", farahnet: "فرح نت" };
 const EMPTY = { discount: "", paid: "", method: "cash", name: "", phone: "", due: "" };
 
 /** المزوّد -> أنواعه. نفس مفاتيح SERVICE_PLANS بالسيرفر. */
@@ -50,6 +51,28 @@ function ServiceForm({ onAdd }: { onAdd: (s: Omit<ServiceLine, "key">) => void }
       </div>
       <div className="actions"><button className="primary" disabled={!(cents > 0)}><Plus size={18} /> ضيف للسلة</button>{cents > 0 && <span className={profit < 1 ? "untold" : "good"}>الربح {m(profit)}</span>}</div>
     </form>
+  );
+}
+
+/** عمليات اليوم ومبارح من تقارير المواقع: كبسة بتحطها بالسلة، وبينكتب قديش دفع الزبون */
+function SiteList({ taken, onAdd }: { taken: Set<string>; onAdd: (o: SiteOp) => void }) {
+  const m = useMoney();
+  const { data, error, reload } = useLoad(() => api.get<SiteOp[]>("/pos/services/to-sell"));
+  const sync = useSites(reload);
+  const left = data?.filter((o) => !taken.has(o.provider + o.ref)) ?? [];
+  return (
+    <div className="card site-list">
+      <div className="spread"><h3>من المواقع</h3>{sync && <button type="button" onClick={sync}>حدّث</button>}</div>
+      <p className="muted">أخذت من الزبون زيادة أو بالدين؟ اكبس ع العملية واكتب كم دفع. الباقي محسوب بسعر الموقع لحاله.</p>
+      <ErrorBox error={error} />
+      {data && !left.length && <p className="muted">ما في عمليات جديدة من مبارح لليوم.</p>}
+      <div className="site-rows">{left.map((o) => (
+        <button type="button" key={o.provider + o.ref} onClick={() => onAdd(o)}>
+          <span><b>{SITES[o.provider]}</b> · {o.name}</span><b>{m(o.amount)}</b>
+          <small className="muted">{o.at.slice(8, 10)}/{o.at.slice(5, 7)} {o.at.slice(11)} · <bdi>{o.phone}</bdi></small><small className="good">الربح {m(o.profit)}</small>
+        </button>
+      ))}</div>
+    </div>
   );
 }
 
@@ -134,7 +157,7 @@ export default function Till() {
   const sell = () => act(async () => {
     const r = await api.post<Receipt>("/pos/checkout", {
       key: key.current, items: cart.map((l) => ({ product_id: l.product.id, quantity: l.quantity, unit_price: l.price })),
-      services: services.map(({ plan, amount, note }) => ({ plan, amount, note })), discount: pay.discount || 0, paid: pay.paid === "" ? null : pay.paid,
+      services: services.map(({ plan, amount, note, op }) => (op ? { op: { provider: op.provider, ref: op.ref }, amount } : { plan, amount, note })), discount: pay.discount || 0, paid: pay.paid === "" ? null : pay.paid,
       payment_method: pay.method, customer_name: pay.name, customer_phone: pay.phone, due_date: owed > 0 ? pay.due || null : null,
     });
     clear();
@@ -162,7 +185,11 @@ export default function Till() {
         </div>
         {!!data?.moving && <Link className="notice" to="/shop/move">{data.moving} منتج من البرنامج القديم بيستنوا اختيارك ←</Link>}
         <button className="to-cart" onClick={() => basket.current?.scrollIntoView({ behavior: "smooth" })}><ShoppingCart size={18} /> السلة: {m(total)}</button>
-        {tab === "services" && <ServiceForm onAdd={(s) => setServices((l) => [...l, { ...s, key: ++count.current }])} />}
+        {tab === "services" && <>
+          <SiteList key={key.current} taken={new Set(services.flatMap((s) => (s.op ? [s.op.provider + s.op.ref] : [])))}
+            onAdd={(o) => setServices((l) => [...l, { key: ++count.current, plan: "", label: `${SITES[o.provider]} · ${o.name}`, note: o.phone, amount: o.amount, typed: String(o.amount), profit: o.profit, op: o }])} />
+          <ServiceForm onAdd={(s) => setServices((l) => [...l, { ...s, key: ++count.current }])} />
+        </>}
         {tab === "side" && <SideForm onAdd={(s) => setServices((l) => [...l, { ...s, key: ++count.current }])} />}
         {tab === "goods" && (
           <>
@@ -204,7 +231,8 @@ export default function Till() {
           <div key={s.key} className="cart-item">
             <span>{s.label}{s.note && <small className="muted"> · {s.note}</small>}</span>
             <button className="ghost" aria-label="شيل من السلة" onClick={() => setServices((x) => x.filter((y) => y !== s))}><Trash2 size={16} /></button>
-            <span /><b>{m(s.amount)}</b>
+            {s.op ? <label className="qty">دفع الزبون <input autoFocus type="number" step="0.01" min="0" value={s.typed} onFocus={(e) => e.target.select()} onChange={(e) => setServices((l) => l.map((x) => (x === s ? { ...x, typed: e.target.value, amount: round(Number(e.target.value)) } : x)))} />
+              <small className={s.amount < s.op.cost ? "bad" : "good"}>الربح {m(round(s.amount - s.op.cost))}</small></label> : <span />}<b>{m(s.amount)}</b>
           </div>
         ))}
         <div className="row">

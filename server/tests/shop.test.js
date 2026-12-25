@@ -196,7 +196,7 @@ test("جرد الخدمات والتقرير: المحل لحاله والأون
   completeCustomerOrder(shop, createCustomerOrder(shop, { customer_phone: "970599000111", items: [{ product_id: p.id, quantity: 2 }] }).id);
   const r = shopReport(shop, today, today), net = onlineReport(shop, today, today);
   assert.deepEqual([r.top.length, r.top[0].quantity, net.top[0].quantity, r.parts_cost, listShopSales(shop, { from: today, to: today }).length], [1, 1, 2, 10, 1], "كل جهة ببيعها");
-  assert.deepEqual([r.shop.profit, net.profit, r.services.profit, r.side, r.total, r.third], [30, 60, 1, 5, 36, 12]);
+  assert.deepEqual([r.shop.profit, net.profit, r.services.profit, r.side, r.total, r.split.third], [30, 60, 1, 5, 36, 12]);
   addOnlineExpense(shop, { name: "إعلان", amount: "15.5" });
   addOnlineExpense(shop, { name: "أكياس", amount: 4, date: "2026-01-05" });
   assert.throws(() => addOnlineExpense(shop, { name: "", amount: 5 }), /عن شو/);

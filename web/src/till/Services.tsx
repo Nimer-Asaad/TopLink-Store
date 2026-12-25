@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
-import { ErrorBox, Field, Skeleton, toast, useLoad, useMoney } from "../ui";
-import { clock, dayBefore, round, useAction } from "./shared";
-import type { Balance, ServicesDay, SiteOp } from "./types";
+import { ErrorBox, Field, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
+import { clock, dayBefore, round, useAction, useSites } from "./shared";
+import type { Balance, Partner, ServicesDay, SiteOp } from "./types";
 
 function Count({ b, date, onSaved }: { b: Balance; date: string; onSaved: () => void }) {
   const m = useMoney();
@@ -11,7 +12,7 @@ function Count({ b, date, onSaved }: { b: Balance; date: string; onSaved: () => 
   const [closing, setClosing] = useState(String(b.saved?.closing ?? ""));
   const [note, setNote] = useState(b.saved?.note ?? "");
   const { busy, error, act } = useAction();
-  const expected = round(Number(opening) - b.sales);
+  const expected = round(Number(opening) - b.used);
   const gap = closing === "" ? null : round(Number(closing) - expected);
   const saved = b.saved && String(b.saved.opening) === opening && String(b.saved.closing) === closing && (b.saved.note ?? "") === note;
   return (
@@ -19,7 +20,7 @@ function Count({ b, date, onSaved }: { b: Balance; date: string; onSaved: () => 
       <div className="spread"><h3>{b.name}</h3><span className="badge good">الربح {m(b.profit)}</span></div>
       <div className="pair">
         <Field label="الرصيد الافتتاحي"><input required type="number" step="0.01" value={opening} onChange={(e) => setOpening(e.target.value)} /></Field>
-        <div className="figure"><span>المبيعات</span><b>{m(b.sales)}</b></div>
+        <div className="figure"><span>{b.used === b.sales ? "المبيعات" : "نزل من الرصيد"}</span><b>{m(b.used)}</b>{b.used !== b.sales && <small>المبيعات {m(b.sales)}</small>}</div>
         <div className="figure"><span>المتوقع يضل</span><b>{m(expected)}</b></div>
         <Field label="الرصيد الحالي"><input required type="number" step="0.01" value={closing} onChange={(e) => setClosing(e.target.value)} /></Field>
       </div>
@@ -56,21 +57,57 @@ function Site({ site: s, provider, date, onUse, onSaved }: { site: NonNullable<B
 
 const STATUS: Record<SiteOp["status"], string> = { done: "", pending: "قيد التنفيذ", cancelled: "ملغية", failed: "فاشلة" };
 
-function SiteOps({ ops, names, counted }: { ops: SiteOp[]; names: Record<string, string>; counted: string[] }) {
+function SiteOps({ ops, names, partners, counted, onSaved }: { ops: SiteOp[]; partners: Partner[]; names: Record<string, string>; counted: string[]; onSaved: () => void }) {
   const m = useMoney();
   const done = ops.filter((o) => o.status === "done");
+  const { busy, error, act } = useAction();
+  const [open, setOpen] = useState<SiteOp | null>(null);
+  const mark = (list: SiteOp[], partner: number | "shop" | null, said: string) => act(async () => { await api.post("/pos/services/mark", { ops: list.map(({ provider, ref }) => ({ provider, ref })), partner }); toast(said); onSaved(); });
+  // الإضافة ما شافت حدا بيشتغل ع الموقع من جهاز المحل وقتها
+  const unsure = ops.filter((o) => o.here === 0 && !o.marked && o.sold === null && (o.status === "done" || o.status === "pending"));
   return (
     <>
       <h2 style={{ marginTop: 20 }}>من تقارير المواقع</h2>
       <p className="muted">{done.length} عملية ناجحة، ربحها {m(round(done.reduce((n, o) => n + o.profit, 0)))}. {done.every((o) => counted.includes(o.provider)) ? "محسوبة بأرباح المحل، كل عملية مرة وحدة." : "بأرباح المحل محسوب منها بس " + (counted.map((p) => names[p]).join("، ") || "ولا موقع") + "."}</p>
+      {unsure.length > 0 && <div className="card site-ask">
+        <b>{unsure.length === 1 ? "في عملية ما انعملت" : `في ${unsure.length} عمليات ما انعملوا`} من كروم المحل. مين عملها؟</b>
+        <span className="muted">{unsure.map((o) => `${o.at.slice(11)} ${m(o.amount)}`).join(" · ")}</span>
+        <div className="actions">{partners.map((p) => <button key={p.id} disabled={busy} onClick={() => mark(unsure, p.id, `انحطت على حساب ${p.name}`)}>{p.name}، برا المحل</button>)}{!partners.length && <Link to="/shop/accounts">اكتب الأسماء بالحسابات ←</Link>}
+          <button disabled={busy} onClick={() => mark(unsure, "shop", "تمام، من المحل")}>من المحل</button></div>
+        {unsure.length > 1 && <small className="muted">إذا مش كلهم لنفس الواحد، علّم كل عملية لحالها من الجدول.</small>}
+      </div>}
+      <ErrorBox error={error} />
       <div className="table-wrap"><table>
-        <thead><tr><th>الوقت</th><th>الموقع</th><th>العملية</th><th>الرقم</th><th>المبلغ</th><th>التكلفة</th><th>الربح</th></tr></thead>
+        <thead><tr><th>الوقت</th><th>الموقع</th><th>العملية</th><th>الرقم</th><th>المبلغ</th><th>التكلفة</th><th>الربح</th><th></th></tr></thead>
         <tbody>{ops.map((o) => (
           <tr key={o.provider + o.ref} className={o.status === "done" ? "" : "off"}><td>{o.at.slice(11)}</td><td>{names[o.provider]}</td><td>{o.name} {STATUS[o.status] && <span className="badge bad">{STATUS[o.status]}</span>}</td>
-            <td dir="auto">{o.phone}</td><td>{m(o.amount)}</td><td>{m(o.cost)}</td><td>{m(o.profit)}</td></tr>
+            <td dir="auto">{o.phone}</td><td>{m(o.sold ?? o.owes ?? o.amount)}</td><td>{m(o.cost)}</td><td>{m(round((o.sold ?? o.owes ?? o.amount) - o.cost))}</td>
+            <td className="acts">{o.sold !== null ? <span className="badge good">انباعت بنقطة البيع</span>
+              : o.partner ? <><span className="badge warn">على {o.partner}</span><button className="ghost" disabled={busy} onClick={() => mark([o], null, "رجعت من المحل")}>شيلها</button></>
+              : (o.status === "done" || o.status === "pending") && <button disabled={busy} onClick={() => setOpen(o)}>برا المحل</button>}</td></tr>
         ))}</tbody>
       </table></div>
+      {open && <OutsideDialog op={open} partners={partners} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); onSaved(); }} />}
     </>
+  );
+}
+
+function OutsideDialog({ op, partners, onClose, onSaved }: { op: SiteOp; partners: Partner[]; onClose: () => void; onSaved: () => void }) {
+  const m = useMoney();
+  const { busy, error, act } = useAction();
+  const [amount, setAmount] = useState(String(op.amount));
+  const save = (p: Partner) => act(async () => {
+    await api.post("/pos/services/mark", { ops: [{ provider: op.provider, ref: op.ref }], partner: p.id, amount });
+    toast(`انحطت على حساب ${p.name}`); onSaved();
+  });
+  return (
+    <Modal title="مين شحنها من برا المحل؟" onClose={onClose}>
+      <p>{op.name} · {op.phone} · الساعة {op.at.slice(11)}</p>
+      <Field label="المبلغ اللي لازم يوصل المحل"><input type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+      <p className="muted">بتنزل على حسابه لحد ما يسددها. ربحها {m(round(Number(amount) - op.cost))} بينحسب للمحل.</p>
+      <ErrorBox error={error} />
+      <div className="actions">{partners.map((p) => <button key={p.id} className="primary" disabled={busy || amount === ""} onClick={() => save(p)}>{p.name}</button>)}{!partners.length && <Link to="/shop/accounts">اكتب الأسماء بالحسابات أول ←</Link>}</div>
+    </Modal>
   );
 }
 
@@ -79,20 +116,15 @@ export default function Services() {
   const [date, setDate] = useState("");
   const { data, error, reload } = useLoad(() => api.get<ServicesDay>(`/pos/services${date ? `?date=${date}` : ""}`), [date]);
   const { busy, error: failed, act } = useAction();
-  // إضافة كروم (مجلد extension) بتعلّم الصفحة، وبتخبّرها لما يوصل تقرير
-  const [extension] = useState(() => !!document.documentElement.dataset.sync);
-  useEffect(() => {
-    window.addEventListener("toplink-synced", reload);
-    return () => window.removeEventListener("toplink-synced", reload);
-  }, [reload]);
+  const sync = useSites(reload);
   const done = data?.services.filter((s) => s.status === "done" && s.counted) ?? [];
   return (
     <>
       <div className="toolbar"><h1>جرد الخدمات</h1><span className="spacer" />
-        {extension && <button onClick={() => { window.dispatchEvent(new Event("toplink-sync")); toast("بنسحب التقارير، والمنصة بتطوّل دقيقة أو أكثر"); }}>حدّث التقارير</button>}
+        {sync && <button onClick={sync}>حدّث التقارير</button>}
         {data && <><button onClick={() => setDate(dayBefore(data.date, 1))}>اليوم اللي قبله</button><input aria-label="اليوم" type="date" max={data.today} value={data.date} onChange={(e) => e.target.value && setDate(e.target.value)} />
           {data.date !== data.today && <button onClick={() => setDate("")}>اليوم</button>}</>}</div>
-      <p className="muted">تيليلينك والمنصة وفرح نت بينسحبوا لحالهم، فاكتب خدمتهم بنقطة البيع بس إذا بالدين، أو فاتورة تيليلينك. الباقي بينباع من نقطة البيع، وهون بتقارن الأرصدة آخر اليوم.</p>
+      <p className="muted">تيليلينك والمنصة وفرح نت بينسحبوا لحالهم، وعملياتهم بتطلع لحالها بنقطة البيع: اكبس عليها إذا أخذت زيادة أو بالدين. فواتير تيليلينك والباقي بتكتبهم هناك بإيدك، وهون بتقارن الأرصدة آخر اليوم.</p>
       <ErrorBox error={error ?? failed} />
       {!data && !error && <Skeleton />}
       {data && <div className="counts">{data.balances.map((b) => <Count key={data.date + b.balance} b={b} date={data.date} onSaved={reload} />)}</div>}
@@ -103,14 +135,14 @@ export default function Services() {
         <div className="table-wrap"><table>
           <thead><tr><th>الوقت</th><th>الخدمة</th><th>الزبون</th><th>المبلغ</th><th>الربح</th><th></th></tr></thead>
           <tbody>{data.services.map((s) => (
-            <tr key={s.id} className={s.status === "reversed" ? "off" : ""}><td>{clock(s.created_at)}</td><td>{s.provider} {s.note && <small className="muted">{s.note}</small>} {!s.counted && <span className="badge warn">ربحها محسوب من الموقع</span>}</td><td>{s.customer_name}</td><td>{m(s.amount)}</td><td>{m(s.profit)}</td>
+            <tr key={s.id} className={s.status === "reversed" ? "off" : ""}><td>{clock(s.created_at)}</td><td>{s.provider} {s.note && <small className="muted">{s.note}</small>} {!s.counted && <span className="badge warn">{s.op_ref ? "الموقع لغاها، الغيها ورجّع المصاري" : "ربحها محسوب من الموقع"}</span>}</td><td>{s.customer_name}</td><td>{m(s.amount)}</td><td>{m(s.profit)}</td>
               <td className="acts">{s.status === "reversed" ? <span className="badge bad">ملغية</span> : <button className="danger" disabled={busy} onClick={() => confirm(`إلغاء ${s.provider} بقيمة ${m(s.amount)}؟`) && act(async () => {
                 const r = await api.post<{ cash_back: number }>(`/pos/services/${s.id}/reverse`); toast(r.cash_back ? `انلغت. رجّع للزبون ${m(r.cash_back)}` : "انلغت، وانشال دينها"); reload();
               })}>إلغاء</button>}</td></tr>
           ))}</tbody>
         </table></div>
       </>}
-      {!!data?.site_ops.length && <SiteOps ops={data.site_ops} names={Object.fromEntries(data.balances.map((b) => [b.balance, b.name]))} counted={data.balances.filter((b) => b.site?.read && b.site.counts).map((b) => b.balance)} />}
+      {!!data?.site_ops.length && <SiteOps ops={data.site_ops} partners={data.partners} names={Object.fromEntries(data.balances.map((b) => [b.balance, b.name]))} counted={data.balances.filter((b) => b.site?.read && b.site.counts).map((b) => b.balance)} onSaved={reload} />}
     </>
   );
 }

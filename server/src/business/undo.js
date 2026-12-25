@@ -6,7 +6,7 @@ import { ORDER_STATUS } from "./orders.js";
 import { getShop } from "./shops.js";
 
 const TABLES = ["products", "store_items", "suppliers", "supplier_ledger", "supplier_prices", "supplier_orders", "purchase_returns", "sales", "sale_items", "sale_returns",
-  "stock_movements", "customer_debts", "debt_payments", "contacts", "service_transactions", "service_counts", "repairs", "repair_parts", "customer_orders", "order_notes",
+  "stock_movements", "customer_debts", "debt_payments", "contacts", "service_transactions", "partners", "partner_entries", "provider_marks", "service_counts", "repairs", "repair_parts", "customer_orders", "order_notes",
   "expenses", "online_expenses", "online_ledger", "wanted_items", "move_products", "twins", "shops", "store_rules", "store_reviews"];
 /** ما بينحفظوا أبداً */
 const SECRET = { shops: ["api_key", "wa_token", "telegram_chat_id", "wa_phone_number_id", "webhook_url"] };
@@ -70,6 +70,11 @@ function describe(shopId, log) {
   const online = !parts.length && first("online_ledger");
   if (online) parts.push(online.supplier_id ? one("SELECT name FROM suppliers WHERE id = ?", online.supplier_id)?.name : "المحل", online.kind === "discount" && "خصم", m(online.amount), online.note ?? online.name);
   if (sale || !parts.length) for (const s of log.filter((l) => l.tbl === "service_transactions")) parts.push((s.after ?? s.before).provider, m((s.after ?? s.before).amount));
+  const marks = log.filter((l) => l.tbl === "provider_marks").map((l) => l.after ?? l.before);
+  const nameOf = (id) => one("SELECT name FROM partners WHERE id = ?", id)?.name;
+  const entry = !parts.length && first("partner_entries");
+  if (entry) parts.push(nameOf(entry.partner_id), { goods: "بضاعة", cash: "كاش من الجارور", payment: "سدد" }[entry.kind], entry.name && `${entry.quantity}× ${entry.name}`, m(entry.amount));
+  if (!parts.length && marks.length) parts.push(nameOf(marks.at(-1).partner_id) ?? "من المحل", `${new Set(marks.map((k) => k.provider + k.ref)).size} عملية`);
   if (parts.length) return parts.filter(Boolean).join(" · ");
   const debt = first("customer_debts"), spent = first("online_expenses") ?? first("expenses"), named = first("wanted_items") ?? first("contacts") ?? first("suppliers");
   if (debt) return [debt.customer_name, m(debt.amount)].filter(Boolean).join(" · ");
@@ -200,7 +205,9 @@ const TITLES = {
   "POST /pos/wanted": ["النواقص", SHOP], "DELETE /pos/wanted/:id": ["حذف من النواقص", SHOP], "POST /pos/wanted/skip": ["حذف من النواقص", SHOP],
   "POST /pos/repairs": ["استلام صيانة", SHOP], "PATCH /pos/repairs/:id": ["تعديل صيانة", SHOP], "POST /pos/repairs/:id/stage": ["حالة صيانة", SHOP], "POST /pos/repairs/:id/parts": ["قطعة لصيانة", SHOP],
   "DELETE /pos/repairs/:id/parts/:part": ["حذف قطعة من صيانة", SHOP], "POST /pos/repairs/:id/deliver": ["تسليم صيانة", SHOP], "POST /pos/repairs/:id/undo": ["إلغاء تسليم صيانة", SHOP], "POST /pos/repairs/:id/cancel": ["إلغاء صيانة", SHOP],
-  "POST /pos/services/count": ["جرد الخدمات", SHOP], "POST /pos/services/:id/reverse": ["إلغاء خدمة", SHOP],
+  "POST /pos/services/count": ["جرد الخدمات", SHOP], "POST /pos/services/mark": ["عمليات برا المحل", SHOP], "POST /pos/services/:id/reverse": ["إلغاء خدمة", SHOP],
+  "POST /pos/partners": ["أسماء أصحاب الحسابات", SHOP], "POST /pos/partners/:id": ["حساب مع المحل", SHOP], "DELETE /pos/partner-entries/:id": ["حذف من حساب مع المحل", SHOP],
+  "POST /pos/expenses": ["مصروف للمحل", SHOP], "DELETE /pos/expenses/:id": ["حذف مصروف للمحل", SHOP],
   "POST /pos/move": ["منتجات البرنامج القديم", SHOP], "POST /pos/products/:id/join": ["تبديل منتج", ""],
   "POST /pos/online-expenses": ["مصروف أونلاين", ONLINE], "DELETE /pos/online-expenses/:id": ["حذف مصروف أونلاين", ONLINE],
   "POST /pos/online-accounts/:id": ["حساب أونلاين", ONLINE], "PATCH /pos/online-entries/:id": ["تعديل حساب أونلاين", ONLINE], "DELETE /pos/online-entries/:id": ["حذف من حساب أونلاين", ONLINE],
