@@ -304,3 +304,28 @@ html {
     width: 64px;
   }
 }
+
+/* رأس المتجر: الاسم والكبسات الأربع بسطر واحد جوا الشاشة */
+@media (max-width: 620px) {
+  .store header .bar {
+    gap: 8px;
+  }
+  .store header .bar .spacer {
+    display: none;
+  }
+  .store header .bar .name {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .store header .store-shortcuts {
+    gap: 0;
+  }
+}
+@media (max-width: 380px) {
+  .store header .bar .name {
+    font-size: 16px;
+  }
+}
