@@ -51,8 +51,8 @@ function Login() {
   const [key, setK] = useState("");
   const [err, setErr] = useState("");
   return (
-    <div className="login">
-      <form className="card" onSubmit={async (e) => {
+    <main className="customer-auth">
+      <form className="customer-auth-card" onSubmit={async (e) => {
         e.preventDefault();
         if (sessionLogin) {
           try { await api.post("/login",{name:name.trim(),password:key}); }
@@ -65,15 +65,21 @@ function Login() {
         await refresh();
         setErr(sessionLogin?"تعذّر فتح حساب المحل":"المفتاح غلط — جرّب مرة ثانية");
       }}>
-        <img className="full-logo" src="/logo.webp" alt="TopLink Store"/>
-        <h2>تسجيل الدخول</h2>
-        {sessionLogin ? <input autoFocus required autoComplete="username" placeholder="اسم المستخدم" value={name} onChange={e=>setName(e.target.value)}/> :
-          <p className="muted">ادخل مفتاح المحل (API key)</p>}
-        <input type="password" required autoFocus={!sessionLogin} autoComplete="current-password" placeholder={sessionLogin?"كلمة المرور":"shk_..."} value={key} onChange={(e) => setK(e.target.value)} />
-        {err && <div className="error">{err}</div>}
-        <button className="primary">دخول</button>
+        <Link className="customer-auth-back" to="/">الرجوع للمتجر</Link>
+        <img className="customer-auth-logo" src="/logo.webp" alt="TopLink Store"/>
+        <h1>دخول إدارة المحل</h1>
+        <div className="customer-auth-form">
+          {sessionLogin && <label>اسم المستخدم
+            <input autoFocus required autoComplete="username" value={name} onChange={e=>setName(e.target.value)}/>
+          </label>}
+          <label>{sessionLogin ? "كلمة المرور" : "مفتاح المحل"}
+            <input type="password" required autoFocus={!sessionLogin} autoComplete="current-password" value={key} onChange={(e) => setK(e.target.value)} />
+          </label>
+          {err && <div className="error" role="alert">{err}</div>}
+          <button className="primary">دخول الإدارة</button>
+        </div>
       </form>
-    </div>
+    </main>
   );
 }
 
@@ -86,7 +92,11 @@ export default function App() {
   const missing=useWantedCount(!!me&&inShop);
   // الجهاز اللي بالمحل بيفتح دغري على نقطة البيع
   const nav=useNavigate();
-  useEffect(()=>{if(localStorage.getItem(MODE)==="shop"&&location.pathname==="/"&&!location.search)nav("/shop",{replace:true})},[]);
+  useEffect(() => {
+    if (me && localStorage.getItem(MODE) === "shop" && location.pathname === "/" && !location.search) {
+      nav("/shop", { replace: true });
+    }
+  }, [me, location.pathname, location.search, nav]);
   const enter=(mode:string)=>{localStorage.setItem(MODE,mode);setOpen(false)};
   const [dark,change]=useState(localStorage.getItem("theme")==="dark");
   // الوضع العاتم لصفحة الإدارة بس، والمتجر وتسجيل الدخول فاتحين دايماً
