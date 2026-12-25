@@ -9,6 +9,7 @@ import { allInShop, enough, getCustomerOrder, parseAreas, saveCustomerOrder } fr
 import { getShop } from "./business/shops.js";
 import { checkBill, enterBill, payBill, undoBill } from "./business/bot-bills.js";
 import { enterReturn, openReturns, settleReturn } from "./business/bot-returns.js";
+import { decidePayment, findPeople, payPerson, reportPayment, waitingPayments, workersForBot } from "./business/bot-payments.js";
 import { PLAIN } from "./business/inventory.js";
 import { onlineTwins } from "./business/twins.js";
 import { storeReport } from "./business/reports.js";
@@ -247,7 +248,9 @@ export function storeRoutes(router) {
   });
   // صورة فاتورة أو مرتجع من صاحب المحل. فيها أسعار تكلفة وديون الموردين: البوت بيعرضها على رقمه بس
   for (const [path, work] of [["bot-bills/check", checkBill], ["bot-bills/enter", enterBill], ["bot-bills/pay", payBill], ["bot-bills/undo", (shopId, body) => undoBill(shopId, body?.key)],
-    ["bot-returns/open", openReturns], ["bot-returns/enter", enterReturn], ["bot-returns/settle", settleReturn]])
+    ["bot-returns/open", openReturns], ["bot-returns/enter", enterReturn], ["bot-returns/settle", settleReturn],
+    ["bot-payments/workers", workersForBot], ["bot-payments/people", findPeople], ["bot-payments/pay", payPerson], ["bot-payments/report", reportPayment],
+    ["bot-payments/waiting", (shopId) => ({ payments: waitingPayments(shopId) })], ["bot-payments/decide", (shopId, body) => decidePayment(shopId, body, true)]])
     router.post("/" + path, botOnly, express.json({ limit: "256kb" }), (req, res) => {
       const shop = openShop();
       if (!shop) return res.status(503).json({ error: "المتجر غير متاح" });

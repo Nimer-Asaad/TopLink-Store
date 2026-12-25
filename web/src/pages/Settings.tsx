@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {Commerce} from "./Commerce";
 import { api } from "../api";
+import { Workers } from "./Workers";
 import { useShop } from "../shop";
 import { ErrorBox, Field, toast, useForm } from "../ui";
 
@@ -52,6 +53,7 @@ export default function Settings() {
       </div>
       <ErrorBox error={err} />
       <div className="actions"><button className="primary" onClick={save}>حفظ</button></div>
+      <Workers />
       <Commerce id={s.id}/>
     </>
   );

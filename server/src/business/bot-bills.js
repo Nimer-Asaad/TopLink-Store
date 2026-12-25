@@ -167,11 +167,11 @@ function remember(shopId, supplierId, productId, { written, code }) {
 }
 
 /** سند قبض من المورد: دفعة، ومعها خصم إذا مكتوب. bill_id = الفاتورة اللي اندفعت، إذا المبلغ بيوسعها */
-export function payBill(shopId, body) {
+export function payBill(shopId, body, title = "دفعة لمورد من الواتساب") {
   const { amount, discount = 0 } = body ?? {}, supplier = getSupplier(shopId, body?.supplier_id);
   if (!supplier?.active) throw fail(400, "المورد");
   if (!whole(amount, 1) || !whole(discount, 0)) throw fail(400, "المبلغ");
-  return once(shopId, body.key, "دفعة لمورد من الواتساب", () => {
+  return once(shopId, body.key, title, () => {
     const since = localDate(getShop(shopId).timezone, new Date(Date.now() - 3 * 86400_000));
     const same = one("SELECT local_date FROM supplier_ledger WHERE shop_id = ? AND supplier_id = ? AND kind = 'payment' AND ABS(amount - ?) < 0.01 AND local_date >= ? ORDER BY id DESC", shopId, supplier.id, amount / 100, since);
     if (same && body.again !== true) throw fail(409, "في دفعة بنفس المبلغ", { before: { where: "here", date: same.local_date, total: amount, exact: false } });

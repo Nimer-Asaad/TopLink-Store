@@ -632,6 +632,34 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
+// دفعات بيبلّغ عنها العمال للبوت (business/bot-payments.js). ما بتدخل بأي حساب قبل ما صاحب المحل يوافق. المبالغ بالأغورة
+db.exec(`
+  CREATE TABLE IF NOT EXISTS payment_workers (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (shop_id, phone)
+  );
+  CREATE TABLE IF NOT EXISTS payment_reports (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    key TEXT NOT NULL,
+    worker TEXT NOT NULL,
+    worker_phone TEXT NOT NULL,
+    kind TEXT NOT NULL, -- customer | supplier
+    ref TEXT NOT NULL,
+    name TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    discount INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'waiting', -- waiting | approved | refused
+    worker_told INTEGER NOT NULL DEFAULT 0,
+    decided_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (shop_id, key)
+  );
+`);
 // النواقص (business/wanted.js): منتج من عنا، ومين دخل لحاله لما خلص، وقديش كان موجود وقتها
 addColumn("wanted_items", "product_id", "INTEGER");
 addColumn("wanted_items", "auto", "INTEGER NOT NULL DEFAULT 0");
