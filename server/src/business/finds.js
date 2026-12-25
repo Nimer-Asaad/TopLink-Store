@@ -219,7 +219,7 @@ async function find(shopId, row) {
   let web = [];
   if (wants && !local.some((c) => c.exact)) {
     const month = localDate(getShop(shopId).timezone).slice(0, 7);
-    web = await webPictures(p.name, () => spend(shopId, "find_web", month, config.findMonthly, "month")).catch((e) => { throw e.over ? new Limit("month") : e; });
+    web = await webPictures(p.name, () => spend(shopId, "find_web", month, config.findMonthly, "month")).catch((e) => { throw e.over ? new Limit(e.over) : e; });
   }
   const mine = p.image_url?.startsWith(MINE) ? [{ url: p.image_url, title: "", mine: true }] : [], got = [], seen = new Set();
   await Promise.all([...mine, ...local, ...web.slice(0, MAX_WEB * 2)].map(async (c, at) => {

@@ -48,7 +48,7 @@ async function search(query) {
     method: "POST", signal: AbortSignal.timeout(20_000), headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.searchKey}` },
     body: JSON.stringify({ query, search_depth: "basic", max_results: 5, include_images: true }),
   });
-  if (!res.ok) throw Object.assign(new Error(`البحث ما ردّ (${res.status})`), { over: [429, 432, 433].includes(res.status) });
+  if (!res.ok) throw Object.assign(new Error(`البحث ما ردّ (${res.status})`), { over: { 429: "day", 432: "month", 433: "month" }[res.status] });
   const data = await res.json(), found = new Map();
   const add = (image, title, page) => {
     const url = typeof image === "string" ? image : image?.url;
