@@ -64,3 +64,13 @@ test("الشرح بيوصل الزبون لما ينعرض المنتج، وصا
   updateProduct(shop.id, id, { about: null });
   assert.equal(one("SELECT about FROM products WHERE id = ?", id).about, null);
 });
+
+test("الرسمة بتتبدّل بصورة حقيقية، وشرح صاحب المحل بيضل", () => {
+  const a = add("شاشة A14", { image_url: "/api/images/part-screen.jpg", about: "رسم" }), b = add("بطارية A14", { image_url: "/api/images/part-battery.jpg", about: "شرحي" });
+  const list = [{ id: a, name: "شاشة A14", image: "shop-2.webp", about: "مفصّل", was: "رسم" }, { id: b, name: "بطارية A14", image: "shop-2.webp", about: "مفصّل", was: "رسم" }];
+  assert.deepEqual(fillProducts(shop.id, list, { imagesDir, photosDir }), { pictures: 2, texts: 1, gone: 0, renamed: 0, kept: 0 });
+  assert.equal(getProduct(shop.id, a).about, "مفصّل");
+  assert.equal(getProduct(shop.id, b).about, "شرحي");
+  assert.equal(getProduct(shop.id, b).image_url, "/api/images/shop-2.webp");
+  assert.equal(fillProducts(shop.id, list, { imagesDir, photosDir }).pictures, 0);
+});
