@@ -1,14 +1,18 @@
 import { useState } from "react";
-import { ErrorBox, Modal, Skeleton, useLoad } from "../ui";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { ErrorBox, Skeleton, useLoad } from "../ui";
 import { call } from "./catalog";
 
 type Status = { account: { name: string; email: string } | null; google: boolean };
 
-export function CustomerAccount({ shop, close, googleError }: { shop: number; close: () => void; googleError: boolean }) {
+export function CustomerAccount() {
+  const { id: shop } = useParams();
+  const [params] = useSearchParams();
   const { data, error, reload } = useLoad(() => call<Status>("customer/status/" + shop));
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(googleError ? "تعذّر تسجيل الدخول عبر Google" : "");
+  const [message, setMessage] = useState(params.get("google") === "error" ? "تعذّر تسجيل الدخول عبر Google. جرّب مرة ثانية." : "");
   async function submit(path: string, body: object) {
     setBusy(true);
     setMessage("");
@@ -19,7 +23,11 @@ export function CustomerAccount({ shop, close, googleError }: { shop: number; cl
       setMessage((e as Error).message);
     } finally { setBusy(false); }
   }
-  return <Modal title={data?.account ? "حسابي" : register ? "إنشاء حساب" : "تسجيل الدخول"} onClose={close}>
+  return <main className="customer-auth">
+    <section className="customer-auth-card" aria-labelledby="customer-auth-title">
+    <Link className="customer-auth-back" to={"/store/" + shop}><ArrowRight size={17} /> ارجع للمتجر</Link>
+    <img className="customer-auth-logo" src="/logo.webp" alt="TopLink Store" />
+    <h1 id="customer-auth-title">{data?.account ? "حسابي" : register ? "إنشاء حساب زبون" : "تسجيل دخول الزبائن"}</h1>
     <ErrorBox error={error || message} />
     {!data && !error && <Skeleton />}
     {data?.account && <>
@@ -27,20 +35,27 @@ export function CustomerAccount({ shop, close, googleError }: { shop: number; cl
       <button disabled={busy} onClick={() => void submit("logout", {})}>تسجيل الخروج</button>
     </>}
     {data && !data.account && <>
-      <form className="form" onSubmit={event => {
+      <form className="customer-auth-form" onSubmit={event => {
         event.preventDefault();
         const values = Object.fromEntries(new FormData(event.currentTarget));
         void submit((register ? "register/" : "login/") + shop, values);
       }}>
         {register && <label>اسمك <input name="name" autoComplete="name" required maxLength={80} /></label>}
-        <label>الإيميل <input name="email" type="email" autoComplete="email" dir="ltr" required maxLength={254} /></label>
+        <label>البريد الإلكتروني <input name="email" type="email" autoComplete={register ? "email" : "username"} dir="ltr" placeholder="name@example.com" required maxLength={254} /></label>
         <label>كلمة المرور <input name="password" type="password" required minLength={10} maxLength={128} autoComplete={register ? "new-password" : "current-password"} /></label>
         <button className="primary" disabled={busy}>{register ? "إنشاء الحساب" : "دخول"}</button>
       </form>
-      <button type="button" disabled={busy} onClick={() => { setRegister(!register); setMessage(""); }}>
-        {register ? "عندي حساب" : "إنشاء حساب جديد"}
-      </button>
-      {data.google && <p><a href={"/api/public/customer/google/start/" + shop}>الدخول عن طريق Google</a></p>}
+      {data.google && <>
+        <div className="customer-auth-divider">أو</div>
+        <a className="customer-google" href={"/api/public/customer/google/start/" + shop}>المتابعة باستخدام Google</a>
+      </>}
+      <div className="customer-auth-switch">
+        {register ? "عندك حساب؟" : "ما عندك حساب؟"}{" "}
+        <button type="button" disabled={busy} onClick={() => { setRegister(!register); setMessage(""); }}>
+          {register ? "سجّل دخول" : "أنشئ حساب"}
+        </button>
+      </div>
     </>}
-  </Modal>;
+    </section>
+  </main>;
 }

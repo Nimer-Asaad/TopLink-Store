@@ -621,6 +621,55 @@ details summary {
 .modal .grid > .card{overflow-x:auto}
 
 /* ---------- المتجر العام ---------- */
+.customer-auth {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 15% 0%, #294b82, var(--navy) 65%);
+  padding: 24px 16px;
+}
+.customer-auth-card {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 440px);
+  padding: clamp(20px, 5vw, 32px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 18px 42px #070e2450;
+}
+.customer-auth-card h1 { margin: 0; font-size: 26px; }
+.customer-auth-logo { width: 82px; height: 82px; border-radius: 50%; margin-inline: auto; }
+.customer-auth-back { display: flex; align-items: center; gap: 6px; width: max-content; }
+.customer-auth-form, .customer-auth-form label { display: grid; gap: 7px; }
+.customer-auth-form { gap: 13px; }
+.customer-auth-form input,
+.customer-auth-form button { min-height: 44px; width: 100%; }
+.customer-auth-divider {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--muted);
+}
+.customer-auth-divider::before, .customer-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.customer-google {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--ink);
+  font-weight: 700;
+}
+.customer-google:hover { background: var(--tint); }
+.customer-auth-switch { text-align: center; color: var(--muted); }
+.customer-auth-switch button { border: 0; color: var(--primary); padding: 4px 6px; }
+.customer-auth :is(a, button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .store header {
   background: #101c35;
   border-bottom: 1px solid #243757;

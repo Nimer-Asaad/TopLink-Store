@@ -1,6 +1,6 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Banknote, Clock, Heart, Truck, MessageCircle, Search, ShoppingCart, SlidersHorizontal, UserRound } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, getKey, sessionLogin } from "../api";
 import {Modal} from "../ui";
 import {Library,Strip,Comparison,Tools,Related,Ratings,Promotions,useIds,track,terms,matches} from "./Discovery";
@@ -11,7 +11,6 @@ import { appear, Banner, BannerProducts, Brands, flyToBasket, WhatsappButton } f
 import { call, canBuy, COPY, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
 import { Pager } from "./Pager";
 import { ProductDialog } from "./ProductDialog";
-import { CustomerAccount } from "./CustomerAccount";
 
 const PER_PAGE = 24;
 type Account = { to: string; label: string } | null;
@@ -66,7 +65,6 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
   const wanted = useDeferredValue(q);
   // القسم والصفحة والمنتج المفتوح بالرابط: زر الرجوع بيرجّع خطوة، والرابط بينبعت لأي حدا
   const [params] = useSearchParams();
-  const [showAccount, setShowAccount] = useState(params.has("account"));
   const category = params.get("c") ?? "";
   const sub = params.get("s") ?? "";
   const code = params.get("p");
@@ -147,6 +145,10 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
     const card = cards.find((entry) => entry.category === name && entry.image && entry.items.some(canBuy));
     return card ? [card] : [];
   });
+  if (params.has("account")) {
+    const result = params.get("account") === "error" ? "?google=error" : "";
+    return <Navigate replace to={`/store/${shop.id}/account${result}`} />;
+  }
 
   return (
     <div className="store">
@@ -157,7 +159,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
           <div className="store-shortcuts">
             {account?.to === ADMIN.to
               ? <Link to={account.to} aria-label={account.label} title={account.label}><UserRound size={22} /></Link>
-              : <button onClick={() => setShowAccount(true)} aria-label="حساب الزبون" title="حساب الزبون"><UserRound size={22} /></button>}
+              : <Link to={`/store/${shop.id}/account`} aria-label="حساب الزبون" title="حساب الزبون"><UserRound size={22} /></Link>}
             <button type="button" aria-label={`المفضلة، ${fav.length} منتج`} title="المفضلة" onClick={() => show("المفضلة")}><Heart size={22} /></button>
             <button className="basket" aria-label={`السلة، ${pieces} قطعة`} title="السلة" onClick={() => setShowBasket(true)}>
               <ShoppingCart size={22} /><span className="count" aria-hidden="true">{pieces}</span>
@@ -276,10 +278,6 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
       )}
       {shop.whatsapp && <WhatsappButton phone={shop.whatsapp} />}
       {showBasket && <BasketDialog shop={shop} lines={lines} basket={basket} reload={reload} onClose={() => setShowBasket(false)} />}
-      {showAccount && <CustomerAccount shop={shop.id} googleError={params.get("account") === "error"} close={() => {
-        setShowAccount(false);
-        if (params.has("account")) go({ account: "" }, true);
-      }} />}
     </div>
   );
 }
