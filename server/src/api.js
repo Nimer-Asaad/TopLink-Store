@@ -130,8 +130,15 @@ export function apiRouter() {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
       "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",
       "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled",
-      "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name", "sell_short"];
+      "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name", "sell_short",
+      "meta_pixel_id", "tiktok_pixel_id"];
     const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
+    for (const key of ["meta_pixel_id", "tiktok_pixel_id"]) {
+      if (!(key in patch)) continue;
+      const clean = typeof patch[key] === "string" ? patch[key].trim() : "";
+      if (clean && !/^[a-zA-Z0-9_-]{4,64}$/.test(clean)) throw new Error("معرّف البيكسل غير صالح");
+      patch[key] = clean || null;
+    }
     parseAreas(patch.delivery_areas); // بيرفض السطر الغلط قبل الحفظ
     return { shop: publicShop(updateShop(req.shop.id, patch)) };
   }));

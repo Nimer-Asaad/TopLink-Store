@@ -90,25 +90,64 @@ export function Strip({ list, shop, open, title }: StripProps) {
     </section>
   ) : null;
 }
-const pairs = [
-  [/شاحن|بوربانك|باوربانك/, /كيبل|كابل/],
-  [/كيبل|كابل/, /شاحن|بوربانك/],
-  [/ماوس|كيبورد|لابتوب/, /ماوس|كيبورد|ستاند لابتوب/],
-  [/هاتف|ايفون|آيفون/, /شاحن|سماعة|بوربانك/],
-  [/سماعة|سماعات/, /شاحن|بوربانك/],
-  [/كاميرا/, /ذاكرة|ميموري/],
-  [/راوتر|سويتش/, /كيبل شبك|كيبل انترنت/],
+const PAIRS: [RegExp, RegExp][] = [
+  [/كفر|غطاء|جراب|\bcase\b/i, /لزق|حماية شاشة|زجاج|glass|screen|حماية كاميرا/i],
+  [/لزق|حماية شاشة|زجاج|glass|screen/i, /كفر|غطاء|جراب|\bcase\b/i],
+  [/شاحن|شواحن|charger|بوربانك|باوربانك|power\s?bank/i, /كيبل|كابل|cable/i],
+  [/كيبل|كابل|cable/i, /شاحن|شواحن|charger|بوربانك|باوربانك|power\s?bank/i],
+  [/سماعة|سماعات|ايربودز|airpods|earbuds|headphone/i, /شاحن|بوربانك|باوربانك|كفر|كيبل/i],
+  [/هاتف|ايفون|آيفون|سامسونج|شاومي|موبايل|iphone|samsung|xiaomi/i, /كفر|لزق|حماية شاشة|شاحن|سماعة/i],
+  [/مايك|mic|كاميرا|جيمبل|gimbal/i, /ستاند|ترايبود|كيبل|ذاكرة|ميموري|mic|مايك/i],
+  [/ماوس|كيبورد|لابتوب|mouse|keyboard|laptop/i, /ماوس|كيبورد|ستاند|باد|كيبل/i],
+  [/راوتر|سويتش|router/i, /كيبل شبك|كيبل انترنت|cat6|network/i],
 ];
+
+const cardText = (c: Card) => plain(`${c.name} ${c.category} ${c.subcategory}`);
+
+export function complementaryCards(targets: Card[], cards: Card[], shop: Shop, excludeIds: Set<string>, limit = 6): Card[] {
+  const pool = cards.filter((c) => !excludeIds.has(c.id) && c.image && c.items.some(canBuy));
+  const picked: Card[] = [];
+  const seen = new Set<string>();
+  const add = (list: Card[]) => {
+    for (const c of list) {
+      if (picked.length >= limit) break;
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      picked.push(c);
+    }
+  };
+  // 1. قواعد العرض المزدوج من إعدادات المتجر (إن وجدت)
+  const { pairA, pairB } = shop.offers ?? {};
+  if (pairA && pairB) {
+    const cats = new Set(targets.map((t) => t.category));
+    if (cats.has(pairA)) add(pool.filter((c) => c.category === pairB));
+    if (cats.has(pairB)) add(pool.filter((c) => c.category === pairA));
+  }
+  // 2. القواعد الذكية للمنتجات المكملة (كفر + لزقة، شاحن + كيبل، إلخ)
+  for (const target of targets) {
+    const text = cardText(target);
+    const head = plain(target.name).split(" ")[0];
+    for (const [when, want] of PAIRS) {
+      if (when.test(text)) {
+        add(pool.filter((c) => want.test(cardText(c)) && !plain(c.name).startsWith(head)));
+      }
+    }
+  }
+  return picked.slice(0, limit);
+}
+
 export function Related({
   card,
   cards,
   shop,
   open,
+  onQuickAdd,
 }: {
   card: Card;
   cards: Card[];
   shop: Shop;
   open: StripProps["open"];
+  onQuickAdd?: (c: Card) => void;
 }) {
   const pool = cards.filter((c) => c.id !== card.id && c.items.some(canBuy));
   const head = plain(card.name).split(" ")[0];
@@ -120,14 +159,35 @@ export function Related({
     .filter((c) => score(c) >= 2)
     .sort((a, b) => score(b) - score(a))
     .slice(0, 6);
-  const partner = pairs.find(([r]) => r.test(card.name))?.[1];
-  const extra = pool
-    .filter((c) => partner?.test(c.name) && !similar.includes(c) && !plain(c.name).startsWith(head))
-    .slice(0, 6);
+  const exclude = new Set([card.id, ...similar.map((c) => c.id)]);
+  const extra = complementaryCards([card], cards, shop, exclude, 6);
   return (
     <>
+      {extra.length > 0 && (
+        <section className="discovery fbt-section">
+          <h3>يُشترى معه عادةً</h3>
+          <div className="rail fbt-rail">
+            {extra.map((c) => {
+              const range = priceRange(c);
+              return (
+                <article key={c.id} className="fbt-card">
+                  <button type="button" className="fbt-open" onClick={() => open(c)}>
+                    <Picture url={c.image} name={c.name} />
+                    <span>{c.name}</span>
+                    <b>{range ? money(range.from, shop.currency) : "غير متوفر"}</b>
+                  </button>
+                  {onQuickAdd && (
+                    <button type="button" className="fbt-add" onClick={() => onQuickAdd(c)}>
+                      + أضف للسلة
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <Strip title="منتجات مشابهة" list={similar} shop={shop} open={open} />
-      <Strip title="قد تحتاج أيضاً" list={extra} shop={shop} open={open} />
     </>
   );
 }

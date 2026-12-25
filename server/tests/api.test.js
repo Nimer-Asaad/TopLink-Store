@@ -60,9 +60,40 @@ test("حساب الزبون منفصل عن المالك، والإيقاف يل
   assert.equal(stats.days.length, 30);
   const banner = await api("POST", "/store-banner", { products: [], seconds: 8 });
   assert.equal(banner.seconds, 8);
+  await api("PATCH", "/shop", { meta_pixel_id: "123456789012345", tiktok_pixel_id: "CTESTPIXEL1234" });
+  const badPixel = await fetch(base + "/shop", {
+    method: "PATCH", headers: H, body: JSON.stringify({ meta_pixel_id: "<script>alert(1)</script>" }),
+  });
+  assert.equal(badPixel.status, 400);
   const catalog = await (await fetch(base + "/public/catalog/" + shop.id)).json();
   assert.equal(catalog.shop.banner.seconds, 8);
-  await api("PATCH", "/shop", { catalog_enabled: 0 });
+  assert.equal(catalog.shop.meta_pixel_id, "123456789012345");
+  assert.equal(catalog.shop.tiktok_pixel_id, "CTESTPIXEL1234");
+  await api("PATCH", "/shop", { catalog_enabled: 0, meta_pixel_id: "", tiktok_pixel_id: "" });
+});
+
+test("تتبع الطلب العام يطلب رقم الطلب والجوال ويعرض المرحلة الحالية فقط", async () => {
+  const s = createShop({ name: "متجر التتبع", owner_phone: "970599000099" });
+  const sh = { Authorization: `Bearer ${s.api_key}`, "Content-Type": "application/json" };
+  const sApi = async (m, u, b) => (await fetch(base + u, { method: m, headers: sh, body: b && JSON.stringify(b) })).json();
+  await sApi("PATCH", "/shop", { catalog_enabled: 1 });
+  const item = await sApi("POST", "/products", { name: "كيبل فحص", sell_price: 25, cost_price: 10, quantity: 3, online: 1 });
+  const placed = await (await fetch(base + "/public/orders/" + s.id, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key: crypto.randomUUID(), name: "نور", phone: "0599222333", address: "نابلس", total: 2500, items: [{ id: "p" + item.id, qty: 1 }] }),
+  })).json();
+  const trackReq = (body) => fetch(base + `/public/extra/${s.id}/order-status`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.equal((await trackReq({ id: placed.id, phone: "0599000000" })).status, 404);
+  const tracked = await (await trackReq({ id: placed.id, phone: "0599 222-333" })).json();
+  assert.equal(tracked.id, placed.id);
+  assert.equal(tracked.status, "pending");
+  assert.equal(tracked.total, 2500);
+  assert.equal(tracked.items[0].name, "كيبل فحص");
+  await sApi("POST", `/customer-orders/${placed.id}/move`, { status: "shipped" });
+  const shipped = await (await trackReq({ id: placed.id, phone: "0599222333" })).json();
+  assert.equal(shipped.status, "shipped");
 });
 
 test("منتج بباركود → بيعة بدين → دفعة → تقرير", async () => {

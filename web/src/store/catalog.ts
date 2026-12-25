@@ -18,6 +18,7 @@ export interface Offers {best:string[];free:number;category:string;sale:number;e
 export interface Shop {
   offers?: Offers;
   banner?: { products: string[]; seconds: number; slides?: Record<string, string[]> };
+  meta_pixel_id?: string | null; tiktok_pixel_id?: string | null;
   id: number; name: string; currency: string; whatsapp: string | null; contact: string | null; hours: string | null; areas: { name: string; fee: number; when: string | null }[];
 }
 export interface Catalog { shop: Shop; cards: Card[] }

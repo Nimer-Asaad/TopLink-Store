@@ -68,12 +68,39 @@ export function saveBanner(id, { products, seconds, slide = "intro" }) {
 export function openShop(id) {
   const shop = one(
     `SELECT id, name, currency, COALESCE(NULLIF(store_whatsapp,''), receipt_phone) AS whatsapp, store_contact AS contact,
-       store_hours AS hours, delivery_areas FROM shops
+       store_hours AS hours, delivery_areas, meta_pixel_id, tiktok_pixel_id FROM shops
      WHERE catalog_enabled = 1 AND (? IS NULL OR id = ?) ORDER BY id = ? DESC, id LIMIT 1`,
     id ?? null, id ?? null, Number(process.env.POS_SHOP_ID || 0));
   if (!shop) return null;
   const { delivery_areas, ...rest } = shop;
   return { ...rest, areas: parseAreas(delivery_areas).map((a) => ({ name: a.name, fee: agorot(a.fee), when: a.when })) };
+}
+
+/** تتبع حالة الطلب للزبون برقم الطلب + رقم الجوال فقط (بدون كشف التكلفة أو الملاحظات الخاصة) */
+export function trackOrder(shopId, body) {
+  const id = Number(body?.id);
+  const phone = customerPhone(typeof body?.phone === "string" ? body.phone.trim() : "");
+  if (!Number.isInteger(id) || id < 1 || !phone) {
+    throw Object.assign(new Error("أدخل رقم الطلب ورقم الجوال بشكل صحيح"), { status: 400 });
+  }
+  const order = one(
+    `SELECT id, status, items, total, area, created_at, updated_at FROM customer_orders
+     WHERE shop_id = ? AND id = ? AND customer_phone = ?`,
+    shopId, id, phone,
+  );
+  if (!order) throw Object.assign(new Error("ما لقينا طلب بهالرقم والجوال"), { status: 404 });
+  const items = JSON.parse(order.items || "[]").map((i) => ({ name: i.name, quantity: i.quantity }));
+  const notes = all("SELECT text, created_at FROM order_notes WHERE order_id = ? AND send = 1 ORDER BY id", order.id);
+  return {
+    id: order.id,
+    status: order.status,
+    total: agorot(order.total),
+    area: order.area || null,
+    created_at: order.created_at,
+    updated_at: order.updated_at,
+    items,
+    notes,
+  };
 }
 
 const publicPhoto = (url) => url.replace("/api/product-photo/", "/api/public/photo/");
@@ -331,6 +358,7 @@ export function storeRoutes(router) {
         case "track": record(shop.id,b.kind,b.label);break;
         case "review": review(shop.id,b);break;
         case "reviews": return res.json(publicReviews(shop.id,b.card));
+        case "order-status": return res.json(trackOrder(shop.id, b));
         default:return res.sendStatus(404);
       }
       res.json({ok:true});

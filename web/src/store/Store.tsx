@@ -1,5 +1,5 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Banknote, Clock, Heart, Truck, MessageCircle, Search, ShoppingCart, SlidersHorizontal, UserRound } from "lucide-react";
+import { ArrowUp, Banknote, Clock, Heart, Package, Truck, MessageCircle, Search, ShoppingCart, SlidersHorizontal, UserRound } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, getKey, sessionLogin } from "../api";
 import {Modal} from "../ui";
@@ -9,7 +9,9 @@ import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
 import { appear, Banner, BannerProducts, Brands, flyToBasket, WhatsappButton } from "./Highlights";
 import { call, canBuy, COPY, coverProducts, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
+import { getSavedOrders, OrderTrackerModal, rememberOrder, type SavedOrder } from "./OrderTracker";
 import { Pager } from "./Pager";
+import { initPixels, trackPixel } from "./pixels";
 import { ProductDialog } from "./ProductDialog";
 
 const PER_PAGE = 24;
@@ -56,6 +58,14 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
     }
     track(shop.id, "visit", "store");
   }, [shop.id]);
+  useEffect(() => {
+    initPixels(shop.meta_pixel_id, shop.tiktok_pixel_id);
+  }, [shop.meta_pixel_id, shop.tiktok_pixel_id]);
+  const [savedOrders, setSavedOrders] = useState<SavedOrder[]>(() => getSavedOrders(shop.id));
+  const [showTracker, setShowTracker] = useState(false);
+  const saveOrder = useCallback((order: SavedOrder) => {
+    setSavedOrders(rememberOrder(shop.id, order));
+  }, [shop.id]);
   const basket = useBasket(shop.id);
   const [fav,favorite]=useIds("favorites:"+shop.id),[recent,remember]=useIds("recent:"+shop.id),[compare,versus]=useIds("compare:"+shop.id);
   const [panel,show]=useState("");
@@ -79,6 +89,20 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
   const [showBasket, setShowBasket] = useState(false);
   const open = useMemo(() => (code ? cards.find((c) => c.items.some((i) => i.id === code)) : undefined), [cards, code]);
   const setOpen = useCallback((c: Card) => go({ p: (c.items.find(canBuy) ?? c.items[0]).id }), [go]);
+  const quickAdd = useCallback((card: Card) => {
+    const buyable = card.items.filter(canBuy);
+    if (buyable.length !== 1) {
+      setShowBasket(false);
+      setOpen(card);
+      return;
+    }
+    const item = buyable[0];
+    flyToBasket();
+    track(shop.id, "add", card.id);
+    trackPixel("AddToCart", { id: card.id, name: card.name, value: item.price ?? undefined, currency: shop.currency, items: 1 });
+    basket.add(item.id, 1);
+    toast("✅ انضاف للسلة");
+  }, [basket, setOpen, shop.currency, shop.id]);
   useEffect(() => { document.title = open?.name ?? shop.name; }, [open, shop]);
   // المنتج اللي انفتح من المتجر بيرجع لمكانه، واللي انفتح من رابط بيضل بالمتجر
   const close = () => { if (inside) void navigate(-1); else go({ p: "" }, true); };
@@ -86,6 +110,8 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
   useEffect(()=>{
    if(!open)return;
    remember(old=>[open.id,...old.filter(id=>id!==open.id)].slice(0,15));
+   const price = priceRange(open)?.from;
+   trackPixel("ViewContent", { id: open.id, name: open.name, value: price, currency: shop.currency });
    const t=setTimeout(()=>track(shop.id,"view",open.id),400);return()=>clearTimeout(t);
   },[open?.id,shop.id]);
   const categories = useMemo(() => [...new Set(cards.map((c) => c.category))], [cards]);
@@ -156,6 +182,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
             {account?.to === ADMIN.to
               ? <Link to={account.to} aria-label={account.label} title={account.label}><UserRound size={22} /></Link>
               : <Link to={`/store/${shop.id}/account`} aria-label="حسابي" title="حسابي"><UserRound size={22} /></Link>}
+            <button type="button" aria-label="تتبع طلبك" title="تتبع طلبك" onClick={() => setShowTracker(true)}><Package size={22} /></button>
             <button type="button" aria-label={`المفضلة، ${fav.length} منتج`} title="المفضلة" onClick={() => show("المفضلة")}><Heart size={22} /></button>
             <button className="basket" aria-label={`السلة، ${pieces} قطعة`} title="السلة" onClick={() => setShowBasket(true)}>
               <ShoppingCart size={22} /><span className="count" aria-hidden="true">{pieces}</span>
@@ -167,6 +194,13 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         {subs.length > 1 && chips(subs, sub, (s) => { go({ s, page: "" }); window.scrollTo(0, 0); })}
       </header>
       <main>
+        {savedOrders.length > 0 && (
+          <button type="button" className="track-active-pill" onClick={() => setShowTracker(true)}>
+            <span className="track-live-dot" aria-hidden="true" />
+            <Truck size={18} />
+            <span>تابع حالة طلبك <b>#{savedOrders[0].id}</b></span>
+          </button>
+        )}
         <Library fav={fav.length} recent={recent.length} compare={compare.length} show={show}/>
         {panel==="المقارنة"?<Comparison key={compare.join()} list={from(compare)} shop={shop} open={c=>{show("");setOpen(c)}} onClose={()=>show("")} remove={id=>versus(compare.filter(x=>x!==id))}/>:panel&&<Modal title={panel} onClose={()=>show("")} wide>{library.length?<Strip title="" list={library} shop={shop} open={c=>{show("");setOpen(c)}}/>:<p>{panel==="المفضلة"?"اضغط القلب داخل المنتج لحفظه هنا.":"المنتجات التي تفتحها تظهر هنا."}</p>}</Modal>}
         {browsing && <Banner cards={cards} shop={shop} open={setOpen} choose={choose} intro={<div className="store-hero">
@@ -179,6 +213,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         {browsing && (
           <div className="store-benefits">
             <span><Banknote size={20} /> الدفع نقداً عند الاستلام</span>
+            <button type="button" className="benefit-btn" onClick={() => setShowTracker(true)}><Package size={20} /> تتبع طلبك</button>
             {shop.areas.length > 0 && <a href="#delivery"><Truck size={20} /> مناطق التوصيل والأسعار</a>}
             {shop.whatsapp && <a href={`https://wa.me/${shop.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={20} /> اسألنا بالواتساب</a>}
           </div>
@@ -263,17 +298,38 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
           versus={()=>{if(compare.includes(open.id)){versus(compare.filter(x=>x!==open.id));return}
            if(compare.length===2){toast("أزل أحد المنتجين من المقارنة أولاً");return}
            versus([...compare,open.id]);if(compare.length===1){go({p:""},true);show("المقارنة")}else toast("اختر منتجاً ثانياً للمقارنة")}}/>}
-          extra={<><Ratings shop={shop} card={open}/><Related card={open} cards={cards} shop={shop} open={c=>go({p:(c.items.find(canBuy)??c.items[0]).id},true)}/></>}
+          extra={<><Ratings shop={shop} card={open}/><Related card={open} cards={cards} shop={shop} open={c=>go({p:(c.items.find(canBuy)??c.items[0]).id},true)} onQuickAdd={quickAdd}/></>}
           onClose={close} onAdd={(item, qty) => {
           flyToBasket();
           track(shop.id,"add",open.id);
+          trackPixel("AddToCart", { id: open.id, name: open.name, value: item.price !== null ? item.price * qty : undefined, currency: shop.currency, items: qty });
           basket.add(item.id, qty);
           close();
           toast("✅ انضاف للسلة");
         }} />
       )}
       {shop.whatsapp && <WhatsappButton phone={shop.whatsapp} />}
-      {showBasket && <BasketDialog shop={shop} lines={lines} basket={basket} reload={reload} onClose={() => setShowBasket(false)} />}
+      {showBasket && (
+        <BasketDialog
+          shop={shop}
+          cards={cards}
+          lines={lines}
+          basket={basket}
+          reload={reload}
+          onQuickAdd={quickAdd}
+          onOpenProduct={setOpen}
+          onOrderPlaced={saveOrder}
+          onClose={() => setShowBasket(false)}
+        />
+      )}
+      {showTracker && (
+        <OrderTrackerModal
+          shop={shop}
+          saved={savedOrders}
+          onRemember={saveOrder}
+          onClose={() => setShowTracker(false)}
+        />
+      )}
     </div>
   );
 }
