@@ -10,7 +10,7 @@ process.env.IMAGES_DIR = path.join(dir, "images");
 process.env.SIMULATE = "true";
 const { createShop } = await import("../src/business/shops.js");
 const { run, one } = await import("../src/db.js");
-const { connect, quote, rules, saveRules, review, offers, sync, dashboard, moderate, publicReviews, withSale } = await import("../src/commerce.js");
+const { connect, quote, rules, saveRules, review, offers, sync, dashboard, moderate, seenAlerts, publicReviews, withSale } = await import("../src/commerce.js");
 const { placeWebOrder } = await import("../src/store.js");
 const { id } = createShop({ name: "Test", owner_phone: "970599000009" });
 const shop = { id, areas: [{ name: "A", fee: 2000 }] };
@@ -90,6 +90,24 @@ test("minimum profit hides the cost, bot catalogue carries the sale", () => {
   assert.throws(() => saveRules(id, { ...rules(id), margin: -1 }));
   run("UPDATE products SET cost_price=70 WHERE name='first'");
   saveRules(id, before);
+});
+test("cost notice leaves after it was opened and returns only for newer changes", () => {
+  const add = (shop, name) => run("INSERT INTO cost_alerts(shop,name,previous,current) VALUES(?,?,8,7)", shop, name);
+  add(id, "one");
+  add(id, "two");
+  const { alerts, unseen_alerts } = dashboard(id);
+  assert.equal(unseen_alerts, 2);
+  add(id, "came while the page was open");
+  seenAlerts(id, alerts[0].id);
+  assert.equal(dashboard(id).unseen_alerts, 1);
+  seenAlerts(id, dashboard(id).alerts[0].id);
+  seenAlerts(id, alerts[0].id);
+  add(id + 1, "other shop");
+  assert.equal(dashboard(id).unseen_alerts, 0);
+  assert.equal(dashboard(id).alerts.length, 3);
+  assert.throws(() => seenAlerts(id, "x"));
+  run("DELETE FROM cost_alerts");
+  run("DELETE FROM cost_alerts_seen");
 });
 test("failed login preserves session, failed sync preserves products", async () => {
   const before = global.fetch;

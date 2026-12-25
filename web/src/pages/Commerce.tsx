@@ -32,7 +32,8 @@ type Stats = {
   rules: Rules;
   metrics: Record<string, { label: string; hits: number }[]>;
   reviews: { order_id: number; card: string; stars: number; body: string; approved: 0 | 1; customer_name: string | null }[];
-  alerts: { name: string; previous: number; current: number; changed: string }[];
+  unseen_alerts: number;
+  alerts: { id: number; name: string; previous: number; current: number; changed: string }[];
   losses: { name: string; cost_price: number; sell_price: number }[];
   ovi: OviState;
   logix: LogixState;
@@ -58,7 +59,7 @@ export function Commerce({ id }: { id: number }) {
       .catch(() => {});
   }, [id]);
   useEffect(() => {
-    if (stats && ["#atoz", "#ovi", "#logix", "#reviews"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    if (stats && ["#atoz", "#ovi", "#logix", "#reviews", "#alerts"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
   }, [!!stats]);
   useEffect(() => {
     const t = setInterval(load, stats?.running || stats?.ovi.running || stats?.logix.running ? 5000 : 60000);
@@ -156,7 +157,15 @@ export function Commerce({ id }: { id: number }) {
           {save}
         </div>
         {err && <p className="error">{err}</p>}
-        <details>
+        <details
+          id="alerts"
+          open={location.hash === "#alerts" || undefined}
+          onToggle={(e) => {
+            // بعد ما ينفتحوا بيختفي التنبيه من الرئيسية لحد ما يتغيّر سعر جديد
+            if (e.currentTarget.open && stats.unseen_alerts)
+              void api.post<Stats>("/commerce/alerts-seen", { last: stats.alerts[0].id }).then(set).catch(() => {});
+          }}
+        >
           <summary>أسعار جملة تغيّرت وتحدّثت لحالها ({stats.alerts.length})</summary>
           {!!stats.alerts.length && (
             <p>

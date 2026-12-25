@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS cost_alerts(shop INTEGER, name TEXT, previous REAL, c
 // التقييم بينعرض للزباين بعد موافقة صاحب المتجر
 if (!all("PRAGMA table_info(store_reviews)").some((c) => c.name === "approved"))
   db.exec("ALTER TABLE store_reviews ADD COLUMN approved INTEGER NOT NULL DEFAULT 0");
+// آخر تنبيه جملة شافه صاحب المتجر. اللي قبل ما ينضاف الجدول انشافوا.
+if (!one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cost_alerts_seen'"))
+  db.exec(`CREATE TABLE cost_alerts_seen(shop INTEGER PRIMARY KEY, last INTEGER NOT NULL);
+    INSERT INTO cost_alerts_seen SELECT shop, MAX(rowid) FROM cost_alerts GROUP BY shop;`);
 const defaults = {
   free: 0,
   code: "",
@@ -218,6 +222,11 @@ export function moderate(shop, { order_id, card, action }) {
   );
   if (!changes) throw Error("التقييم غير موجود");
 }
+/** last = أحدث تنبيه كان ظاهر قدامه، فاللي بيجي وهو فاتح الصفحة بيضل جديد */
+export function seenAlerts(shop, last) {
+  if (!Number.isSafeInteger(last) || last < 0) throw Error("التنبيه غير معروف");
+  run("INSERT INTO cost_alerts_seen VALUES(?,?) ON CONFLICT(shop) DO UPDATE SET last=MAX(last,excluded.last)", shop, last);
+}
 const running = new Set(),
   attempts = new Map();
 export function dashboard(id) {
@@ -237,7 +246,12 @@ export function dashboard(id) {
       "SELECT r.order_id,r.card,r.stars,r.body,r.approved,o.customer_name FROM store_reviews r LEFT JOIN customer_orders o ON o.id=r.order_id WHERE r.shop=? ORDER BY r.approved,r.rowid DESC LIMIT 100",
       id,
     ),
-    alerts: all("SELECT * FROM cost_alerts WHERE shop=? ORDER BY rowid DESC LIMIT 30", id),
+    unseen_alerts: one(
+      "SELECT COUNT(*) n FROM cost_alerts WHERE shop=? AND rowid>COALESCE((SELECT last FROM cost_alerts_seen WHERE shop=?),0)",
+      id,
+      id,
+    ).n,
+    alerts: all("SELECT rowid AS id,* FROM cost_alerts WHERE shop=? ORDER BY rowid DESC LIMIT 30", id),
     losses: all(
       "SELECT name,cost_price,sell_price FROM products WHERE shop_id=? AND active=1 AND online=1 AND cost_price>sell_price ORDER BY cost_price-sell_price DESC LIMIT 30",
       id,

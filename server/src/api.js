@@ -1,6 +1,6 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
-import {connect,dashboard as offersPage,moderate,saveRules,sync} from "./commerce.js";
+import {connect,dashboard as offersPage,moderate,saveRules,seenAlerts,sync} from "./commerce.js";
 import { connectLogix, decideLogix, disconnectLogix, logixStatus, refreshLogix } from "./logix-sync.js";
 import { connectOvi, decideOvi, disconnectOvi, oviStatus, refreshOvi } from "./ovi-sync.js";
 import { publicRoutes, saveProduct } from "./storefront.js";
@@ -94,6 +94,7 @@ export function apiRouter() {
   r.get("/commerce",wrap(req=>dashboard(req.shop.id)));
   r.post("/commerce",wrap(req=>{saveRules(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.post("/commerce/reviews",wrap(req=>{moderate(req.shop.id,req.body);return dashboard(req.shop.id)}));
+  r.post("/commerce/alerts-seen",wrap(req=>{seenAlerts(req.shop.id,req.body.last);return dashboard(req.shop.id)}));
   r.post("/commerce/connect",wrap(async req=>{await connect(req.shop.id,req.body.mobile,req.body.password);return dashboard(req.shop.id)}));
   r.post("/commerce/sync",wrap(req=>{if(!dashboard(req.shop.id).rules.sync)throw Error("فعّل المزامنة أولاً");void sync(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/ovi/connect",wrap(async req=>{await connectOvi(req.shop.id,req.body.email,req.body.password);return dashboard(req.shop.id)}));
