@@ -22,20 +22,28 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 chrome.runtime.onStartup.addListener(() => { chrome.alarms.create("sync", { periodInMinutes: 15, delayInMinutes: 1 }); });
 chrome.alarms.onAlarm.addListener((a) => {
-  const p = a.name.replace("soon-", "");
-  void (SITES[p] ? run(p, true).catch((e) => problem(p, "error", e.message)) : runAll());
+  const p = a.name.replace(/^(soon|back)-/, "");
+  void (SITES[p] ? run(p, true, a.name.startsWith("back-")).catch((e) => problem(p, "error", e.message)) : runAll());
 });
 
 const runAll = () => Promise.all(Object.keys(SITES).map((p) => run(p).catch((e) => problem(p, "error", e.message))));
 
 /**
  * أول مرة: من أول الشهر. بعدها: من يومين قبل آخر نجاح، مشان الإلغاء المتأخر يوصل.
- * المنصة بطيئة: بتبلّش من مبارح، وبتقرأ 3 أيام بالكثير كل مرة لحد ما تلحق.
+ * المنصة بطيئة: بتبلّش من مبارح، وبتقرأ 3 أيام بالكثير كل مرة لحد ما تلحق. بعدها بترجع لورا لأول الشهر (behind).
  */
 function period(p, until) {
   if (p !== "platform") return { from: until ? [until, day(2)].sort()[0] : day().slice(0, 8) + "01", to: day() };
   const from = until ?? day(1), limit = new Date(Date.parse(from + "T12:00:00Z") + 2 * 86_400_000).toISOString().slice(0, 10);
   return { from, to: [limit, day()].sort()[0] };
+}
+
+/** أيام من أول الشهر لسا ما انقرأت، 3 كل مرة، من الأحدث للأقدم. null = كله مقروء */
+function behind(p, s) {
+  const since = s.since ?? s.until, first = day().slice(0, 8) + "01";
+  if (p !== "platform" || s.until !== day() || since <= first) return null;
+  const back = (n) => new Date(Date.parse(since + "T12:00:00Z") - n * 86_400_000).toISOString().slice(0, 10);
+  return { from: [back(3), first].sort()[1], to: back(1) };
 }
 
 /** صفحة نامت (كروم بيفرّغها) لازم تتحمّل. غير هيك ما بنلمس صفحة ممكن يكون بيشتغل عليها. */
@@ -79,10 +87,12 @@ function here(at, times, since) {
   return since && when - local(since) > NEAR ? false : null;
 }
 
-/** quick = عمليات اليوم بس، إذا اللي قبله مقروء */
-async function run(p, quick = false) {
+/** quick = عمليات اليوم بس، إذا اللي قبله مقروء. back = أيام من أول الشهر لسا ما انقرأت */
+async function run(p, quick = false, back = false) {
   const s = await load(p);
   if (s.running && Date.now() - s.running < STUCK) return;
+  const old = back ? behind(p, s) : null;
+  if (back && !old) return;
   const tabs = await chrome.tabs.query({ url: SITES[p].match });
   if (!tabs.length) return problem(p, "closed");
   await save(p, { running: Date.now(), tab: 0 });
@@ -90,7 +100,7 @@ async function run(p, quick = false) {
   const fresh = !!SITES[p].bills && !s.bills;
   const tab = await reportsTab(SITES[p].reports, tabs);
   await chrome.tabs.update(tab.id, { autoDiscardable: false });
-  await save(p, { running: Date.now(), tab: tab.id, ...(quick && s.until === day() && !fresh ? { from: day(), to: day() } : period(p, fresh ? null : s.until)) });
+  await save(p, { running: Date.now(), tab: tab.id, ...(old ?? (quick && s.until === day() && !fresh ? { from: day(), to: day() } : period(p, fresh ? null : s.until))) });
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["readers.js", "site.js"] });
 }
 
@@ -127,7 +137,9 @@ async function arrived({ provider, from, to, result, signedOut, error }, tabId) 
   if (sent) return problem(provider, "toplink", sent);
   // الشحنات انحفظت، والفواتير بترجع تنقرأ من نفس اليوم المرة الجاي
   if (bills?.error) return problem(provider, "error", "الفواتير: " + bills.error);
-  await save(provider, { running: 0, problem: "", detail: "", until: to, bills: !!bills, synced: Date.now(), balance: result.balance });
+  const s = await load(provider);
+  await save(provider, { running: 0, problem: "", detail: "", until: [s.until ?? to, to].sort()[1], since: [s.since ?? s.until ?? from, from].sort()[0], bills: !!bills, synced: Date.now(), balance: result.balance });
+  if (behind(provider, await load(provider))) chrome.alarms.create("back-" + provider, { delayInMinutes: 1 });
   await badge();
 }
 
