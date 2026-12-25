@@ -94,7 +94,6 @@
 .change {
   color: var(--good);
 }
-.change b,
 .cart .cart-item .item-name {
   padding: 0;
   color: inherit;
@@ -127,6 +126,7 @@
   font-weight: 700;
 }
 
+.change b,
 .sold b {
   font-size: 1.25em;
 }
