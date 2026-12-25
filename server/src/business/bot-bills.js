@@ -16,7 +16,7 @@ const agorot = (n) => Math.round(n * 100);
 const text = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const whole = (n, min, max = 1e8) => Number.isSafeInteger(n) && n >= min && n <= max;
 const codeOf = (v) => String(v ?? "").replace(/\D/g, "").slice(0, 40);
-const NOBODY = "بدون مورد", MAX_LINES = 200;
+const NOBODY = "بدون مورد", MAX_LINES = 200, MAX_KINDS = 40;
 
 // الموردين بيكتبوا بالإنجليزي اللي عنا مكتوب بالعربي
 const SAY = [[/samsung|سامسونغ/g, "سامسونج"], [/iphone|آيفون/g, "ايفون"], [/remax/g, "ريماكس"], [/magnet(ic)?|magsafe|ماج ?سيف|مغناطيسي/g, "مغناطيس"], [/holder|ستاند|حامل|حماله|حمالة/g, "حمالة"],
@@ -47,7 +47,7 @@ function likely(products) {
 /** here = آخر مرة اشتريناه من هاد المورد، other = آخر مرة من غيره. فيهم فواتير البرنامج القديم */
 function seen(shopId, p, supplier) {
   const bought = pricesOf(shopId, p).filter((o) => o.bought), brief = (o) => (o ? { supplier: o.supplier, cost: agorot(o.cost), date: localDate(getShop(shopId).timezone, new Date(o.bought.replace(" ", "T") + "Z")) } : null);
-  return { id: p.id, name: p.name, quantity: p.quantity, cost: agorot(p.cost_price), price: agorot(p.sell_price), here: brief(bought.find((o) => o.supplier === supplier)), other: brief(bought.find((o) => o.supplier !== supplier && o.supplier !== NOBODY)) };
+  return { id: p.id, name: p.name, kind: p.kind ?? null, quantity: p.quantity, cost: agorot(p.cost_price), price: agorot(p.sell_price), here: brief(bought.find((o) => o.supplier === supplier)), other: brief(bought.find((o) => o.supplier !== supplier && o.supplier !== NOBODY)) };
 }
 
 /** known = أكيد هو (باركود، أو نفس الاسم، أو جواب صاحب المحل بفاتورة قبل)، maybe = ممكن يكون واحد منهم، والبوت بيقرر أو بيسأل */
@@ -59,11 +59,20 @@ function matchLines(shopId, lines, supplier) {
   for (const p of products) if (!byName.has(nameKey(p.name))) byName.set(nameKey(p.name), p);
   const told = all("SELECT * FROM bill_names WHERE shop_id = ? ORDER BY supplier_id = ? DESC, id DESC", shopId, supplier?.id ?? 0);
   const closest = likely(products);
+  // منتج إله أصناف: الفاتورة ما بتحكي أي صنف، فبنعرضهم كلهم
+  const kinds = new Map();
+  for (const p of products) if (p.parent_id) kinds.set(p.parent_id, [...(kinds.get(p.parent_id) ?? []), p]);
+  const open = (p) => (kinds.has(p.id) ? [p, ...kinds.get(p.id)] : [p]);
   return lines.map(({ name, code }) => {
     const key = nameKey(name);
     const before = (test) => byId.get(told.find((t) => test(t) && byId.has(t.product_id))?.product_id);
-    const known = (code && (byCode.get(code) ?? before((t) => t.code === code))) || (key && (before((t) => t.name_key === key && (!code || !t.code || t.code === code)) ?? byName.get(key))) || null;
-    return { known: known && seen(shopId, known, supplier?.name), maybe: known ? [] : closest(name).map((p) => seen(shopId, p, supplier?.name)) };
+    const byCodeSaid = code && before((t) => t.code === code), byNameSaid = key && before((t) => t.name_key === key && (!code || !t.code || t.code === code));
+    const found = byCodeSaid || (code && byCode.get(code)) || byNameSaid || (key && byName.get(key)) || null;
+    // نفس الاسم بالفاتورة ممكن يكون صنف ثاني هالمرة، إلا إذا مكتوب فيه الصنف
+    const sure = found && (found === byCodeSaid || !(kinds.has(found.id) || (found.parent_id && found === byNameSaid && !nameKey(found.kind).split(" ").every((w) => key.split(" ").includes(w)))));
+    const known = sure ? found : null, root = found?.parent_id && byId.get(found.parent_id);
+    const maybe = known ? [] : [...new Set((found ? [found, ...(root ? [root] : [])] : closest(name)).flatMap(open))].slice(0, MAX_KINDS);
+    return { known: known && seen(shopId, known, supplier?.name), maybe: maybe.map((p) => seen(shopId, p, supplier?.name)) };
   });
 }
 

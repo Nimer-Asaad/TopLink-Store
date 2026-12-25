@@ -13,7 +13,7 @@ process.env.STORE_BOT_KEY = "bot-secret";
 
 const { one, run } = await import("../src/db.js");
 const { createShop } = await import("../src/business/shops.js");
-const { addProduct, getProduct } = await import("../src/business/inventory.js");
+const { addKinds, addProduct, getProduct } = await import("../src/business/inventory.js");
 const { checkBill, enterBill, payBill, undoBill } = await import("../src/business/bot-bills.js");
 const { addSupplier, supplierDebt } = await import("../src/business/suppliers.js");
 const { purchaseDetails, savePurchase } = await import("../src/business/shop-suppliers.js");
@@ -41,6 +41,21 @@ test("المطابقة: الباركود والاسم أكيد، والقريب 
   assert.deepEqual(r.lines[3].maybe.map((p) => p.id), [samsung.id]);
   assert.equal(r.lines[4].known, null);
   assert.ok(r.lines.every((l) => l.maybe.every((p) => p.id !== site.id && !p.name.includes("C139"))), "موديل ثاني، أو منتج مورد ما عنا منه");
+});
+
+test("منتج إله أصناف: بنعرض أصنافه، واللي اختاره المرة الماضية أول واحد", () => {
+  const shop = newShop(), glass = addProduct(shop, { name: "لزقة شاشة", cost_price: 2, sell_price: 10, quantity: 1 });
+  addKinds(shop, glass.id, { kinds: [{ name: "A15", quantity: 0 }, { name: "A25", quantity: 0 }] });
+  run("UPDATE products SET quantity = -2 WHERE shop_id = ? AND kind = 'A25'", shop);
+  const lines = [{ name: "لزقة شاشة", code: "" }], [line] = checkBill(shop, { lines }).lines;
+  assert.equal(line.known, null);
+  assert.deepEqual(line.maybe.map((p) => p.kind), [null, "A25", "A15"]);
+  const a25 = line.maybe[1];
+  enterBill(shop, { key: "kinds", supplier: "سند", number: "3", lines: [{ product_id: a25.id, name: "لزقة شاشة", quantity: 5, price: 200 }] });
+  assert.equal(getProduct(shop, a25.id).quantity, 3, "من تحت الصفر");
+  const [again, exact] = checkBill(shop, { supplier: "سند", lines: [...lines, { name: "لزقة شاشة - A25", code: "" }] }).lines;
+  assert.deepEqual([again.known, again.maybe[0].id, again.maybe.length], [null, a25.id, 3], "ممكن يكون صنف ثاني هالمرة");
+  assert.equal(exact.known.id, a25.id);
 });
 
 test("المورد من اسمه أو من كلمة منه، وإذا في اثنين ما منخمّن", () => {

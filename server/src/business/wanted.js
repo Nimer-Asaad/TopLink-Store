@@ -30,6 +30,7 @@ export function wantedList(shopId) {
   return {
     items: items.map((w, i) => ({ ...w, best: best[i] })),
     empty: all(`SELECT id, name, category FROM products p WHERE shop_id = ? AND active = 1 AND quantity <= 0 AND NOT EXISTS (SELECT 1 FROM store_items WHERE product_id = p.id)
+      AND (p.kind IS NOT NULL OR NOT EXISTS (SELECT 1 FROM products k WHERE k.parent_id = p.id AND k.active = 1))
       AND NOT EXISTS (SELECT 1 FROM wanted_items w WHERE w.shop_id = p.shop_id AND w.product_id = p.id) ORDER BY name`, shopId),
   };
 }

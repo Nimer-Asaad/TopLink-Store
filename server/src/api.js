@@ -11,7 +11,7 @@ import { all, one } from "./db.js";
 import { getShopByApiKey, updateShop, publicShop, getShop } from "./business/shops.js";
 import {
   searchProducts, adminProducts, deleteCard, setOnline, showMany, setStopped, withSuppliers, getProduct, getProductByBarcode, addProduct, updateProduct, lowStock, inventoryValue,
-  cancelSale, getSale, salesOn, addExpense,
+  cancelSale, getSale, salesOn, addExpense, addKinds,
 } from "./business/inventory.js";
 import {
   listSuppliers, getSupplier, addSupplier, updateSupplier, supplierDebt, supplierStatement,
@@ -27,7 +27,7 @@ import { allInShop, heldProducts, listCustomerOrders, parseAreas, takeFromShop, 
 import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { askBot } from "./bot-client.js";
-import { answerTwin, setOnlinePrice, twinsOf } from "./business/twins.js";
+import { answerTwin, findTwins, setOnlinePrice, twinsOf } from "./business/twins.js";
 import { operations, recorded, titleOf, undo } from "./business/undo.js";
 import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
@@ -112,7 +112,7 @@ export function apiRouter() {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
       "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",
       "receipt_phone", "receipt_address", "receipt_footer", "receipt_format", "catalog_enabled",
-      "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name"];
+      "store_whatsapp", "store_contact", "store_hours", "delivery_areas", "partner_name", "sell_short"];
     const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
     parseAreas(patch.delivery_areas); // بيرفض السطر الغلط قبل الحفظ
     return { shop: publicShop(updateShop(req.shop.id, patch)) };
@@ -193,8 +193,10 @@ export function apiRouter() {
   r.patch("/products/:id", wrap((req) => saveProduct(req.shop.id, supplierOf(req), p => updateProduct(req.shop.id, Number(req.params.id), p))));
   r.post("/products/:id/availability", wrap((req) => setStopped(req.shop.id, Number(req.params.id), !req.body.available, !!req.body.whole)));
   r.get("/twins", wrap((req) => twinsOf(req.shop.id)));
+  r.get("/twins/find", wrap((req) => findTwins(req.shop.id, Number(req.query.product), String(req.query.q ?? ""))));
   r.post("/twins/price", wrap((req) => setOnlinePrice(req.shop.id, Number(req.body?.product_id), req.body?.price)));
   r.post("/twins", wrap((req) => answerTwin(req.shop.id, req.body)));
+  r.post("/products/:id/kinds", wrap((req) => addKinds(req.shop.id, Number(req.params.id), req.body)));
   r.post("/products/show", wrap((req) => showMany(req.shop.id, req.body.ids)));
   r.post("/products/:id/online", wrap((req) => setOnline(req.shop.id, Number(req.params.id), !!req.body.online, !!req.body.whole)));
   r.delete("/products/:id", wrap((req) => {

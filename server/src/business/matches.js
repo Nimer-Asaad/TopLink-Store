@@ -49,6 +49,8 @@ const COMMON = new Set(`شاحن شواحن كيبل كابل وصله سماع�
   منفذين سريع اصلي اصليه الاصليه مبكت لوجو علبه حلل مختوم مش عادي عاديه رخيص وسط طويل نظيف ابيض اسود شفاف شفافه لاجهزه ايفون سامسونج ابل ماك سيف قطعه واحده متر م جلد دفتر بوربانك ساعه الذكيه فلاشه ذاكره جيجا جيجابايت سبيكر محطه شحن تحويله ماوس كيبورد يد تحكم العاب للالعاب ببجي كامل برايفسي خشنه ناعمه فل
   charger adapter cable usb type c typec typce lightning iphone samsung apple ipad pd qc gan wireless with and bluetooth tws airpods airpod headset earphone earphones speaker powerbank power bank mah w a car smart watch case glass pro max plus ultra mini lite note mi redmi new 5g 4g to in fast super magsafe led data game controller hdmi aux otg`.split(/\s+/));
 const PHONE = ["phone", "screen", "battery", "port", "part"], FITS = ["case", "glass", "lens"];
+// الريموت بينعرف من شغلته، والاسم ممكن يكون عربي أو إنجليزي
+const REMOTE = [["mouse", /ماوس|mouse/], ["tv", /tv|تلفزيون|تلفاز/], ["ac", /مكيف|\bac\b/]];
 // "galaxy" و"5g" ما بيميّزوا موديل
 const SERIES = /^(pro|max|plus|mini|ultra|lite|note|slim|go|spark|camon|pova|pop|air|neo|fold|flip|se|x|xr|xs|[a-z]{0,3}\d+[a-z]{0,2})$/;
 const phoneName = (s) => s.replace(/(\d)(pro|max|plus)/g, "$1 $2").replace(/promax/g, "pro max").replace(/maax/g, "max").replace(/(\d+)p\b/g, "$1 plus").replace(/\+ ?\d{1,2} ?(gb|جيجا)[^ )]*|\d+ ?ram|\d+(\.\d+)? ?(انش|inch)/g, " ").replace(/\b(\d{2,3}) ?(gb|جيجا)/g, "$1");
@@ -63,7 +65,7 @@ export function traits(name) {
     plugs: ["charger", "cable", "earphones", "aux", "adapter"].includes(kind) ? some(CONNECTOR.filter(([, r]) => r.test(s)).map(([c]) => c)) : null,
     wireless: kind !== "earphones" ? null : some([/بلوتوث|لاسلكي|bluetooth|wireless|tws|airpods|buds/.test(s) ? "yes" : /سلكي|type|lightning|3\.5|aux|تايب|t\.c$/.test(s) ? "no" : ""].filter(Boolean)),
     car: ["charger", "carmount"].includes(kind) ? new Set([/سيار|\bcar\b/.test(s) ? "yes" : "no"]) : null,
-    marks: new Set([...words(s)].filter((w) => !COMMON.has(w) && !facts.has(w.replace(/(w|mah|gb|واط)$/, "")) && w.length > 1)),
+    marks: new Set([...(kind === "remote" ? REMOTE.filter(([, r]) => r.test(s)).map(([m]) => m) : []), ...words(s)].filter((w) => !COMMON.has(w) && !facts.has(w.replace(/(w|mah|gb|واط)$/, "")) && w.length > 1)),
   };
 }
 /** القوة والسعة المكتوبة بالاسم، للعرض. فاضي = مش مكتوبة */

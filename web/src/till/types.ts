@@ -1,9 +1,11 @@
 /** شكل ردود ‎/api/pos/...‎ (server/src/shop-api.js). المبالغ بالشيكل. */
 import type { Told } from "../types";
 
-export interface TillProduct { id: number; name: string; category: string | null; sell_price: number; quantity: number; scan_code: string | null; barcode: string | null; image_url: string | null }
+export interface TillProduct { id: number; name: string; category: string | null; sell_price: number; quantity: number; scan_code: string | null; barcode: string | null; image_url: string | null;
+  /** family = المنتج اللي الصنف منه. المنتج بدون أصناف family هو رقمه */
+  kind: string | null; family: number; family_name: string | null }
 export interface Person { name: string | null; phone: string; debt: number }
-export interface TillHome { today: string; products: TillProduct[]; best: number[]; customers: Person[]; moving: number }
+export interface TillHome { today: string; products: TillProduct[]; best: number[]; /** كم منتج انباع منه أكثر من الكمية المكتوبة */ short: number; customers: Person[]; moving: number }
 export interface Service {
   id: number; provider: string | null; category: string; amount: number; profit: number; note: string | null; reference: string | null;
   customer_name: string | null; status: "done" | "reversed"; created_at: string; sale_id: number | null; old_id: string | null;
@@ -31,7 +33,7 @@ export interface Profile {
 }
 export interface Supplier { id: number; name: string; phone: string | null; address: string | null; debt: number }
 export interface Entry {
-  id: number; kind: "purchase" | "payment" | "discount" | "return"; amount: number; note: string | null; local_date: string; invoice_id: number | null; invoice_no: string | null;
+  id: number; kind: "purchase" | "payment" | "discount" | "return" | "adjust"; amount: number; note: string | null; local_date: string; invoice_id: number | null; invoice_no: string | null;
   lines: PurchaseLine[];
 }
 export interface PurchaseLine { id: number; product_id: number; name: string; quantity: number; unit_cost: number; returned: number }

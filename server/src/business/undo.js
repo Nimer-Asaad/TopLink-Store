@@ -14,7 +14,7 @@ const SECRET = { shops: ["api_key", "wa_token", "telegram_chat_id", "wa_phone_nu
 const SOFT = new Set(["updated_at", "stage_sent", "stage_at", "quiet", "customer_told", "forwarded_at", "finished_at", "tracking_token", "told", "sent_at", "last_inbound_at", "synced", "message"]);
 /** سطور بتأشر على سطر ثاني بدون REFERENCES: [الجدول، العمود، على مين] */
 const LINKS = [["supplier_ledger", "invoice_id", "supplier_ledger"], ["repair_parts", "ledger_id", "supplier_ledger"], ["sale_returns", "sale_id", "sales"],
-  ["service_transactions", "sale_id", "sales"], ["customer_orders", "sale_id", "sales"], ["repairs", "sale_id", "sales"], ["sales", "repair_id", "repairs"]];
+  ["service_transactions", "sale_id", "sales"], ["customer_orders", "sale_id", "sales"], ["repairs", "sale_id", "sales"], ["sales", "repair_id", "repairs"], ["products", "parent_id", "products"]];
 const KEEP_DAYS = 180;
 
 let current = null, columns = null;
@@ -129,7 +129,7 @@ export function undo(shopId, opId) {
   if (op.undone_at) throw new Error("تراجعت عنها من قبل");
   const target = op.undoes && one("SELECT title FROM undo_ops WHERE id = ?", op.undoes);
   return recorded(shopId, { side: op.side, title: target ? target.title : op.title, undoes: opId }, () => {
-    const log = logOf(opId).reverse(), stock = new Set();
+    const log = logOf(opId).reverse(), stock = new Set(), had = new Map(log.filter((l) => l.tbl === "products").map((l) => [l.row_id, one("SELECT quantity FROM products WHERE id = ?", l.row_id)?.quantity]));
     try {
       for (const l of log) back(op, l, stock);
     } catch (e) {
@@ -138,7 +138,7 @@ export function undo(shopId, opId) {
     }
     for (const id of stock) {
       const p = one("SELECT name, quantity FROM products WHERE id = ?", id);
-      if (p?.quantity < 0) throw new Error(`"${p.name}": ما بتكفي الكمية الموجودة، لأنه انباع أو طلع منه بعدها`);
+      if (p?.quantity < 0 && p.quantity < (had.get(id) ?? 0) && !getShop(shopId).sell_short) throw new Error(`"${p.name}": ما بتكفي الكمية الموجودة، لأنه انباع أو طلع منه بعدها`);
     }
     for (const l of log) {
       if (l.before || one(`SELECT 1 FROM ${l.tbl} WHERE rowid = ?`, l.row_id)) continue;
@@ -200,7 +200,7 @@ const SHOP = "shop", ONLINE = "online";
 const TITLES = {
   "POST /pos/checkout": ["بيع", SHOP], "POST /pos/sales/:id/return": ["إرجاع بيع", SHOP],
   "PATCH /pos/customer": ["تعديل زبون", SHOP], "POST /pos/debts": ["دين جديد", SHOP], "POST /pos/debts/pay": ["دفعة من زبون", SHOP], "DELETE /pos/debts/:id": ["حذف دين", SHOP],
-  "POST /pos/suppliers": ["مورد جديد", SHOP], "PATCH /pos/suppliers/:id": ["تعديل مورد", SHOP], "POST /pos/suppliers/:id/payment": ["دفعة لمورد", SHOP], "DELETE /pos/supplier-payments/:id": ["حذف دفعة مورد", SHOP],
+  "POST /pos/suppliers": ["مورد جديد", SHOP], "PATCH /pos/suppliers/:id": ["تعديل مورد", SHOP], "POST /pos/suppliers/:id/payment": ["دفعة لمورد", SHOP], "POST /pos/suppliers/:id/adjust": ["تصحيح حساب مورد", SHOP], "DELETE /pos/supplier-payments/:id": ["حذف دفعة مورد", SHOP],
   "POST /pos/purchases": ["فاتورة شراء", SHOP], "POST /pos/purchases/:id/payment": ["دفعة على فاتورة شراء", SHOP], "POST /pos/purchases/:id/return": ["إرجاع لمورد", SHOP],
   "POST /pos/wanted": ["النواقص", SHOP], "DELETE /pos/wanted/:id": ["حذف من النواقص", SHOP], "POST /pos/wanted/skip": ["حذف من النواقص", SHOP],
   "POST /pos/repairs": ["استلام صيانة", SHOP], "PATCH /pos/repairs/:id": ["تعديل صيانة", SHOP], "POST /pos/repairs/:id/stage": ["حالة صيانة", SHOP], "POST /pos/repairs/:id/parts": ["قطعة لصيانة", SHOP],
@@ -212,7 +212,7 @@ const TITLES = {
   "POST /pos/online-expenses": ["مصروف أونلاين", ONLINE], "DELETE /pos/online-expenses/:id": ["حذف مصروف أونلاين", ONLINE],
   "POST /pos/online-accounts/:id": ["حساب أونلاين", ONLINE], "PATCH /pos/online-entries/:id": ["تعديل حساب أونلاين", ONLINE], "DELETE /pos/online-entries/:id": ["حذف من حساب أونلاين", ONLINE],
   "POST /customer-orders/:id/move": ["حركة طلب", ONLINE], "POST /customer-orders/:id/from-shop": ["قطعة من المحل لطلب", ONLINE], "POST /customer-orders/:id/notes": ["ملاحظة على طلب", ONLINE], "DELETE /order-notes/:id": ["حذف ملاحظة", ONLINE],
-  "POST /products": ["منتج جديد", ""], "PATCH /products/:id": ["تعديل منتج", ""], "DELETE /products/:id": ["حذف منتج", ""], "POST /products/:id/availability": ["متوفر أو لا", ""], "POST /products/:id/online": ["عرض أو إخفاء منتج", ""], "POST /products/show": ["عرض منتجات للزباين", ""], "POST /twins": ["نفس منتج المورد أو لا", ""], "POST /twins/price": ["سعر الأونلاين", ""],
+  "POST /products": ["منتج جديد", ""], "POST /products/:id/kinds": ["أصناف لمنتج", ""], "PATCH /products/:id": ["تعديل منتج", ""], "DELETE /products/:id": ["حذف منتج", ""], "POST /products/:id/availability": ["متوفر أو لا", ""], "POST /products/:id/online": ["عرض أو إخفاء منتج", ""], "POST /products/show": ["عرض منتجات للزباين", ""], "POST /twins": ["نفس منتج المورد أو لا", ""], "POST /twins/price": ["سعر الأونلاين", ""],
   "PATCH /shop": ["الإعدادات", ""], "POST /commerce": ["العروض والأرباح", ONLINE], "POST /commerce/reviews": ["التقييمات", ONLINE],
 };
 /** الملاحظة اللي انبعثت للزبون ما بترجع، فما منحفظها */

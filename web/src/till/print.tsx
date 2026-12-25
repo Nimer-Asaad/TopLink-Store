@@ -135,14 +135,15 @@ export function printCustomer(shop: Shop, p: Profile) {
     </Paper>, "a4");
 }
 
-export const KINDS: Record<Entry["kind"], string> = { purchase: "فاتورة شراء", payment: "دفعة", discount: "خصم", return: "مرتجع" };
+export const KINDS: Record<Entry["kind"], string> = { purchase: "فاتورة شراء", payment: "دفعة", discount: "خصم", return: "مرتجع", adjust: "تصحيح" };
 export function printSupplier(shop: Shop, a: Account) {
+  const owes = (e: Entry) => e.kind === "purchase" || (e.kind === "adjust" && e.amount > 0);
   const m = (n: number) => money(n, shop);
   print(
     <Paper shop={shop} title={`كشف حساب: ${a.supplier.name}`} date={new Date().toISOString().slice(0, 19)}>
       <table className="r-items">
-        <thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>إله</th><th>دفعنا</th></tr></thead>
-        <tbody>{[...a.entries].reverse().map((e) => <tr key={e.id}><td>{e.local_date}</td><td>{KINDS[e.kind]}</td><td>{e.note}</td><td>{e.kind === "purchase" ? e.amount : ""}</td><td>{e.kind === "purchase" ? "" : e.amount}</td></tr>)}</tbody>
+        <thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>إله</th><th>نزل من حسابه</th></tr></thead>
+        <tbody>{[...a.entries].reverse().map((e) => <tr key={e.id}><td>{e.local_date}</td><td>{KINDS[e.kind]}</td><td>{e.note}</td><td>{owes(e) ? Math.abs(e.amount) : ""}</td><td>{owes(e) ? "" : Math.abs(e.amount)}</td></tr>)}</tbody>
       </table>
       <Line className="r-total" label="الباقي إله" value={m(a.debt)} />
     </Paper>, "a4");

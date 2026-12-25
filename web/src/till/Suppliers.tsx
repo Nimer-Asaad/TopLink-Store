@@ -14,6 +14,7 @@ function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose:
   const { data: a, error, reload } = useLoad(() => api.get<Account>("/pos/suppliers/" + id), [id]);
   const [pay, setPay] = useState({ amount: "", discount: "", note: "" });
   const [bill, setBill] = useState<number | null>(null);
+  const [fix, setFix] = useState<{ how: "set" | "credit" | "add" | "cut"; amount: string; note: string } | null>(null);
   const [edit, setEdit] = useState<{ name: string; phone: string; address: string } | null>(null);
   const { busy, error: failed, act } = useAction();
   const refresh = () => { reload(); onChange(); };
@@ -36,6 +37,22 @@ function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose:
               <button onClick={() => printSupplier(me!.shop, a)}><Printer size={16} /> كشف حساب</button><button className="primary" onClick={() => onBuy(a.supplier.name)}>+ فاتورة شراء</button></div>
           )}
           <div className="total-line"><span>{a.debt < 0 ? "إلنا عنده" : "الباقي إله"}</span><span className="total">{m(Math.abs(a.debt))}</span></div>
+          {fix ? (
+            <form className="card" onSubmit={(e) => { e.preventDefault(); const n = Number(fix.amount); void act(async () => {
+              await api.post(`/pos/suppliers/${id}/adjust`, { note: fix.note, ...(fix.how === "set" ? { set: n } : fix.how === "credit" ? { set: -n } : { by: fix.how === "add" ? n : -n }) });
+              toast("✅ انصلح الحساب"); setFix(null); refresh();
+            }); }}>
+              <h3>تصحيح الحساب</h3>
+              <p className="muted">بيغيّر حساب المورد بس. المخزون والجارور والأرباح ما بيتأثروا.</p>
+              <div className="form">
+                <Field label="شو التصحيح؟"><select value={fix.how} onChange={(e) => setFix({ ...fix, how: e.target.value as typeof fix.how })}>
+                  <option value="set">الصح إنه إله عنا</option><option value="credit">الصح إنه إلنا عنده</option><option value="add">زيد على اللي إله</option><option value="cut">نقّص من اللي إله</option></select></Field>
+                <Field label="المبلغ"><input required autoFocus type="number" min={fix.how === "set" ? "0" : "0.01"} step="0.01" value={fix.amount} onChange={(e) => setFix({ ...fix, amount: e.target.value })} /></Field>
+                <Field label="السبب"><input required placeholder="مثلاً: بضاعة ما انكتبت عليه" value={fix.note} onChange={(e) => setFix({ ...fix, note: e.target.value })} /></Field>
+              </div>
+              <div className="actions"><button className="primary" disabled={busy}>صحّح</button><button type="button" onClick={() => setFix(null)}>تراجع</button></div>
+            </form>
+          ) : <div><button onClick={() => setFix({ how: "set", amount: "", note: "" })}>الحساب مش مزبوط؟ صحّحه</button></div>}
           <form className="form" onSubmit={(e) => { e.preventDefault(); void act(async () => { await api.post(`/pos/suppliers/${id}/payment`, { ...pay, note: pay.note || undefined }); toast("انسجلت الدفعة"); setPay({ amount: "", discount: "", note: "" }); refresh(); }); }}>
             <Field label="دفعنا"><input required type="number" min="0.01" step="0.01" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></Field>
             <Field label="خصم معها (بيدخل بالأرباح)"><input type="number" min="0" step="0.01" value={pay.discount} onChange={(e) => setPay({ ...pay, discount: e.target.value })} /></Field>
@@ -45,10 +62,10 @@ function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose:
           {!!a.entries.length && <div className="table-wrap"><table>
             <thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>المبلغ</th><th></th></tr></thead>
             <tbody>{a.entries.map((e) => (
-              <tr key={e.id}><td>{e.local_date}</td><td><span className={`badge ${e.kind === "purchase" ? "warn" : "good"}`}>{KINDS[e.kind]}</span></td>
-                <td>{e.invoice_no && <b>{e.invoice_no} </b>}{e.note}</td><td>{m(e.amount)}</td>
+              <tr key={e.id}><td>{e.local_date}</td><td><span className={`badge ${e.kind === "purchase" || (e.kind === "adjust" && e.amount > 0) ? "warn" : "good"}`}>{KINDS[e.kind]}</span></td>
+                <td>{e.invoice_no && <b>{e.invoice_no} </b>}{e.note}</td><td>{e.kind === "adjust" && e.amount > 0 && "+"}{m(e.amount)}</td>
                 <td className="acts">{e.lines.length > 0 && <button onClick={() => setBill(e.id)}>افتحها</button>}
-                  {(e.kind === "payment" || e.kind === "discount") && <button className="danger" disabled={busy} onClick={() => confirm(`حذف ${KINDS[e.kind]} ${m(e.amount)}؟ للي انكتب بالغلط بس.`) && act(async () => { await api.del("/pos/supplier-payments/" + e.id); refresh(); })}>حذف</button>}</td></tr>
+                  {["payment", "discount", "adjust"].includes(e.kind) && <button className="danger" disabled={busy} onClick={() => confirm(`حذف ${KINDS[e.kind]} ${m(e.amount)}؟ للي انكتب بالغلط بس.`) && act(async () => { await api.del("/pos/supplier-payments/" + e.id); refresh(); })}>حذف</button>}</td></tr>
             ))}</tbody>
           </table></div>}
         </div>

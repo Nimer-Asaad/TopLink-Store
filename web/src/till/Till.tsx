@@ -116,6 +116,7 @@ export default function Till() {
   const count = useRef(0);
 
   const products = data?.products ?? [];
+  const short = !!me!.shop.sell_short;
   const categories = useMemo(() => {
     const n = new Map<string, number>();
     for (const p of products) if (p.category) n.set(p.category, (n.get(p.category) ?? 0) + 1);
@@ -126,13 +127,23 @@ export default function Till() {
     const rank = new Map(data?.best.map((id, i) => [id, i]));
     return products
       .filter((p) => (!category || p.category === category) && words.every((w) => `${p.name} ${p.category ?? ""} ${p.scan_code ?? ""} ${p.barcode ?? ""}`.toLowerCase().includes(w)))
-      .sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6));
+      .sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0) || (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6));
   }, [products, q, category, data?.best]);
 
+  // منتج إله كم صنف موجود: كبسة وحدة، والصنف بينختار بعدها. البحث اللي بيلاقي صنف واحد بيعرضه لحاله
+  const tiles = useMemo(() => {
+    const by = new Map<number, TillProduct[]>();
+    for (const p of shown) by.set(p.family, [...(by.get(p.family) ?? []), p]);
+    return [...by.values()];
+  }, [shown]);
+  const [family, setFamily] = useState<number | null>(null);
+  const kinds = family === null ? [] : shown.filter((p) => p.family === family);
+
   const inCart = new Map(cart.map((l) => [l.product.id, l.quantity]));
+  const have = (p: TillProduct) => (inCart.has(p.id) ? `بالسلة ${inCart.get(p.id)}${p.quantity > 0 ? ` من ${p.quantity}` : ""}` : p.quantity > 0 ? `عندك ${p.quantity}` : "مكتوب خلصان");
   const add = (product: TillProduct) => {
     setError(null);
-    if ((inCart.get(product.id) ?? 0) >= product.quantity) { toast(`ما ضل غير ${product.quantity} من "${product.name}"`); return; }
+    if (!short && (inCart.get(product.id) ?? 0) >= product.quantity) { toast(`ما ضل غير ${product.quantity} من "${product.name}"`); return; }
     setCart((c) => c.some((l) => l.product.id === product.id)
       ? c.map((l) => (l.product.id === product.id ? { ...l, quantity: l.quantity + 1 } : l))
       : [...c, { product, quantity: 1, price: product.sell_price > 0 ? String(product.sell_price) : "" }]);
@@ -184,6 +195,7 @@ export default function Till() {
           <div className="chips tabs">{([["goods", "البضاعة"], ["services", "الخدمات"], ["side", "ربح جانبي"]] as const).map(([k, label]) => <button key={k} aria-pressed={tab === k} className={tab === k ? "primary" : ""} onClick={() => setTab(k)}>{label}</button>)}</div>
         </div>
         {!!data?.moving && <Link className="notice" to="/shop/move">{data.moving} منتج من البرنامج القديم بيستنوا اختيارك ←</Link>}
+        {!!data?.short && <Link className="notice" to="/shop/count?short">{data.short === 1 ? "منتج انباع" : `${data.short} منتجات انباعوا`} أكثر من الكمية المكتوبة. عدّ الموجود واكتبه ←</Link>}
         <button className="to-cart" onClick={() => basket.current?.scrollIntoView({ behavior: "smooth" })}><ShoppingCart size={18} /> السلة: {m(total)}</button>
         {tab === "services" && <>
           <SiteList key={key.current} taken={new Set(services.flatMap((s) => (s.op ? [s.op.provider + s.op.ref] : [])))}
@@ -199,16 +211,23 @@ export default function Till() {
             {!data && !loadError && <Skeleton />}
             {data && !shown.length && <p className="muted">{products.length ? "ما في منتج مطابق عندك بالمحل." : "ما في بضاعة بالمحل لسا."}</p>}
             <div className="products-grid">
-              {shown.slice(0, SHOWN).map((p) => (
+              {tiles.slice(0, SHOWN).map((list) => { const p = list[0]; return list.length > 1 ? (
+                <button key={p.family} className={`pcard ${list.some((x) => inCart.has(x.id)) ? "picked" : ""}`} onClick={() => setFamily(p.family)}>
+                  <Picture name={p.name} url={p.image_url} />
+                  <span className="name">{list.find((x) => x.family_name)?.family_name ?? p.name}</span>
+                  <span className="price">{list.length} أصناف</span>
+                  <small className="muted">عندك {list.reduce((n, x) => n + Math.max(0, x.quantity), 0)}</small>
+                </button>
+              ) : (
                 <button key={p.id} className={`pcard ${inCart.has(p.id) ? "picked" : ""}`} onClick={() => add(p)}>
                   <Picture name={p.name} url={p.image_url} />
                   <span className="name">{p.name}</span>
                   <span className="price">{p.sell_price > 0 ? m(p.sell_price) : "بدون سعر"}</span>
-                  <small className="muted">{inCart.has(p.id) ? `بالسلة ${inCart.get(p.id)} من ${p.quantity}` : `عندك ${p.quantity}`}</small>
+                  <small className={p.quantity > 0 ? "muted" : "untold"}>{have(p)}</small>
                 </button>
-              ))}
+              ); })}
             </div>
-            {shown.length > SHOWN && <p className="muted">ظاهر {SHOWN} من {shown.length}، اكتب بالبحث لتلاقي الباقي.</p>}
+            {tiles.length > SHOWN && <p className="muted">ظاهر {SHOWN} من {tiles.length}، اكتب بالبحث لتلاقي الباقي.</p>}
           </>
         )}
       </section>
@@ -221,7 +240,7 @@ export default function Till() {
             <button className="ghost" aria-label="شيل من السلة" onClick={() => setCart((c) => c.filter((x) => x !== l))}><Trash2 size={16} /></button>
             <div className="qty">
               <button aria-label="نقّص" disabled={l.quantity <= 1} onClick={() => change(l.product.id, { quantity: l.quantity - 1 })}><Minus size={14} /></button><b>{l.quantity}</b>
-              <button aria-label="زيد" disabled={l.quantity >= l.product.quantity} onClick={() => change(l.product.id, { quantity: l.quantity + 1 })}><Plus size={14} /></button>
+              <button aria-label="زيد" disabled={!short && l.quantity >= l.product.quantity} onClick={() => change(l.product.id, { quantity: l.quantity + 1 })}><Plus size={14} /></button>
               ×<input aria-label="سعر القطعة" type="number" step="0.01" min="0" value={l.price} onChange={(e) => change(l.product.id, { price: e.target.value })} />
             </div>
             <b>{m(l.quantity * Number(l.price))}</b>
@@ -250,6 +269,17 @@ export default function Till() {
         <ErrorBox error={error} />
         <button className="primary sell" disabled={empty || busy} onClick={sell}>{busy ? "لحظة..." : "بيع"} <kbd>F9</kbd></button>
       </section>
+      {kinds.length > 0 && (
+        <Modal title={kinds.find((p) => p.family_name)?.family_name ?? kinds[0].name} onClose={() => setFamily(null)}>
+          <div className="swap-list">{kinds.map((p) => (
+            <button key={p.id} onClick={() => { add(p); setFamily(null); setQ(""); search.current?.focus(); }}>
+              <span className="mini"><Picture name={p.name} url={p.image_url} /></span>
+              <span className="long"><b>{p.kind ?? "عادي"}</b><small className={p.quantity > 0 ? "muted" : "untold"}>{have(p)}</small></span>
+              <span>{p.sell_price > 0 ? m(p.sell_price) : "بدون سعر"}</span>
+            </button>
+          ))}</div>
+        </Modal>
+      )}
       {done && (
         <Modal title={done.sale ? `انباعت، فاتورة #${done.sale.id}` : "انسجلت الخدمة"} onClose={next}>
           <CircleCheck className="success" size={54} />

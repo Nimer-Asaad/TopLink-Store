@@ -70,7 +70,7 @@ export function checkout(shopId, { items = [], services = [], discount, paid, pa
       left -= now;
       const sale = recordSale(shopId, {
         items: lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity, unit_price: l.price / 100 })),
-        discount: off / 100, paid: now / 100, payment_method, source: "shop", ...customer,
+        discount: off / 100, paid: now / 100, payment_method, source: "shop", short: !!getShop(shopId).sell_short, ...customer,
       });
       done.sale = sale;
       if (due_date) run("UPDATE customer_debts SET due_date = ? WHERE shop_id = ? AND source_type = 'sale' AND source_id = ?", due_date, shopId, sale.id);

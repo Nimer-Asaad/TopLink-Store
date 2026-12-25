@@ -8,6 +8,7 @@ import { ErrorBox, Skeleton, toast, useLoad } from "../ui";
 const PAGE = 60;
 const SHOW: Record<string, [string, (p: Product) => boolean]> = {
   all: ["الكل", () => true],
+  short: ["انباع أكثر من الكمية", (p) => p.quantity < 0],
   empty: ["كميته صفر", (p) => p.quantity <= 0],
   bare: ["بدون صورة", (p) => !p.image_url],
 };
@@ -20,16 +21,17 @@ export default function Count() {
   /** اللي انشالوا، واللي زادت كميتهم (العدد بالمفتاح مشان الخانة تتجدد) */
   const [gone, setGone] = useState<Set<number>>(new Set());
   const [grown, setGrown] = useState<Record<number, number>>({});
-  const [show, setShow] = useState("all");
+  const [show, setShow] = useState(() => (new URLSearchParams(location.search).has("short") ? "short" : "all"));
   const [category, setCategory] = useState("");
   const [q, setQ] = useState("");
   const clean = useClean();
   const [limit, setLimit] = useState(PAGE);
   // الفلتر على البيانات زي ما كانت لما فتحتها، مشان السطر ما يختفي وإنت بتعدّله
-  const goods = useMemo(() => (data ?? []).filter((p) => !gone.has(p.id) && (p.supplied === null || p.quantity > 0 || grown[p.id])), [data, gone, grown]);
+  const goods = useMemo(() => (data ?? []).filter((p) => !gone.has(p.id) && (p.supplied === null || p.quantity !== 0 || grown[p.id])), [data, gone, grown]);
   const now = (p: Product) => saved[p.id] ?? p;
   const find = q.trim().toLowerCase();
-  const shown = goods.filter((p) => SHOW[show][1](p) && (!category || p.category === category) && (!find || p.name.toLowerCase().includes(find) || p.scan_code === q.trim()));
+  // اللي انباع زيادة بيطلع من القائمة أول ما ينكتب عدده
+  const shown = goods.filter((p) => SHOW[show][1](show === "short" ? now(p) : p) && (!category || p.category === category) && (!find || p.name.toLowerCase().includes(find) || p.scan_code === q.trim()));
   const categories = [...new Set(goods.map((p) => p.category).filter((c): c is string => !!c))].sort();
   const pick = (change: () => void) => { change(); setLimit(PAGE); };
   const save = async (p: Product, patch: Partial<Product>) => {
@@ -50,7 +52,7 @@ export default function Count() {
       <div className="toolbar"><h1>الجرد والصور</h1><span className="spacer" /><input placeholder="ابحث أو امسح الباركود" value={q} onChange={(e) => pick(() => setQ(e.target.value))} /></div>
       <p className="muted">اكتب العدد اللي على الرف واكبس Enter، بينحفظ وبتنزل على اللي بعده. واكبس على الصورة لترفع أو تصوّر وحدة.</p>
       <div className="chips">
-        {Object.entries(SHOW).map(([k, [label, fits]]) => <button key={k} aria-pressed={k === show} className={k === show ? "primary" : ""} onClick={() => pick(() => setShow(k))}>{label} ({goods.filter(fits).length})</button>)}
+        {Object.entries(SHOW).map(([k, [label, fits]]) => <button key={k} aria-pressed={k === show} className={k === show ? "primary" : ""} onClick={() => pick(() => setShow(k))}>{label} ({goods.filter((p) => fits(k === "short" ? now(p) : p)).length})</button>)}
         {categories.length > 1 && <select aria-label="التصنيف" value={category} onChange={(e) => pick(() => setCategory(e.target.value))}><option value="">كل التصنيفات</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>}
       </div>
       <CleanSwitch {...clean} />
@@ -82,8 +84,9 @@ function Line({ product: p, clean, save, onSwap }: { product: Product; onSwap?: 
   return (
     <div className="count-line">
       <label className="count-photo" title="صورة المنتج"><Picture url={p.image_url} name={p.name} /><Upload clean={clean} onBusy={(on) => setState(on ? "busy" : "")} onPhoto={(image_url) => send({ image_url })} /><span>{p.image_url ? "غيّر" : "+ صورة"}</span></label>
-      <div className="long"><b>{p.name}</b><small className="muted">{[p.category, p.held > 0 && `غيرها ${p.held} محجوز لطلبات`].filter(Boolean).join(" · ")}</small></div>
+      <div className="long"><b>{p.name}</b><small className="muted">{[p.quantity < 0 && `انباع ${-p.quantity} زيادة عن المكتوب، عدّه واكتب الموجود`, p.category, p.held > 0 && `غيرها ${p.held} محجوز لطلبات`].filter(Boolean).join(" · ")}</small></div>
       {onSwap && <button onClick={onSwap} title="نفس منتج موجود من مورد">بدّله</button>}
+      {p.quantity < 0 && <button onClick={() => { typed.current = false; setText("0"); send({ quantity: 0 }); }}>هو فعلاً صفر</button>}
       <span className="kept" role="status">{{ "": "", busy: "...", done: "✓ انحفظ", failed: "ما انحفظ" }[state]}</span>
       <input aria-label={`كمية ${p.name}`} inputMode="numeric" value={text} onFocus={(e) => e.target.select()} onChange={(e) => { typed.current = true; setText(e.target.value.trim()); }} onBlur={keep}
         onKeyDown={(e) => {

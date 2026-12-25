@@ -13,11 +13,11 @@ process.env.TELEGRAM_BOT_TOKEN = "";
 
 const { one, all, run } = await import("../src/db.js");
 const { createShop } = await import("../src/business/shops.js");
-const { addProduct, getProduct, joinProducts, withSuppliers } = await import("../src/business/inventory.js");
+const { addKinds, adjustStock, inventoryValue, addProduct, adminProducts, deleteCard, getProduct, joinProducts, recordSale, setOnline, updateProduct, withSuppliers } = await import("../src/business/inventory.js");
 const { completeCustomerOrder, createCustomerOrder, allInShop, asOrdered, cancelOrder, getCustomerOrder, takeFromShop, withNear, heldProducts, setCustomerOrderStatus } = await import("../src/business/orders.js");
 const { checkout, returnSale, shopSale, listShopSales } = await import("../src/business/shop-sales.js");
 const repairs = await import("../src/business/shop-repairs.js");
-const { payPurchase, purchaseDetails, purchaseList, returnPurchase, savePurchase, supplierAccount } = await import("../src/business/shop-suppliers.js");
+const { adjustSupplier, payPurchase, removePayment, purchaseDetails, purchaseList, returnPurchase, savePurchase, supplierAccount } = await import("../src/business/shop-suppliers.js");
 const { addSupplier, recordPurchase, supplierDebt } = await import("../src/business/suppliers.js");
 const { listDebts, listCustomers, payDebt, customerProfile, renameCustomer } = await import("../src/business/customers.js");
 const { reverseService } = await import("../src/business/services.js");
@@ -28,10 +28,10 @@ const { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } = await 
 const { config } = await import("../src/config.js");
 const { judgeNew, judgeNow, loadMatches, questionsOf } = await import("../src/business/matches.js");
 const { matchNew } = await import("../src/scheduler.js");
-const { answerTwin, setOnlinePrice, twinsOf } = await import("../src/business/twins.js");
+const { answerTwin, findTwins, setOnlinePrice, twinsOf } = await import("../src/business/twins.js");
 const { addOnlineEntry, editOnlineEntry, onlineAccount, onlineAccounts, removeOnlineEntry } = await import("../src/business/online-accounts.js");
 const { moveOrder } = await import("../src/order-stages.js");
-const { getShop } = await import("../src/business/shops.js");
+const { getShop, updateShop } = await import("../src/business/shops.js");
 const { readCatalog, placeWebOrder } = await import("../src/store.js");
 const { recorded, undo } = await import("../src/business/undo.js");
 const { cheapest, offers, oldPurchases } = await import("../src/business/offers.js");
@@ -819,4 +819,119 @@ test("النواقص: طلب أونلاين من مستودع المورد ما 
   const order = createCustomerOrder(shop, { customer_name: "ز", customer_phone: "970599000001", address: "نابلس", items: [{ product_id: p.id, quantity: 1 }] });
   completeCustomerOrder(shop, order.id);
   assert.equal(wantedCount(shop), 0);
+});
+
+test("أصناف تحت منتج المحل: كمية وسعر لكل صنف، والزبون بيشوف منتج واحد", () => {
+  const shop = newShop(), at = (id) => getProduct(shop, id);
+  const glass = addProduct(shop, { name: "Glass لزقه", category: "لزقات", cost_price: 3, sell_price: 10, quantity: 20, image_url: "/api/images/g.webp", about: "شرح" });
+  const card = () => readCatalog(shop).filter((c) => c.name === "Glass لزقه"), choices = () => card()[0].items.map((i) => [i.choice[0], i.price, i.available]);
+  assert.deepEqual([card()[0].options, card()[0].items[0].choice], [[], []], "منتج بدون أصناف زي ما كان");
+
+  addKinds(shop, glass.id, { from_stock: true, kinds: [{ name: "iPhone 15", quantity: 5 }, { name: " iPhone 15  برايفسي ", quantity: "3", sell_price: 20, cost_price: 6, scan_code: "555" }] });
+  const [a, b] = all("SELECT * FROM products WHERE shop_id = ? AND parent_id = ? ORDER BY id", shop, glass.id);
+  assert.deepEqual([a.name, a.quantity, a.sell_price, a.cost_price, a.category, a.image_url], ["Glass لزقه - iPhone 15", 5, 10, 3, "لزقات", "/api/images/g.webp"]);
+  assert.deepEqual([b.kind, b.quantity, b.sell_price, b.scan_code, at(glass.id).quantity], ["iPhone 15 برايفسي", 3, 20, "555", 12]);
+  addKinds(shop, a.id, { kinds: [{ name: "A15", quantity: 4 }] });
+  assert.deepEqual([at(glass.id).quantity, one("SELECT parent_id FROM products WHERE shop_id = ? AND kind = 'A15'", shop).parent_id], [12, glass.id], "بضاعة جديدة ما بتنقص من الموجود، وصنف من صنف بيجي تحت المنتج نفسه");
+  assert.deepEqual(card().length, 1);
+  assert.deepEqual([card()[0].id, card()[0].options, card()[0].description], [`p${glass.id}`, ["الصنف"], "شرح"]);
+  assert.deepEqual(choices(), [["عادي", 1000, true], ["iPhone 15", 1000, true], ["iPhone 15 برايفسي", 2000, true], ["A15", 1000, true]]);
+
+  const before = all("SELECT id, quantity FROM products WHERE shop_id = ?", shop);
+  for (const [kinds, from_stock, why] of [[[], false, /صنف واحد/], [[{ name: "" }], false, /اسم الصنف/], [[{ name: "a15" }], false, /موجود/], [[{ name: "عادي" }], false, /موجود/], [[{ name: "X", quantity: 1.5 }], false, /صحيح/], [[{ name: "X", quantity: 50 }], true, /12 بس/], [[{ name: "X" }, { name: "x" }], false, /موجود/]])
+    assert.throws(() => addKinds(shop, glass.id, { kinds, from_stock }), why);
+  assert.deepEqual(all("SELECT id, quantity FROM products WHERE shop_id = ?", shop), before, "الغلط ما بيترك نص شغل");
+
+  const row = (id) => adminProducts(shop, "", { limit: -1 }).find((p) => p.id === id);
+  assert.deepEqual([row(b.id).card, row(b.id).card_name, row(b.id).model, row(b.id).choices, row(glass.id).model], [`p${glass.id}`, "Glass لزقه", "iPhone 15 برايفسي", 4, "عادي"]);
+  updateProduct(shop, glass.id, { name: "لزقة شاشة", category: "حماية" });
+  updateProduct(shop, b.id, { name: "ما بيتغير من هون", kind: "iPhone 15 خصوصية", about: "شرح جديد" });
+  assert.deepEqual([at(a.id).name, at(a.id).category, at(b.id).name, row(a.id).about], ["لزقة شاشة - iPhone 15", "حماية", "لزقة شاشة - iPhone 15 خصوصية", "شرح جديد"]);
+  assert.throws(() => updateProduct(shop, b.id, { kind: "A15" }), /موجود/);
+
+  recordSale(shop, { items: [{ product_id: b.id, quantity: 1 }] });
+  assert.deepEqual([at(b.id).quantity, at(glass.id).quantity], [2, 12]);
+  // الأصلي خلص وما إله اسم صنف: ما بيبين مع أصنافه، ولا عالنواقص لما قطعه تتوزع
+  wantedList(shop);
+  addKinds(shop, glass.id, { from_stock: true, kinds: [{ name: "S24", quantity: 12 }] });
+  assert.equal(wantedList(shop).items.length + wantedList(shop).empty.length, 0);
+  assert.deepEqual(readCatalog(shop)[0].items.map((i) => i.choice[0]), ["iPhone 15", "iPhone 15 خصوصية", "A15", "S24"]);
+  updateProduct(shop, glass.id, { kind: "كل الأجهزة" });
+  assert.equal(readCatalog(shop)[0].items.length, 5);
+
+  const other = addProduct(shop, { name: "لزقه ثانية", quantity: 1 });
+  assert.throws(() => joinProducts(shop, glass.id, other.id), /أصناف/);
+  setOnline(shop, a.id, false, true);
+  assert.equal(readCatalog(shop).some((c) => c.name === "لزقة شاشة"), false, "الإخفاء للمنتج كله");
+  setOnline(shop, a.id, true, true);
+  updateProduct(shop, glass.id, { active: 0 });
+  assert.deepEqual([readCatalog(shop).find((c) => c.name === "لزقة شاشة").items.length, row(a.id).choices], [4, 4], "الأصناف بتضل لو انحذف الأصلي");
+  deleteCard(shop, a.id);
+  assert.deepEqual(readCatalog(shop).map((c) => c.name), ["لزقه ثانية"]);
+});
+
+test("صاحب المحل بيختار بإيده اللي زي منتجه عند المورد", () => {
+  const shop = newShop(), atoz = addSupplier(shop, { name: "A to Z" });
+  const site = (name, image, n) => {
+    const p = addProduct(shop, { name, cost_price: 20, sell_price: 45, supplier_id: atoz.id, image_url: image });
+    run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available) VALUES (?,?,?,?,?,'x','x','[]','[]',?,45,1)`, p.id, shop, `f${shop}-${n}`, `find-${n}`, name, n);
+  };
+  site("ريموت عالمي للتلفزيون", "/api/images/tv.webp", 1);
+  site("(ريموت | ماوس | كيبورد) C120", "/api/images/air.webp", 2);
+  const mine = addProduct(shop, { name: "Air mouse", quantity: 1, image_url: "/api/images/air.webp" }).id;
+  assert.deepEqual(findTwins(shop, mine).map((f) => [f.card, f.photo]), [["find-2", true], ["find-1", false]]);
+  assert.deepEqual(findTwins(shop, mine, "تلفزيون").map((f) => f.card), ["find-1"]);
+  answerTwin(shop, { product_id: mine, card: "find-2", model: "", same: true });
+  assert.deepEqual(findTwins(shop, mine).map((f) => f.card), ["find-1"]);
+  assert.deepEqual(questionsOf(shop).map((q) => q.candidates.map((c) => c.name)), [["(ريموت | ماوس | كيبورد) C120"]], "اسم إنجليزي وعربي لنفس شغلة الريموت بينسأل عنهم");
+});
+
+test("تصحيح حساب مورد: بيغيّر حسابه بس، وإله سبب وتراجع", () => {
+  const shop = newShop(), s = addSupplier(shop, { name: "تاجر" });
+  savePurchase(shop, { supplier: "تاجر", items: [{ name: "كيبل", quantity: 2, unit_cost: 50 }] });
+  const rest = () => [{ ...shopReport(shop, today, today), suppliers_owed: 0 }, inventoryValue(shop)], before = rest();
+  assert.equal(adjustSupplier(shop, s.id, { set: 350, note: "بضاعة ما انكتبت" }).debt_now, 350);
+  assert.equal(adjustSupplier(shop, s.id, { by: -20.5, note: "انحسبت مرتين" }).debt_now, 329.5);
+  assert.equal(adjustSupplier(shop, s.id, { set: -10, note: "إلنا عنده" }).debt_now, -10);
+  assert.deepEqual(rest(), before, "لا ربح ولا مخزون");
+  const account = supplierAccount(shop, s.id);
+  assert.deepEqual(account.entries.map((e) => [e.kind, e.amount]), [["adjust", -339.5], ["adjust", -20.5], ["adjust", 250], ["purchase", 100]]);
+  assert.equal(purchaseList(shop).length, 1, "التصحيح مش فاتورة");
+  for (const bad of [{ set: 5 }, { set: "", note: "x" }, { note: "x" }, { by: 0, note: "x" }, { set: -10, note: "x" }, { set: 1, by: 1, note: "x" }, { by: "abc", note: "x" }]) assert.throws(() => adjustSupplier(shop, s.id, bad));
+  removePayment(shop, account.entries[0].id);
+  assert.equal(supplierDebt(shop, s.id), 329.5);
+});
+
+test("البيع لما الكمية المكتوبة صفر: بالكاشير بس ولما يكون شغال، والجرد بيصلّحه", () => {
+  const shop = newShop(), p = addProduct(shop, { name: "لزقة", cost_price: 5, sell_price: 10, quantity: 1 }).id;
+  const sell = (quantity) => checkout(shop, { items: [{ product_id: p, quantity }] });
+  assert.throws(() => sell(2), /موجود منه 1/);
+  updateShop(shop, { sell_short: 1 });
+  const sold = sell(3).sale;
+  assert.deepEqual([stock(shop, p), sold.profit], [-2, 15]);
+  assert.equal(inventoryValue(shop).cost_value, 0, "الناقص ما بينقّص رأس المال");
+  assert.throws(() => recordSale(shop, { items: [{ product_id: p, quantity: 1 }] }), /موجود منه/);
+  assert.throws(() => createCustomerOrder(shop, { items: [{ product_id: p, quantity: 1 }], customer_phone: "0599000000" }), /موجود منه/);
+  assert.equal(readCatalog(shop)[0].items[0].available, false);
+  assert.equal(adjustStock(shop, p, 1).quantity, -1);
+  // التراجع عن بيعة من اثنتين، والكمية لسا تحت الصفر
+  const { id } = recorded(shop, { title: "بيع" }, () => sell(2));
+  const second = recorded(shop, { title: "بيع" }, () => sell(1));
+  updateShop(shop, { sell_short: 0 });
+  undo(shop, id);
+  assert.equal(stock(shop, p), -2);
+  undo(shop, second.id);
+  assert.equal(stock(shop, p), -1);
+  updateProduct(shop, p, { quantity: 4 });
+  assert.equal(stock(shop, p), 4);
+  assert.throws(() => sell(5), /موجود منه 4/);
+
+  // قطعة محجوزة لطلب أونلاين، والكاشير باع زيادة: الطلب بيتسلّم والناقص بضل ناقص
+  updateShop(shop, { sell_short: 1 });
+  updateProduct(shop, p, { quantity: 1 });
+  const order = createCustomerOrder(shop, { items: [{ product_id: p, quantity: 1 }], customer_phone: "0599000000" });
+  sell(2);
+  assert.equal(stock(shop, p), -2);
+  completeCustomerOrder(shop, order.id, {});
+  assert.equal(stock(shop, p), -2);
 });
