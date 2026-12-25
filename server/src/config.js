@@ -18,6 +18,11 @@ export const config = {
   // مهلة التراجع قبل ما البوت يخبّر الزبون بمرحلة الطلب
   stageHoldSeconds: Number(env("STAGE_HOLD_SECONDS", "10")),
 
+  // مقارنة منتجات الموردين بالذكاء (business/matches.js). بدون مفتاح: بس الأسماء المتطابقة والأجوبة المحفوظة
+  matchKey: env("MATCH_GEMINI_KEY", ""),
+  matchModels: env("MATCH_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(","),
+  matchDaily: Number(env("MATCH_DAILY", 30)), // أكثر عدد طلبات باليوم
+
   // Claude
   modelOwner: env("MODEL_OWNER", "claude-haiku-5-5"),
   modelCustomer: env("MODEL_CUSTOMER", "claude-haiku-5-5"),

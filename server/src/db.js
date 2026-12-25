@@ -597,6 +597,9 @@ db.exec(`
 addColumn("wanted_items", "product_id", "INTEGER");
 addColumn("wanted_items", "auto", "INTEGER NOT NULL DEFAULT 0");
 addColumn("wanted_items", "had", "INTEGER NOT NULL DEFAULT 0");
+// هل الاسمين نفس المنتج؟ (business/matches.js) a وb مفاتيح أسماء مرتبين، level = same | like | no
+db.exec("CREATE TABLE IF NOT EXISTS offer_matches (shop_id INTEGER NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, level TEXT NOT NULL, PRIMARY KEY (shop_id, a, b))");
+db.exec("CREATE INDEX IF NOT EXISTS offer_matches_b ON offer_matches(shop_id, b)");
 // المنتجات اللي شفنا إنه في منها بالمحل. لما كميتها تصير صفر بتدخل النواقص.
 db.exec("CREATE TABLE IF NOT EXISTS shop_stock (product_id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL)");
 addColumn("customer_orders", "trial", "INTEGER NOT NULL DEFAULT 0"); // طلب تجربة: برّا كل التقارير

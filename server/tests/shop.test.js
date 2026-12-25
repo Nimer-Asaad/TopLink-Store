@@ -25,7 +25,9 @@ const { addOnlineExpense, onlineReport, removeOnlineExpense, saveServiceCount, s
 const { storeReport } = await import("../src/business/reports.js");
 const { shopDay } = await import("../src/business/shop-day.js");
 const { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } = await import("../src/business/wanted.js");
-const { offers, oldPurchases } = await import("../src/business/offers.js");
+const { config } = await import("../src/config.js");
+const { judgeNew, judgeNow, loadMatches, questionsOf } = await import("../src/business/matches.js");
+const { cheapest, offers, oldPurchases } = await import("../src/business/offers.js");
 const { decideMove, lookalikes, moveEmpty, moveHistory, moveList, moveSales, moveShop } = await import("../src/business/shop-move.js");
 const { localDate } = await import("../src/util.js");
 
@@ -327,14 +329,80 @@ test("سجل المشتريات القديم للعرض بس، ومنه ومن �
 
   const site = addProduct(shop, { name: "كفر سداسي شفاف", cost_price: 4, sell_price: 15 }), atoz = addSupplier(shop, { name: "A to Z" });
   run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available)
-       VALUES (?,?,'atoz-9','c9','كفر','كفرات','كفرات','[]','[]',0,15,1)`, site.id, shop);
+       VALUES (?,?,'atoz-9','c9','كفر سداسي شفاف','كفرات','كفرات','[]','[]',0,15,1)`, site.id, shop);
   run("INSERT INTO supplier_prices (shop_id, product_id, supplier_id, unit_cost, kind) VALUES (?,?,?,4,'quote')", shop, site.id, atoz.id);
   const brief = (o) => o.map((x) => [x.supplier, x.cost, x.same, !!x.bought]);
+  assert.equal(offers(shop, { name: "جفر سداسي" }).length, 2, "الشبيه ما بيطلع بدون جواب");
+  loadMatches(shop, [["جفر سداسي", "كفر سداسي شفاف", "like"]]);
   assert.deepEqual(brief(offers(shop, { name: "جفر سداسي" })), [["مورد رام الله", 3.5, true, true], ["مورد نابلس", 6, true, true], ["A to Z", 4, false, false]], "آخر سعر من كل مورد، والجفر هو الكفر");
   // بعد التبديل السجل القديم بيصير للمنتج اللي ضل
   decideMove(shop, { add: [{ id: moveList(shop).find((x) => x.name === "جفر سداسي").id, product_id: site.id }] });
   assert.deepEqual(brief(offers(shop, { product_id: site.id })), [["مورد رام الله", 3.5, true, true], ["A to Z", 4, true, false], ["مورد نابلس", 6, true, true]]);
   assert.deepEqual(offers(shop, { name: "" }), []);
+});
+
+test("مقارنة الموردين: نفس النوع بس، والجواب من الذكاء بينحفظ، واللي مش أكيد ما بيطلع", async () => {
+  const shop = newShop(), atoz = addSupplier(shop, { name: "A to Z" });
+  let n = 0;
+  const site = (name, cost) => {
+    const p = addProduct(shop, { name, cost_price: cost, sell_price: cost * 2 });
+    run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available)
+         VALUES (?,?,?,?,?,'x','x','[]','[]',0,?,1)`, p.id, shop, "m" + ++n, "m" + n, name, cost * 2);
+    run("INSERT INTO supplier_prices (shop_id, product_id, supplier_id, unit_cost, kind) VALUES (?,?,?,?,'quote')", shop, p.id, atoz.id, cost);
+  };
+  site("شاحن TD-LTE T72 - Type-C", 5); site("شاحن TD-LTE T80 18W - Type-C", 16); site("سماعة الرأس P9 بلوتوث", 20); site("سماعة الرأس P9 Pro بلوتوث", 9);
+  const bank = addProduct(shop, { name: "بوربانك PowerBank TD-LTE", cost_price: 50, sell_price: 70 }), head = addProduct(shop, { name: "Headset P9", cost_price: 30, sell_price: 50 });
+  assert.deepEqual(offers(shop, { product_id: bank.id }), [], "شاحن مش بديل لبوربانك");
+  assert.deepEqual(questionsOf(shop).map((q) => q.name), ["Headset P9"], "البوربانك ما بينسأل عنه مع الشواحن");
+  assert.deepEqual(offers(shop, { product_id: head.id }), []);
+
+  const realFetch = globalThis.fetch, asked = [];
+  let answer = (c) => (c.name.includes("Pro") ? "no" : "same"), ok = true;
+  globalThis.fetch = async (url, { body }) => {
+    const items = JSON.parse(JSON.parse(body).contents[0].parts[0].text);
+    asked.push(items);
+    const out = items.flatMap((q) => q.candidates.map((c) => ({ item: q.item, candidate: c.candidate, answer: answer(c) })));
+    return { ok, status: ok ? 200 : 429, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify([...out, { item: 99, candidate: 0, answer: "same" }]) }] } }] }) };
+  };
+  const before = { matchKey: config.matchKey, matchDaily: config.matchDaily };
+  try {
+    assert.equal(await judgeNew(shop), 0);
+    assert.equal(asked.length, 0, "بدون مفتاح ما في سؤال");
+    config.matchKey = "test";
+    ok = false;
+    await judgeNew(shop);
+    assert.deepEqual(offers(shop, { product_id: head.id }), [], "الذكاء ما ردّ: ما بيطلع إشي");
+    ok = true;
+    assert.equal(await judgeNew(shop), 1);
+    assert.ok(!JSON.stringify(asked).match(/cost|price|"30"/), "أسماء بس");
+    assert.deepEqual(offers(shop, { product_id: head.id }).map((o) => [o.name, o.cost, o.same]), [["سماعة الرأس P9 بلوتوث", 20, true]]);
+    assert.equal(cheapest(shop, [{ product_id: head.id, name: "Headset P9" }])[0].cost, 20);
+    const count = asked.length;
+    await judgeNew(shop); await judgeNow(shop, "headset  p9");
+    assert.equal(asked.length, count, "الجواب محفوظ");
+
+    run("UPDATE products SET name = 'سماعة راس P9 جديدة' WHERE id = ?", head.id);
+    assert.deepEqual(offers(shop, { product_id: head.id }), [], "اسم جديد = سؤال جديد");
+    answer = (c) => (c.name.includes("Pro") ? "like" : "maybe");
+    await judgeNow(shop, "سماعة راس P9 جديدة");
+    assert.deepEqual(offers(shop, { product_id: head.id }).map((o) => [o.cost, o.same]), [[9, false]], "جواب غريب ما بينحفظ");
+    assert.equal(cheapest(shop, [{ product_id: 0, name: "سماعة راس P9 جديدة" }])[0], null, "الشبيه مش أرخص سعر لنفس المنتج");
+
+    config.matchDaily = asked.length;
+    const last = asked.length;
+    await judgeNow(shop, "سماعة P9 سودا");
+    assert.equal(asked.length, last, "الحد اليومي");
+  } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(config, before);
+  }
+
+  const pairs = [["سماعة راس P9 جديدة", "سماعة الرأس P9 بلوتوث", "same"], ["سماعة راس P9 جديدة", "مش موجود", "same"]];
+  assert.deepEqual(loadMatches(shop, pairs, { dryRun: true }), { same: 1, like: 0, no: 0, unknown: ["مش موجود"] });
+  assert.equal(offers(shop, { product_id: head.id }).length, 1, "التجربة ما بتكتب");
+  loadMatches(shop, pairs, { restNo: true });
+  assert.deepEqual(offers(shop, { product_id: head.id }).map((o) => [o.cost, o.same]), [[20, true], [9, false]]);
+  assert.deepEqual(questionsOf(shop), []);
 });
 
 test("سجل البيع القديم: بيطلع بتقارير شهره بس، ونقله ما بيلمس المخزون والديون، وفواتيره بترجع", () => {
@@ -399,7 +467,7 @@ test("النواقص: اللي خلص بيدخل لحاله، واللي انش�
   const cover = addProduct(shop, { name: "كفر أسود", cost_price: 5, sell_price: 20, quantity: 1 }), cable = addProduct(shop, { name: "كيبل", cost_price: 5, sell_price: 20, quantity: 5 });
   const old = addProduct(shop, { name: "موديل قديم", cost_price: 5, sell_price: 20, quantity: 0 }), site = addProduct(shop, { name: "أسود كفر", cost_price: 4, sell_price: 20, quantity: 0 });
   const trader = addSupplier(shop, { name: "مورد الموقع" });
-  run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available) VALUES (?,?,'w-1','w','كفر','x','x','[]','[]',0,15,1)`, site.id, shop);
+  run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available) VALUES (?,?,'w-1','w','أسود كفر','x','x','[]','[]',0,15,1)`, site.id, shop);
   run("INSERT INTO supplier_prices (shop_id, product_id, supplier_id, unit_cost, kind) VALUES (?,?,?,4,'quote')", shop, site.id, trader.id);
   assert.deepEqual([names(), list().empty.map((p) => p.id), wantedCount(shop)], [[], [old.id], 0], "بضاعة الموقع مش نواقص، والقديم بيستنى قرار");
   const sell = (id, quantity = 1) => checkout(shop, { items: [{ product_id: id, quantity }], paid: 20 * quantity }).sale;

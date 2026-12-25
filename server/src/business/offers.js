@@ -1,7 +1,7 @@
 // سعر المنتج عند كل مورد: مواقع الموردين هسا، وآخر سعر اشترينا فيه (من هون ومن سجل البرنامج القديم).
 // أسعار تكلفة: لصاحب المحل بس.
 import { all, one, run, tx } from "../db.js";
-import { numbers, words } from "./shop-move.js";
+import { goodsOf, matchesOf, nameKey } from "./matches.js";
 
 /** فواتير الشراء والدفعات من البرنامج القديم، للعرض بس: مش محسوبة بالمخزون ولا بحساب المورد */
 export function oldPurchases(shopId) {
@@ -11,43 +11,25 @@ export function oldPurchases(shopId) {
     .map((o) => ({ ...o, lines: (lines.get(o.id) ?? []).map(({ purchase_id, ...l }) => l) }));
 }
 
-const same = (a, b) => a.size === b.size && [...a].every((w) => b.has(w));
-
-/** بيرجّع [{supplier, cost, name, same, bought, available}]. same = نفس المنتج أكيد، غير هيك اسمه قريب وصاحب المحل بيقرر. */
+/** بيرجّع [{supplier, cost, name, same, bought, available}]. same = نفس المنتج، غير هيك بديل حقيقي إله. اللي مش أكيد ما بيطلع (matches.js). */
 export function offers(shopId, { product_id = 0, name = "" }) {
-  const known = product_id ? one("SELECT id, name FROM products WHERE shop_id = ? AND id = ?", shopId, product_id) : null;
-  const mine = words(known?.name ?? name), key = numbers(mine);
-  if (!mine.size) return [];
-  const goods = [
-    ...all("SELECT id, name, image_url FROM products WHERE shop_id = ? AND active = 1", shopId),
-    // منتجات قديمة ما انضافت على المتجر: سعرها بس من السجل
-    ...all(`SELECT DISTINCT i.name FROM old_purchase_items i JOIN old_purchases o ON o.id = i.purchase_id LEFT JOIN move_products m ON m.id = i.move_id
-      WHERE o.shop_id = ? AND m.product_id IS NULL`, shopId),
-  ].map((p) => ({ ...p, words: words(p.name) }));
-  const seen = new Map([...mine].map((w) => [w, 0]));
-  for (const g of goods) for (const w of mine) if (g.words.has(w)) seen.set(w, seen.get(w) + 1);
-  // الكلمة النادرة بتوزن أكثر
-  const weight = new Map([...mine].map((w) => [w, Math.log(1 + goods.length / Math.max(1, seen.get(w)))]));
-  const full = [...weight.values()].reduce((n, w) => n + w, 0);
-  const near = [];
+  const goods = goodsOf(shopId), known = product_id ? goods.find((g) => g.id === product_id) : null;
+  const mine = known?.label ?? name, key = nameKey(mine);
+  if (!key) return [];
+  const levels = matchesOf(shopId, mine), near = [];
   for (const g of goods) {
-    if (known ? g.id === known.id : same(mine, g.words)) near.push({ ...g, same: true, score: 2 });
-    else {
-      const score = [...mine].reduce((n, w) => n + (g.words.has(w) ? weight.get(w) : 0), 0) / full;
-      const other = numbers(g.words);
-      if (score >= 0.5 && (!key || !other || key === other)) near.push({ ...g, same: same(mine, g.words), score });
-    }
+    const level = g.id && g.id === known?.id ? "self" : nameKey(g.label) === key ? "same" : levels.get(nameKey(g.label));
+    if (level) near.push({ ...g, same: level !== "like" });
   }
-  near.sort((a, b) => b.score - a.score || a.words.size - b.words.size);
-  const found = near.slice(0, 40).flatMap((g) => pricesOf(shopId, g).map((o) => ({ ...o, name: g.name, image_url: g.image_url ?? null, same: g.same })));
-  // ألوان نفس المنتج بنفس السعر = سطر واحد، ومن كل مورد أقرب ثنين بس
+  const found = near.flatMap((g) => pricesOf(shopId, g).map((o) => ({ ...o, name: g.name, image_url: g.image_url ?? null, same: g.same }))).sort((a, b) => b.same - a.same || a.cost - b.cost);
+  // ألوان نفس المنتج بنفس السعر = سطر واحد، ومن كل مورد أرخص بديلين بس
   const shown = new Set(), perSupplier = new Map();
   return found.filter((o) => {
     const id = `${o.supplier}|${o.cost}|${!!o.bought}`, n = perSupplier.get(o.supplier) ?? 0;
     if (shown.has(id) || (!o.same && n >= 2)) return false;
     shown.add(id); perSupplier.set(o.supplier, n + 1);
     return true;
-  }).slice(0, 10).sort((a, b) => b.same - a.same || a.cost - b.cost);
+  }).slice(0, 10);
 }
 
 /** g = {id, name}، بدون id = منتج قديم ما انضاف. سعره بموقع المورد هسا، وآخر شراء من كل مورد */
@@ -67,14 +49,15 @@ function pricesOf(shopId, g) {
   return found;
 }
 
-/** أرخص سعر لنفس المنتج بالزبط، لكل واحد من items = [{product_id, name}]: null أو {supplier, cost, bought} */
+/** أرخص سعر لنفس المنتج، لكل واحد من items = [{product_id, name}]: null أو {supplier, cost, bought} */
 export function cheapest(shopId, items) {
   if (!items.length) return [];
-  const key = (name) => [...words(name)].sort().join(" ");
-  const byName = Map.groupBy(all("SELECT id, name FROM products WHERE shop_id = ? AND active = 1", shopId), (p) => key(p.name));
+  const byName = Map.groupBy(goodsOf(shopId), (g) => nameKey(g.label));
   return items.map((i) => {
-    const goods = new Map([...(byName.get(key(i.name)) ?? []), ...(i.product_id ? [{ id: i.product_id, name: i.name }] : [])].map((g) => [g.id, g]));
-    return [...goods.values(), { name: i.name }].flatMap((g) => pricesOf(shopId, g)).filter((o) => o.cost > 0 && o.available !== 0).sort((a, b) => a.cost - b.cost)[0] ?? null;
+    const keys = [nameKey(i.name), ...[...matchesOf(shopId, i.name)].filter(([, level]) => level === "same").map(([k]) => k)];
+    const goods = keys.flatMap((k) => byName.get(k) ?? []);
+    if (i.product_id && !goods.some((g) => g.id === i.product_id)) goods.push({ id: i.product_id, name: i.name });
+    return goods.flatMap((g) => pricesOf(shopId, g)).filter((o) => o.cost > 0 && o.available !== 0).sort((a, b) => a.cost - b.cost)[0] ?? null;
   });
 }
 
