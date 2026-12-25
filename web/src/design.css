@@ -1163,6 +1163,10 @@ td .badge {
   display: block;
   font-size: 13px;
 }
+.order .near {
+  margin-top: 6px;
+  font-size: 14px;
+}
 .acts {
   white-space: nowrap;
 }

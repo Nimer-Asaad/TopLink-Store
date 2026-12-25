@@ -8,16 +8,17 @@ type Range = [number, number] | null;
 /** منتج من المحل واللي زيّه عند مورد (server/src/business/twins.js). same = null لسا بتستنى جواب، وsure = الاسم بيقول إنه نفسه. hidden = الزباين بيشوفوا الثاني */
 export interface Twin {
   product_id: number; card: string; model: string; same: true | null; sure: boolean;
-  mine: { id: number; name: string; image_url: string | null; specs: string; cost_price: number; sell_price: number; quantity: number; online: number; hidden: boolean };
+  mine: { id: number; name: string; image_url: string | null; specs: string; cost_price: number; sell_price: number; quantity: number; online: number; hidden: boolean; online_price: number | null };
   site: { name: string; supplier: string | null; image_url: string | null; specs: string; ids: number[]; cost: Range; sell: Range; colors: number; quantity: number; ready: boolean; online: boolean; hidden: boolean };
 }
 const keyOf = (t: Twin) => `${t.product_id}|${t.card}|${t.model}`;
 
 /** السطر اللي تحت المنتج. mine = تحت منتج المحل، غير هيك تحت منتج المورد */
 export function TwinLine({ twin: t, mine, onOpen }: { twin: Twin; mine: boolean; onOpen: () => void }) {
+  const m = useMoney();
   return (
     <button type="button" className={`twin-line${t.same ? " agreed" : ""}`} onClick={(e) => { e.stopPropagation(); onOpen(); }}>
-      <span>{t.same ? "نفس" : t.sure ? "شكله نفس" : "ممكن يكون نفس"}: <b><bdi>{mine ? t.site.name : t.mine.name}</bdi></b> {mine ? <>عند <bdi>{t.site.supplier ?? "المورد"}</bdi></> : "عندك بالمحل"}</span>
+      <span>{t.same ? "نفس" : t.sure ? "شكله نفس" : "ممكن يكون نفس"}: <b><bdi>{mine ? t.site.name : t.mine.name}</bdi></b> {mine ? <>عند <bdi>{t.site.supplier ?? "المورد"}</bdi></> : "عندك بالمحل"}{t.same && mine && t.mine.online_price !== null && <> · بالموقع {m(t.mine.online_price)}</>}</span>
       <u>{t.same ? "شوفهم" : "قارنهم"}</u>
     </button>
   );
@@ -33,6 +34,9 @@ export function TwinDialog({ twins, first, onChange, onClose }: { twins: Twin[];
   const t = list[at];
   const range = (r: Range) => (!r ? "مش مكتوب" : r[0] === r[1] ? m(r[0]) : `${m(r[0])} - ${m(r[1])}`);
   const next = () => (at + 1 < list.length ? setAt(at + 1) : onClose());
+  const [price, setPrice] = useState(first.mine.online_price ? String(first.mine.online_price) : "");
+  const savePrice = () => act(async () => { await api.post("/twins/price", { product_id: t.product_id, price: Number(price) }); onChange(); onClose(); });
+  const online = t.mine.online_price ?? t.site.sell?.[0] ?? 0;
   const answer = (same: boolean | null) => act(async () => {
     await api.post("/twins", { product_id: t.product_id, card: t.card, model: t.model, same });
     onChange();
@@ -59,7 +63,14 @@ export function TwinDialog({ twins, first, onChange, onClose }: { twins: Twin[];
           {side(t.site.name, `عند ${t.site.supplier ?? "المورد"}`, t.site.image_url, t.site.colors > 1 ? `${t.site.colors} ألوان` : undefined)}
         </div>
         <table><tbody>{rows.map(([name, a, b]) => <tr key={name}><th scope="row">{name}</th><td>{a}</td><td>{b}</td></tr>)}</tbody></table>
-        <p className="muted">ما في إشي بيندمج، وأسعارك بتضل زي ما هي. إذا نفسه، الزباين بيشوفوا واحد بس: تبعك طول ما هو ظاهر وموجود بالمحل، وغير هيك تبع المورد.</p>
+        <p className="muted">ما في إشي بيندمج، وسعر البيع بالمحل بضل زي ما هو. إذا نفسه، الزباين بيشوفوا واحد بس وبسعر المورد، والطلب بياخد قطعة المحل أول، وإذا خلصت بينطلب من المورد.</p>
+        {t.site.sell && t.mine.cost_price > online && <p className="untold">انتبه: سعر الموقع {m(online)}، وتكلفة القطعة عندك {m(t.mine.cost_price)}.</p>}
+        {t.same && t.site.sell && (
+          <form className="toolbar" onSubmit={(e) => { e.preventDefault(); void savePrice(); }}>
+            <label>سعر الموقع <input type="number" inputMode="decimal" min="0.01" step="0.01" required dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} style={{ width: "7rem" }} /></label>
+            <button disabled={busy || !(Number(price) > 0) || Number(price) === t.mine.online_price}>احفظ السعر</button>
+          </form>
+        )}
         <ErrorBox error={error} />
         <div className="toolbar">
           {t.same

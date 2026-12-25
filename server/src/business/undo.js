@@ -7,7 +7,7 @@ import { getShop } from "./shops.js";
 
 const TABLES = ["products", "store_items", "suppliers", "supplier_ledger", "supplier_prices", "supplier_orders", "purchase_returns", "sales", "sale_items", "sale_returns",
   "stock_movements", "customer_debts", "debt_payments", "contacts", "service_transactions", "service_counts", "repairs", "repair_parts", "customer_orders", "order_notes",
-  "expenses", "online_expenses", "wanted_items", "move_products", "twins", "shops", "store_rules", "store_reviews"];
+  "expenses", "online_expenses", "online_ledger", "wanted_items", "move_products", "twins", "shops", "store_rules", "store_reviews"];
 /** ما بينحفظوا أبداً */
 const SECRET = { shops: ["api_key", "wa_token", "telegram_chat_id", "wa_phone_number_id", "webhook_url"] };
 /** بيتغيروا لحالهم (البوت، المزامنة)، فما بنقارنهم وما بنرجّعهم */
@@ -67,6 +67,8 @@ function describe(shopId, log) {
   else if (sale) parts.push(`فاتورة #${sale.id}`, m(sale.was && sale.now ? sale.was.total - sale.now.total : sale.total), sale.customer_name);
   else if (bill) parts.push(one("SELECT name FROM suppliers WHERE id = ?", bill.supplier_id)?.name, bill.invoice_no, m(bill.amount));
   else if (pay) parts.push(pay.customer_name, m(pay.amount));
+  const online = !parts.length && first("online_ledger");
+  if (online) parts.push(online.supplier_id ? one("SELECT name FROM suppliers WHERE id = ?", online.supplier_id)?.name : "المحل", m(online.amount), online.note ?? online.name);
   if (sale || !parts.length) for (const s of log.filter((l) => l.tbl === "service_transactions")) parts.push((s.after ?? s.before).provider, m((s.after ?? s.before).amount));
   if (parts.length) return parts.filter(Boolean).join(" · ");
   const debt = first("customer_debts"), spent = first("online_expenses") ?? first("expenses"), named = first("wanted_items") ?? first("contacts") ?? first("suppliers");
@@ -201,8 +203,9 @@ const TITLES = {
   "POST /pos/services/count": ["جرد الخدمات", SHOP], "POST /pos/services/:id/reverse": ["إلغاء خدمة", SHOP],
   "POST /pos/move": ["منتجات البرنامج القديم", SHOP], "POST /pos/products/:id/join": ["تبديل منتج", ""],
   "POST /pos/online-expenses": ["مصروف أونلاين", ONLINE], "DELETE /pos/online-expenses/:id": ["حذف مصروف أونلاين", ONLINE],
-  "POST /customer-orders/:id/move": ["حركة طلب", ONLINE], "POST /customer-orders/:id/notes": ["ملاحظة على طلب", ONLINE], "DELETE /order-notes/:id": ["حذف ملاحظة", ONLINE],
-  "POST /products": ["منتج جديد", ""], "PATCH /products/:id": ["تعديل منتج", ""], "DELETE /products/:id": ["حذف منتج", ""], "POST /products/:id/availability": ["متوفر أو لا", ""], "POST /products/:id/online": ["عرض أو إخفاء منتج", ""], "POST /products/show": ["عرض منتجات للزباين", ""], "POST /twins": ["نفس منتج المورد أو لا", ""],
+  "POST /pos/online-accounts/:id": ["حساب أونلاين", ONLINE], "PATCH /pos/online-entries/:id": ["تعديل حساب أونلاين", ONLINE], "DELETE /pos/online-entries/:id": ["حذف من حساب أونلاين", ONLINE],
+  "POST /customer-orders/:id/move": ["حركة طلب", ONLINE], "POST /customer-orders/:id/from-shop": ["قطعة من المحل لطلب", ONLINE], "POST /customer-orders/:id/notes": ["ملاحظة على طلب", ONLINE], "DELETE /order-notes/:id": ["حذف ملاحظة", ONLINE],
+  "POST /products": ["منتج جديد", ""], "PATCH /products/:id": ["تعديل منتج", ""], "DELETE /products/:id": ["حذف منتج", ""], "POST /products/:id/availability": ["متوفر أو لا", ""], "POST /products/:id/online": ["عرض أو إخفاء منتج", ""], "POST /products/show": ["عرض منتجات للزباين", ""], "POST /twins": ["نفس منتج المورد أو لا", ""], "POST /twins/price": ["سعر الأونلاين", ""],
   "PATCH /shop": ["الإعدادات", ""], "POST /commerce": ["العروض والأرباح", ONLINE], "POST /commerce/reviews": ["التقييمات", ONLINE],
 };
 /** الملاحظة اللي انبعثت للزبون ما بترجع، فما منحفظها */

@@ -5,9 +5,9 @@ import express from "express";
 import { all, one, run } from "./db.js";
 import { config } from "./config.js";
 import { repairsOf } from "./repair-news.js";
-import { allInShop, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
+import { allInShop, enough, getCustomerOrder, parseAreas, saveCustomerOrder } from "./business/orders.js";
 import { getShop } from "./business/shops.js";
-import { hiddenTwins } from "./business/twins.js";
+import { onlineTwins } from "./business/twins.js";
 import { storeReport } from "./business/reports.js";
 import { notifyOrder } from "./notifications.js";
 import { forwardOrders } from "./order-webhook.js";
@@ -46,11 +46,11 @@ export function readCatalog(shopId) {
      FROM products p LEFT JOIN store_items s ON s.product_id = p.id
      WHERE p.shop_id = ? AND p.active = 1 AND p.online = 1 AND (s.listed IS NULL OR s.listed = 1 OR p.quantity > 0)
      ORDER BY s.position IS NOT NULL, s.position, p.id DESC`, shopId);
-  const cards = new Map(), twins = hiddenTwins(shopId);
+  const cards = new Map(), { hidden: twins, prices } = onlineTwins(shopId);
   for (const r of rows) {
     // نفس المنتج عنا وعند المورد: واحد بس بيبين. اللي بالسلة من قبل بضل بينطلب.
     if (twins.has(r.id)) continue;
-    const id = r.card_id || `p${r.id}`;
+    const id = r.card_id || `p${r.id}`, price = prices.get(r.id)?.price ?? r.sell_price;
     let card = cards.get(id);
     if (!card) {
       const category = r.card_category || r.category || "متنوع";
@@ -66,7 +66,7 @@ export function readCatalog(shopId) {
     if (r.video) card.video ??= r.video;
     if (r.photos) card.photos ??= JSON.parse(r.photos).map(publicPhoto);
     card.items.push({
-      id: r.code || `p${r.id}`, price: r.sell_price > 0 ? agorot(r.sell_price) : null, image: r.image,
+      id: r.code || `p${r.id}`, price: price > 0 ? agorot(price) : null, image: r.image,
       available: !!r.available, choice: r.choice ? JSON.parse(r.choice) : [],
     });
   }
@@ -108,7 +108,7 @@ export function placeWebOrder(shop, body) {
       shopId, id, id);
     if (!p) throw fail(409, "منتج بالسلة ما عاد متوفر");
     if (p.stopped) throw fail(409, "منتج بالسلة صار غير متوفر");
-    if (!p.supplied && p.quantity < qty) throw fail(409, "الكمية المطلوبة مش متوفرة كلها");
+    if (!p.supplied && !enough(shopId, p, qty)) throw fail(409, "الكمية المطلوبة مش متوفرة كلها");
 
   }
   const area = shop.areas.find((a) => a.name === body.area);

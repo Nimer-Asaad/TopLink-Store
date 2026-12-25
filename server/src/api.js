@@ -23,11 +23,11 @@ import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./b
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
 import { addOrderNote, moveOrder, orderNotes, removeOrderNote, sendSoon, sendStages } from "./order-stages.js";
 import { canClean, cleanPhoto } from "./photo-clean.js";
-import { allInShop, heldProducts, listCustomerOrders, parseAreas } from "./business/orders.js";
+import { allInShop, heldProducts, listCustomerOrders, parseAreas, takeFromShop, withNear } from "./business/orders.js";
 import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { askBot } from "./bot-client.js";
-import { answerTwin, twinsOf } from "./business/twins.js";
+import { answerTwin, setOnlinePrice, twinsOf } from "./business/twins.js";
 import { operations, recorded, titleOf, undo } from "./business/undo.js";
 import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
@@ -193,6 +193,7 @@ export function apiRouter() {
   r.patch("/products/:id", wrap((req) => saveProduct(req.shop.id, supplierOf(req), p => updateProduct(req.shop.id, Number(req.params.id), p))));
   r.post("/products/:id/availability", wrap((req) => setStopped(req.shop.id, Number(req.params.id), !req.body.available, !!req.body.whole)));
   r.get("/twins", wrap((req) => twinsOf(req.shop.id)));
+  r.post("/twins/price", wrap((req) => setOnlinePrice(req.shop.id, Number(req.body?.product_id), req.body?.price)));
   r.post("/twins", wrap((req) => answerTwin(req.shop.id, req.body)));
   r.post("/products/show", wrap((req) => showMany(req.shop.id, req.body.ids)));
   r.post("/products/:id/online", wrap((req) => setOnline(req.shop.id, Number(req.params.id), !!req.body.online, !!req.body.whole)));
@@ -278,7 +279,7 @@ export function apiRouter() {
       ? [...["pending", "confirmed", "arrived", "shipped"].flatMap((status) => listCustomerOrders(id, { status, limit: 200 })), ...listCustomerOrders(id, { status: "completed", ...ended })]
       : listCustomerOrders(id, req.query.status === "cancelled" ? { status: "cancelled", ...ended } : { status: req.query.status || undefined });
     return withSuppliers(id, orders).map((o) => ({
-      ...o, in_shop: allInShop(id, o), when: areas.find((a) => a.name === o.area)?.when ?? null, notes: orderNotes(o.id),
+      ...withNear(id, o), in_shop: allInShop(id, o), when: areas.find((a) => a.name === o.area)?.when ?? null, notes: orderNotes(o.id),
     }));
   }));
   r.post("/customer-orders/:id/move", wrap(async (req) => {
@@ -286,6 +287,7 @@ export function apiRouter() {
     sendSoon();
     return { status: order.status, profit };
   }));
+  r.post("/customer-orders/:id/from-shop", wrap((req) => { takeFromShop(req.shop.id, Number(req.params.id), req.body?.line); }));
   r.post("/customer-orders/:id/notes", wrap(async (req) => {
     addOrderNote(req.shop.id, Number(req.params.id), req.body);
     // منستنى البوت شوي مشان تبين النتيجة دغري، وإذا تأخر بيكمل لحاله

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
-import { BarChart3, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, History, ListTodo, Sun, Moon, Menu } from "lucide-react";
+import { BarChart3, HandCoins, ClipboardList, Globe, ReceiptText, ScanBarcode, Store as Shop, Truck, Users, Wrench, Home, ShoppingBag, ShoppingCart, Package, ExternalLink, Bot as Robot, Settings as Gear, History, ListTodo, Sun, Moon, Menu } from "lucide-react";
 import { Skeleton } from "./ui";
 import { useLocation, Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { api, sessionLogin, setKey } from "./api";
@@ -15,7 +15,7 @@ import { usePendingOrders } from "./orders";
 import { useWantedCount } from "./till/useWanted";
 
 const NAV = [
-  ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/reports", BarChart3, "التقارير"], ["/history", History, "سجل العمليات"], ["/settings", Gear, "الإعدادات"],
+  ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/accounts", HandCoins, "حسابات الموردين"], ["/reports", BarChart3, "التقارير"], ["/history", History, "سجل العمليات"], ["/settings", Gear, "الإعدادات"],
 ] as const;
 // شاشات المحل بتنزل لحالها، مشان ما تثقّل المتجر على الزبون
 const Till = lazy(() => import("./till/Till"));
@@ -27,6 +27,7 @@ const Purchases = lazy(() => import("./till/Purchases"));
 const Services = lazy(() => import("./till/Services"));
 const Reports = lazy(() => import("./till/Reports"));
 const OnlineReport = lazy(() => import("./till/OnlineReport"));
+const OnlineAccounts = lazy(() => import("./till/OnlineAccounts"));
 const Count = lazy(() => import("./till/Count"));
 const WantedPage = lazy(() => import("./till/Wanted"));
 const ShopHistory = lazy(() => import("./till/Day"));
@@ -128,6 +129,7 @@ export default function App() {
           <Route path="/shop/wanted" element={<WantedPage />} />
           <Route path="/shop/history" element={<ShopHistory />} />
           <Route path="/reports" element={<OnlineReport />} />
+          <Route path="/accounts" element={<OnlineAccounts />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/shop" element={<Till />} />
           <Route path="/shop/repairs" element={<Repairs />} />

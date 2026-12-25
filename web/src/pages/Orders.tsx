@@ -89,10 +89,27 @@ function Notes({ o, reload }: { o: CustomerOrder; reload: () => void }) {
   );
 }
 
+type Item = CustomerOrder["items"][number];
+/** من وين القطعة: "المحل" أو اسم المورد. فاضي = ما بنعرف */
+function sourceOf(i: Item): string {
+  const shop = i.own && i.shop === undefined ? i.quantity : (i.shop ?? 0), rest = i.quantity - shop, other = i.own ? "ناقص من المحل" : i.supplier;
+  if (!rest) return "المحل";
+  if (!shop) return other ?? "";
+  return `المحل (${shop})، ${other ?? "مورد"} (${rest})`;
+}
+
 function OrderDialog({ o, move, reload, onClose }: { o: CustomerOrder; move: (o: CustomerOrder, to: Status, back?: boolean, why?: Why) => void; reload: () => void; onClose: () => void }) {
   const m = useMoney();
   const open = o.status !== "completed" && o.status !== "cancelled";
   const [cancelling, setCancelling] = useState(false);
+  /** قطع المورد وصلت، فالإلغاء بيسأل وين راحت */
+  const fromSupplier = (o.status === "arrived" || o.status === "shipped") && o.items.some((i) => !i.own && (i.shop ?? 0) < i.quantity);
+  const [busy, setBusy] = useState(false);
+  const take = async (line: number) => {
+    setBusy(true);
+    try { await api.post(`/customer-orders/${o.id}/from-shop`, { line }); reload(); } catch (e) { toast((e as Error).message); }
+    setBusy(false);
+  };
   return (
     <Modal title={`الطلب #${o.id} · ${o.customer_name || o.customer_phone}`} onClose={onClose} wide>
       <div className="order">
@@ -105,7 +122,8 @@ function OrderDialog({ o, move, reload, onClose }: { o: CustomerOrder; move: (o:
         {o.note && <p>📝 من الزبون: {o.note}</p>}
         <table>
           <tbody>
-            {o.items.map((i, n) => <tr key={n}><td>{i.name}<small className="muted from">{i.supplier ? `من: ${i.supplier}` : "ما كتبت من مين"}{i.supplier && i.supplier_code && <> · رقمه عندهم <bdi>{i.supplier_code}</bdi></>}</small></td><td>{i.quantity} ×</td><td>{m(i.unit_price)}</td></tr>)}
+            {o.items.map((i, n) => <tr key={n}><td>{i.name}<small className="muted from">{sourceOf(i) ? `من: ${sourceOf(i)}` : "ما كتبت من مين"}{i.shop_name && i.shop_name !== i.name && <> · اسمه عندك <bdi>{i.shop_name}</bdi></>}{i.supplier && sourceOf(i) !== "المحل" && i.supplier_code && <> · رقمه عندهم <bdi>{i.supplier_code}</bdi></>}</small>
+              {i.near && <div className="near">📦 عندك منه بالمحل {i.near.quantity}: <bdi>{i.near.name}</bdi>. تأكد من اللون. <button disabled={busy} onClick={() => take(n)}>خذه من المحل</button></div>}</td><td>{i.quantity} ×</td><td>{m(i.unit_price)}</td></tr>)}
             {o.delivery_fee > 0 && <tr><td colSpan={2}>التوصيل</td><td>{m(o.delivery_fee)}</td></tr>}
             <tr><td colSpan={2}><b>المجموع</b></td><td><b>{m(o.total)}</b></td></tr>
           </tbody>
@@ -118,12 +136,16 @@ function OrderDialog({ o, move, reload, onClose }: { o: CustomerOrder; move: (o:
             <label className="muted">وين صار؟{" "}
               <select value={o.status} onChange={(e) => move(o, e.target.value as Status)}>{COLUMNS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
             </label>
-            <button className="danger" onClick={() => move(o, "cancelled")}>إلغاء الطلب</button>
+            {!cancelling && <button className="danger" onClick={() => (fromSupplier ? setCancelling(true) : move(o, "cancelled"))}>إلغاء الطلب</button>}
+            {cancelling && <><span className="muted">الزبون بيوصله خبر. وين صارت قطع المورد؟</span>
+              <button className="danger" onClick={() => move(o, "cancelled", false, { goods: false })}>رجعت للمورد</button>
+              <button className="danger" onClick={() => move(o, "cancelled", false, { goods: true })}>ضلت بالمحل</button>
+              <button className="ghost" onClick={() => setCancelling(false)}>لا تلغي</button></>}
           </div>
         )}
         {o.status === "completed" && (cancelling ? (
           <div className="actions">
-            <span className="muted">البيعة وربحها بينشالوا من التقارير، والزبون ما بيوصله خبر.</span>
+            <span className="muted">البيعة وربحها بينشالوا من التقارير، والزبون ما بيوصله خبر. إذا القطع ضلت بالمحل، المورد بضل إله ثمنها والمحل بيتحمّلها.</span>
             <button className="danger" onClick={() => move(o, "cancelled", false, { goods: true })}>رجّع البضاعة للمحل</button>
             <button className="danger" onClick={() => move(o, "cancelled", false, { goods: false })}>انلغى بدون بضاعة</button>
           </div>
@@ -195,6 +217,7 @@ export default function Orders() {
           <small className="muted">{o.area || (o.fulfillment === "delivery" ? o.address : "استلام من المحل")} · {shortTime(o.created_at)}</small>
           {o.status === "completed" && <small className="muted">تسلّم: {shortTime(o.updated_at)}</small>}
           {o.status === "cancelled" && <small className="muted">انلغى: {shortTime(o.updated_at)}</small>}
+          {o.status !== "cancelled" && !(o.status === "pending" && o.in_shop) && o.items.some(sourceOf) && <small className="muted">من: {[...new Set(o.items.map((i) => sourceOf(i) || "مش مكتوب"))].join("، ")}</small>}
           {o.status === "pending" && o.in_shop && <small className="here">موجود عندك بالمحل</small>}
           {o.notes.length > 0 && <small className="last"><NotebookPen size={14} /> {o.notes.at(-1)!.text}</small>}
           <StageNews o={o} />

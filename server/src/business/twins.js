@@ -2,7 +2,8 @@
 // ما في دمج: الاثنين بضلوا، بس بعد "نفس المنتج" الزباين والبوت بيشوفوا واحد منهم. تبع المحل طول ما فيه كمية، وغير هيك تبع المورد.
 import { all, one, run } from "../db.js";
 import { matchKeys, modelOf, nameKey, specsOf } from "./matches.js";
-import { getProduct } from "./inventory.js";
+import { getProduct, updateProduct } from "./inventory.js";
+import { round2 } from "../util.js";
 
 const spot = (card, model) => `${card}|${model}`;
 const answers = (shopId) => all("SELECT product_id, card_id, model, same FROM twins WHERE shop_id = ?", shopId);
@@ -18,10 +19,13 @@ const inShop = (p) => p.active && p.online === 1 && p.sell_price > 0 && p.quanti
 const onSite = (r) => r.online === 1 && r.sell_price > 0 && (r.listed || r.quantity > 0);
 const canOrder = (r) => !r.stopped && (r.quantity > 0 || (r.listed && r.available));
 
-/** أرقام المنتجات اللي مخفية عن الزباين لأنه نفسها معروض. بتنحسب كل مرة حسب الكمية، فما بتغيّر إشي بالمنتج نفسه. */
-export function hiddenTwins(shopId) {
-  const same = answers(shopId).filter((a) => a.same), hidden = new Set();
-  if (!same.length) return hidden;
+/**
+ * كيف بيبين "نفس المنتج" للزباين. بينحسب كل مرة حسب الكمية، فما بيغيّر إشي بالمنتج نفسه.
+ * hidden: أرقام المنتجات المخفية لأنه نفسها معروض. prices: رقم منتج المحل ← سعره أونلاين وتكلفة المورد. السعر واحد من وين ما طلعت القطعة، وهو سعر منتج المورد. سعر الكاشير لحاله.
+ */
+export function onlineTwins(shopId) {
+  const same = answers(shopId).filter((a) => a.same), hidden = new Set(), prices = new Map();
+  if (!same.length) return { hidden, prices };
   const goods = siteGoods(shopId, new Set(same.map((a) => a.card_id)));
   for (const [id, list] of Map.groupBy(same, (a) => a.product_id)) {
     const mine = getProduct(shopId, id);
@@ -29,18 +33,30 @@ export function hiddenTwins(shopId) {
     const sites = list.map((a) => (goods.get(spot(a.card_id, a.model)) ?? []).filter(onSite)).filter((g) => g.length)
       .sort((a, b) => b.some(canOrder) - a.some(canOrder) || a[0].sell_price - b[0].sell_price || a[0].id - b[0].id);
     if (!sites.length) continue;
+    prices.set(id, { price: sites[0][0].sell_price, cost: sites[0][0].cost_price });
     const own = inShop(mine);
     if (!own) hidden.add(id);
     for (const g of own ? sites : sites.slice(1)) for (const r of g) hidden.add(r.id);
   }
-  return hidden;
+  return { hidden, prices };
+}
+export const hiddenTwins = (shopId) => onlineTwins(shopId).hidden;
+
+/** سعر الأونلاين لمنتج المحل واللي نفسه عند كل الموردين. التحديث الليلي ما بيغيّر سعر كتبه صاحب المحل */
+export function setOnlinePrice(shopId, productId, price) {
+  if (typeof price !== "number" || !(price > 0) || price > 1e6) throw new Error("اكتب سعر صحيح");
+  const same = answers(shopId).filter((a) => a.same && a.product_id === productId);
+  if (!same.length) throw new Error("ما في منتج مورد محطوط إنه نفسه");
+  const goods = siteGoods(shopId, new Set(same.map((a) => a.card_id)));
+  for (const a of same) for (const r of goods.get(spot(a.card_id, a.model)) ?? []) updateProduct(shopId, r.id, { sell_price: round2(price) });
+  return { ok: true };
 }
 
 const range = (list) => { const real = list.filter((n) => n > 0); return real.length ? [Math.min(...real), Math.max(...real)] : null; };
 /** كل اللي زي بعض: المقترح (same = null) واللي جاوب عليه صاحب المحل بـ"نفسه". "مش نفسه" ما بيرجع. sure = الاسم بيقول إنه نفسه، غير هيك "ممكن" */
 export function twinsOf(shopId) {
   const goods = siteGoods(shopId), byKey = Map.groupBy([...goods].map(([at, rows]) => ({ at, rows, key: nameKey(labelOf(rows[0])) })), (g) => g.key);
-  const answered = Map.groupBy(answers(shopId), (a) => a.product_id), hidden = hiddenTwins(shopId), found = [];
+  const answered = Map.groupBy(answers(shopId), (a) => a.product_id), { hidden, prices } = onlineTwins(shopId), found = [];
   const mine = all(`SELECT p.id, p.name, p.image_url, p.cost_price, p.sell_price, p.quantity, p.online FROM products p LEFT JOIN store_items t ON t.product_id = p.id
     WHERE p.shop_id = ? AND p.active = 1 AND t.product_id IS NULL ORDER BY p.quantity > 0 DESC, p.name`, shopId);
   const add = (p, at, same, sure) => {
@@ -49,7 +65,7 @@ export function twinsOf(shopId) {
     const [r] = rows;
     found.push({
       product_id: p.id, card: r.card_id, model: modelOf(r), same, sure,
-      mine: { ...p, specs: specsOf(p.name), hidden: hidden.has(p.id) },
+      mine: { ...p, specs: specsOf(p.name), hidden: hidden.has(p.id), online_price: prices.get(p.id)?.price ?? null },
       site: {
         name: labelOf(r), specs: specsOf(labelOf(r)), supplier: r.supplier, image_url: rows.find((x) => x.image_url)?.image_url ?? r.card_image, ids: rows.map((x) => x.id), cost: range(rows.map((x) => x.cost_price)), sell: range(rows.map((x) => x.sell_price)),
         colors: rows.length, quantity: rows.reduce((n, x) => n + x.quantity, 0), ready: rows.some(canOrder), online: rows.some((x) => x.online === 1), hidden: rows.every((x) => hidden.has(x.id)),
@@ -77,6 +93,24 @@ export function answerTwin(shopId, { product_id, card, model = "", same }) {
   else run(`INSERT INTO twins (shop_id, product_id, card_id, model, same) VALUES (?,?,?,?,?)
     ON CONFLICT (product_id, card_id, model) DO UPDATE SET same = excluded.same`, shopId, product_id, card, model, same ? 1 : 0);
   return { ok: true };
+}
+
+/** نفس هاد المنتج بالمحل، والموجود منه بس (المخفي عن الزباين كمان). sure = لون واحد عند المورد، فالقطعة أكيد نفسها */
+export function shopTwins(shopId, siteId) {
+  const site = one("SELECT card_id, options, choice FROM store_items WHERE shop_id = ? AND product_id = ?", shopId, siteId);
+  if (!site) return [];
+  const model = modelOf(site), sure = siteGoods(shopId, [site.card_id]).get(spot(site.card_id, model))?.length === 1;
+  return all(`SELECT p.id, p.name, p.quantity FROM twins w JOIN products p ON p.id = w.product_id
+    WHERE w.shop_id = ? AND w.card_id = ? AND w.model = ? AND w.same = 1 AND p.active = 1 AND p.stopped = 0 AND p.quantity > 0 ORDER BY p.quantity DESC, p.id`, shopId, site.card_id, model).map((p) => ({ ...p, sure }));
+}
+
+/** لما منتج المحل ما يكفي: نفسه عند المورد، المتوفر والأرخص. اللي إله كم لون لأ، لأنه ما بنعرف أي لون بدو الزبون */
+export function supplierTwin(shopId, productId) {
+  const same = answers(shopId).filter((a) => a.same && a.product_id === productId);
+  if (!same.length) return null;
+  const goods = siteGoods(shopId, new Set(same.map((a) => a.card_id)));
+  return same.map((a) => goods.get(spot(a.card_id, a.model)) ?? []).filter((g) => g.length === 1 && !g[0].stopped && g[0].listed && g[0].available)
+    .map(([r]) => r).sort((a, b) => a.cost_price - b.cost_price || a.id - b.id)[0] ?? null;
 }
 
 /** لمقارنة الأسعار: جواب صاحب المحل عن هاد المنتج أقوى من الذكاء. Map: رقم منتج المورد ← نفسه؟ */

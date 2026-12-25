@@ -84,7 +84,7 @@ function setPhotos(shopId, id, photos) {
   updateCard(shopId, id, "photos", photos.length ? JSON.stringify([...new Set(photos)]) : null);
 }
 
-const JOINED = ["sale_items", "stock_movements", "supplier_prices", "repair_parts", "supplier_orders", "move_products", "wanted_items"];
+const JOINED = ["sale_items", "stock_movements", "supplier_prices", "repair_parts", "supplier_orders", "move_products", "wanted_items", "online_ledger"];
 /**
  * منتج المحل طلع نفس منتج ثاني: كميته وباركوده وفواتيره بينتقلوا عليه، وهو بينشال.
  * شوف receive للسعر والتكلفة.
@@ -186,7 +186,9 @@ export function withSuppliers(shopId, orders) {
   const names = supplierNames(shopId);
   return orders.map((o) => ({ ...o, items: o.items.map((i) => {
     const p = i.product_id && getProduct(shopId, i.product_id);
-    return { ...i, supplier: (p && names.get(p.supplier_id)) || null, supplier_code: (p && p.barcode) || null };
+    // بضاعة المحل نفسه: supplier هو اللي اشتراها منه، مش اللي بينطلب منه الطلب
+    const own = p && !one("SELECT 1 FROM store_items WHERE product_id = ?", p.id);
+    return { ...i, own: !!own, shop_name: own ? p.name : null, supplier: (p && !own && names.get(p.supplier_id)) || null, supplier_code: (p && !own && p.barcode) || null };
   }) }));
 }
 

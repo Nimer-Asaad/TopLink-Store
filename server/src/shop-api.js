@@ -11,6 +11,7 @@ import { offers, oldPurchases } from "./business/offers.js";
 import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
 import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repairDetails, saveRepair, setRepairStage, undoDelivery } from "./business/shop-repairs.js";
 import { addOnlineExpense, onlineReport, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
+import { addOnlineEntry, editOnlineEntry, onlineAccount, onlineAccounts, removeOnlineEntry } from "./business/online-accounts.js";
 import { checkout, listShopSales, returnSale, shopSale } from "./business/shop-sales.js";
 import { payPurchase, purchaseDetails, purchaseList, removePayment, returnPurchase, savePurchase, supplierAccount, supplierNamed } from "./business/shop-suppliers.js";
 import { addSupplier, listSuppliers, recordSupplierPayment, updateSupplier } from "./business/suppliers.js";
@@ -99,6 +100,11 @@ export function shopRoutes(wrap) {
 
   r.post("/online-expenses", wrap((req) => addOnlineExpense(req.shop.id, req.body)));
   r.delete("/online-expenses/:id", wrap((req) => removeOnlineExpense(req.shop.id, id(req))));
+  r.get("/online-accounts", wrap((req) => onlineAccounts(req.shop.id)));
+  r.get("/online-accounts/:id", wrap((req) => onlineAccount(req.shop.id, id(req))));
+  r.post("/online-accounts/:id", wrap((req) => addOnlineEntry(req.shop.id, id(req), req.body)));
+  r.patch("/online-entries/:id", wrap((req) => editOnlineEntry(req.shop.id, id(req), req.body)));
+  r.delete("/online-entries/:id", wrap((req) => removeOnlineEntry(req.shop.id, id(req))));
   r.get("/online-report", wrap((req) => { const { from, to } = period(req); return { today: today(req), ...onlineReport(req.shop.id, from, to) }; }));
   r.get("/report", wrap((req) => { const { from, to } = period(req); return { today: today(req), ...shopReport(req.shop.id, from, to) }; }));
 
