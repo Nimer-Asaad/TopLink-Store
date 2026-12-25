@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, X } from "lucide-react";
+import { Maximize2, Play, X } from "lucide-react";
 import { Picture } from "../Media";
-import { canBuy, type Card, type Item } from "./catalog";
+import { canBuy, poster, type Card, type Item } from "./catalog";
 import "./gallery.css";
 import { howTo } from "./howto";
 
@@ -51,13 +51,16 @@ export function Gallery({ card, item, info }: { card: Card; item: Item; info?: P
   const start=useRef(0);
   const zoom = useRef<HTMLDialogElement>(null);
   const original = item.image || card.image;
-  const photos = [...new Set([original, ...(info?.images ?? [])].filter((s): s is string => !!s))];
+  const photos = [...new Set([original, ...(card.photos ?? []), ...(info?.images ?? [])].filter((s): s is string => !!s))];
   const preferred = card.id === "atoz-31846" && original === info?.images[0] ? photos[1] : original;
-  const current = selected || preferred || photos[0];
+  const current = selected || preferred || photos[0] || card.video;
+  const filmed = !!card.video && current === card.video;
   return (
     <div className="gallery">
       <div className={canBuy(item) ? "photo" : "photo gone"}>
-        {current ? (
+        {filmed ? (
+          <video className="hero-video" src={card.video} poster={poster(card.video!)} controls preload="none" playsInline aria-label={"فيديو " + card.name} />
+        ) : current ? (
           <button onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const dx=e.changedTouches[0].clientX-start.current;if(Math.abs(dx)>45){const n=(photos.indexOf(current)+(dx>0?1:-1)+photos.length)%photos.length;select(photos[n]);e.currentTarget.closest(".gallery")?.querySelectorAll(".photo-strip button")[n]?.scrollIntoView({block:"nearest",inline:"nearest"})}}} className="hero-photo" aria-label="تكبير الصورة" onClick={() => zoom.current?.showModal()}>
             <Picture name={card.name} url={current} />
             <span dir="ltr">
@@ -69,20 +72,26 @@ export function Gallery({ card, item, info }: { card: Card; item: Item; info?: P
         )}
         {!canBuy(item) && <span className="stamp">غير متوفر</span>}
       </div>
-      {photos.length > 1 && (
+      {(photos.length > 1 || (card.video && photos.length > 0)) && (
         <div className="photo-strip">
           {photos.map((url, i) => (
             <button key={url} aria-label={"صورة " + (i + 1)} aria-pressed={current === url} onClick={() => select(url)}>
               <img decoding="async" loading="lazy" src={url} alt="" />
             </button>
           ))}
+          {card.video && (
+            <button className="film" aria-label="فيديو المنتج" aria-pressed={filmed} onClick={() => select(card.video!)}>
+              <img decoding="async" loading="lazy" src={poster(card.video)} alt="" />
+              <Play size={20} fill="currentColor" />
+            </button>
+          )}
         </div>
       )}
       <dialog className="photo-zoom" ref={zoom} onClick={() => zoom.current?.close()} aria-label={card.name}>
         <button aria-label="إغلاق الصورة">
           <X />
         </button>
-        {current && <img src={current} alt={card.name} />}
+        {current && !filmed && <img src={current} alt={card.name} />}
       </dialog>
     </div>
   );

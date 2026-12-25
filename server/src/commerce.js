@@ -4,8 +4,9 @@ import { config } from "./config.js";
 import { localDate } from "./util.js";
 import fs from "node:fs";
 import path from "node:path";
-import { signIn, downloadCatalog, checkWholesale } from "../scripts/import-atoz.js";
+import { Refused, signIn, downloadCatalog, checkWholesale } from "../scripts/import-atoz.js";
 import { saveSupplierCatalog } from "./business/supplier-catalog.js";
+import { tell } from "./supplier-sync.js";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS store_rules(shop INTEGER PRIMARY KEY, rules TEXT NOT NULL, synced INTEGER DEFAULT 0, message TEXT DEFAULT '');
@@ -16,6 +17,10 @@ CREATE TABLE IF NOT EXISTS cost_alerts(shop INTEGER, name TEXT, previous REAL, c
 // التقييم بينعرض للزباين بعد موافقة صاحب المتجر
 if (!all("PRAGMA table_info(store_reviews)").some((c) => c.name === "approved"))
   db.exec("ALTER TABLE store_reviews ADD COLUMN approved INTEGER NOT NULL DEFAULT 0");
+// آخر تنبيه جملة شافه صاحب المتجر. اللي قبل ما ينضاف الجدول انشافوا.
+if (!one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cost_alerts_seen'"))
+  db.exec(`CREATE TABLE cost_alerts_seen(shop INTEGER PRIMARY KEY, last INTEGER NOT NULL);
+    INSERT INTO cost_alerts_seen SELECT shop, MAX(rowid) FROM cost_alerts GROUP BY shop;`);
 const defaults = {
   free: 0,
   code: "",
@@ -35,6 +40,14 @@ export function rules(id) {
   return { ...defaults, ...JSON.parse(one("SELECT rules FROM store_rules WHERE shop=?", id)?.rules || "{}") };
 }
 const tokenFile = (id) => path.join(path.dirname(config.imagesDir), ".atoz-" + id);
+// جلسة A to Z بتخلص بعد 24 ساعة، فبطلب صاحب المتجر بنحفظ حسابه وبندخل من جديد مع كل تحديث، زي Ovi وLogix
+const loginFile = (id) => tokenFile(id) + "-login";
+function keepPrivate(file, text) {
+  fs.writeFileSync(file + ".tmp", text, { mode: 0o600 });
+  fs.renameSync(file + ".tmp", file);
+}
+/** اليوم اللي انرفض فيه الدخول: ما بنعيد كلمة سر غلط كل ربع ساعة */
+const refused = new Map();
 export function saveRules(id, b) {
   const next = { ...defaults };
   for (const k of ["free", "coupon", "sale", "expires", "bundle"]) {
@@ -218,13 +231,24 @@ export function moderate(shop, { order_id, card, action }) {
   );
   if (!changes) throw Error("التقييم غير موجود");
 }
+/** last = أحدث تنبيه كان ظاهر قدامه، فاللي بيجي وهو فاتح الصفحة بيضل جديد */
+export function seenAlerts(shop, last) {
+  if (!Number.isSafeInteger(last) || last < 0) throw Error("التنبيه غير معروف");
+  run("INSERT INTO cost_alerts_seen VALUES(?,?) ON CONFLICT(shop) DO UPDATE SET last=MAX(last,excluded.last)", shop, last);
+}
 const running = new Set(),
   attempts = new Map();
 export function dashboard(id) {
   const status = one("SELECT synced,message FROM store_rules WHERE shop=?", id);
+  const unseen = one(
+    "SELECT COUNT(*) n FROM cost_alerts WHERE shop=? AND rowid>COALESCE((SELECT last FROM cost_alerts_seen WHERE shop=?),0)",
+    id,
+    id,
+  ).n;
   return {
     rules: rules(id),
     linked: fs.existsSync(tokenFile(id)),
+    saved: fs.existsSync(loginFile(id)),
     running: running.has(id),
     ...status,
     metrics: Object.fromEntries(
@@ -237,7 +261,9 @@ export function dashboard(id) {
       "SELECT r.order_id,r.card,r.stars,r.body,r.approved,o.customer_name FROM store_reviews r LEFT JOIN customer_orders o ON o.id=r.order_id WHERE r.shop=? ORDER BY r.approved,r.rowid DESC LIMIT 100",
       id,
     ),
-    alerts: all("SELECT * FROM cost_alerts WHERE shop=? ORDER BY rowid DESC LIMIT 30", id),
+    unseen_alerts: unseen,
+    // الجديد كله، ومعه من القديم لحد 30
+    alerts: all("SELECT rowid AS id,* FROM cost_alerts WHERE shop=? ORDER BY rowid DESC LIMIT ?", id, Math.min(500, unseen + 30)),
     losses: all(
       "SELECT name,cost_price,sell_price FROM products WHERE shop_id=? AND active=1 AND online=1 AND cost_price>sell_price ORDER BY cost_price-sell_price DESC LIMIT 30",
       id,
@@ -256,16 +282,40 @@ export async function connect(id, mobile, password) {
     throw Error("تعذّر الدخول. تحقق من بيانات الحساب والاتصال بـ AtoZ");
   }
   if (running.has(id)) throw Error("انتظر اكتمال المزامنة");
-  const tmp = tokenFile(id) + ".tmp";
-  fs.writeFileSync(tmp, token, { mode: 0o600 });
-  fs.renameSync(tmp, tokenFile(id));
+  keepPrivate(tokenFile(id), token);
+  keepPrivate(loginFile(id), JSON.stringify({ mobile, password }));
+  refused.delete(id);
   if (rules(id).sync) void sync(id);
+}
+/** بيحذف الحساب المحفوظ وبيوقف التحديث. المنتجات بتضل. */
+export function disconnect(id) {
+  if (running.has(id)) throw Error("انتظر اكتمال المزامنة");
+  saveRules(id, { ...rules(id), sync: false });
+  for (const file of [loginFile(id), tokenFile(id)]) fs.rmSync(file, { force: true });
+  run("UPDATE store_rules SET message='' WHERE shop=?", id);
+}
+const failures = new Map();
+/** خبر واتساب لصاحب المتجر، مرة باليوم: انتهاء الجلسة دغري، والباقي بعد 3 محاولات */
+function tellFailure(id, auth) {
+  failures.set(id, (failures.get(id) || 0) + 1);
+  if (!auth && failures.get(id) < 3) return;
+  const text = auth
+    ? "A to Z ما تحدّث، فضلت الأسعار القديمة. ادخل على حساب الجملة من جديد من الإعدادات."
+    : "A to Z ما تحدّث، فضلت الأسعار القديمة. بنضل نجرب كل ربع ساعة.";
+  if (!one("SELECT 1 FROM owner_notices WHERE shop=? AND text=? AND created>datetime('now','-20 hours')", id, text)) tell(id, text);
 }
 export async function sync(id) {
   if (running.has(id)) return;
   running.add(id);
   attempts.set(id, Date.now());
   try {
+    if (fs.existsSync(loginFile(id))) {
+      const { mobile, password } = JSON.parse(fs.readFileSync(loginFile(id), "utf8"));
+      keepPrivate(tokenFile(id), await signIn(mobile, password).catch((e) => {
+        if (e instanceof Refused) refused.set(id, localDate(one("SELECT timezone FROM shops WHERE id=?", id).timezone, new Date(Date.now())));
+        throw e;
+      }));
+    }
     const token = fs.readFileSync(tokenFile(id), "utf8");
     const data = await downloadCatalog(config.imagesDir, token);
     const cfg = rules(id);
@@ -310,9 +360,14 @@ export async function sync(id) {
         id,
       );
     });
+    // نجح: الخبر اللي لسا ما انبعث ما عاد إله لزوم
+    failures.delete(id);
+    run("UPDATE owner_notices SET sent=1 WHERE shop=? AND sent=0 AND text LIKE 'A to Z ما تحدّث%'", id);
     void refreshGallery();
   } catch (e) {
-    const auth = /جملة|authoriz|token|sign.in|authenticat|401|403|الجلسة|تسجيل الدخول/i.test(e.message);
+    const auth = e instanceof Refused || /جملة|authoriz|token|sign.in|authenticat|401|403|الجلسة|تسجيل الدخول/i.test(e.message);
+    console.error("A to Z:", auth ? "sign-in expired" : e.message);
+    tellFailure(id, auth);
     run(
       "UPDATE store_rules SET message=? WHERE shop=?",
       auth
@@ -328,6 +383,7 @@ export async function sync(id) {
 export function scheduledSync(now = Date.now()) {
   for (const { shop, synced, timezone } of all("SELECT r.shop,r.synced,s.timezone FROM store_rules r JOIN shops s ON s.id=r.shop")) {
     const done = localDate(timezone, new Date(synced)) === localDate(timezone, new Date(now));
+    if (refused.get(shop) === localDate(timezone, new Date(now))) continue;
     if (!done && rules(shop).sync && now - (attempts.get(shop) || 0) >= 900000) void sync(shop);
   }
 }

@@ -97,10 +97,13 @@ export function Upload({
   onPhoto,
   clean = false,
   camera = false,
+  many = 0,
   onBusy,
 }: {
+  /** كم صورة بيقدر يختار مرة وحدة، وonPhoto بتنادى لكل وحدة */
+  many?: number;
   onBusy?: (busy: boolean) => void;
-  onPhoto: (s: string) => void;
+  onPhoto: (s: string) => unknown;
   camera?: boolean;
   clean?: boolean;
 }) {
@@ -109,15 +112,17 @@ export function Upload({
     <input
       type="file"
       accept="image/*"
+      multiple={many > 1}
       capture={camera ? "environment" : undefined}
       disabled={busy}
       onChange={async (e) => {
-        const file = e.target.files?.[0];
+        const chosen = [...(e.target.files ?? [])], files = chosen.slice(0, many || 1);
         e.target.value = "";
-        if (!file) return;
+        if (!files.length) return;
+        if (chosen.length > files.length) toast(`أخذت أول ${files.length} بس، هاد أكثر إشي`);
         onBusy?.(true);
         setBusy(true);
-        try {
+        next: for (const file of files) try {
           const image = await createImageBitmap(file);
           const canvas = document.createElement("canvas");
           const scale = Math.min(1, (camera || clean ? 1280 : 720) / Math.max(image.width, image.height));
@@ -128,23 +133,22 @@ export function Upload({
           for (const quality of [0.84, 0.69, 0.5, 0.33]) {
             const photo = canvas.toDataURL("image/jpeg", quality);
             if (photo.length <= 450000) {
-              if (!clean) return onPhoto(photo);
-              try {
-                onPhoto((await api.post<{ photo: string }>("/photos/clean", { photo })).photo);
+              let ready = photo;
+              if (clean) try {
+                ready = (await api.post<{ photo: string }>("/photos/clean", { photo })).photo;
               } catch (e) {
                 toast(`${(e as Error).message}. حطيت الصورة زي ما هي`);
-                onPhoto(photo);
               }
-              return;
+              await onPhoto(ready);
+              continue next;
             }
           }
           throw Error();
         } catch {
           toast("تعذّر تحميل الصورة. جرّب صورة أصغر بصيغة JPG");
-        } finally {
-          onBusy?.(false);
-          setBusy(false);
         }
+        onBusy?.(false);
+        setBusy(false);
       }}
     />
   );

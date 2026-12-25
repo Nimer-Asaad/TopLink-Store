@@ -145,3 +145,47 @@ test("طلب تسلّم: إلغاء، أو تجربة بتطلع من التقا
   cancelOrder(shop.id, x, { trial: true });
   assert.equal(pieces(), 3);
 });
+
+test("سجل اليوم: استرجاع أي معاملة وإلغاء الاسترجاع", async () => {
+  const day = async () => (await call("GET", "/pos/day")).data;
+  const p = (await call("POST", "/products", { name: "سماعة اليوم", cost_price: 10, sell_price: 30, quantity: 5 })).data;
+  const start = await day();
+  const sold = await call("POST", "/pos/checkout", { items: [{ product_id: p.id, quantity: 2 }], services: [{ plan: "mada", amount: 100 }], discount: 5, paid: 155 });
+  const id = sold.data.sale.id, service = sold.data.services[0].id, full = await day();
+  assert.equal(full.count, start.count + 2);
+  assert.equal(Math.round((full.net - start.net) * 100), 5500);
+  assert.equal(Math.round((full.sales_profit - start.sales_profit) * 100), 3500);
+  const row = (d, kind, id) => d.rows.find((x) => x.kind === kind && x.id === id);
+  const same = (a, b) => assert.deepEqual([a.count, a.revenue, a.profit, a.net, a.cost], [b.count, b.revenue, b.profit, b.net, b.cost]);
+  // كل سطر بيرجع لحاله
+  await call("POST", `/pos/sales/${id}/return`, { all: true });
+  let now = await day();
+  assert.equal(one("SELECT quantity FROM products WHERE id = ?", p.id).quantity, 5);
+  assert.deepEqual([row(now, "sale", id).reversed, row(now, "sale", id).amount, row(now, "sale", id).detail, row(now, "service", service).reversed, now.count], [true, 55, "2× سماعة اليوم", false, start.count + 1]);
+  await call("POST", `/pos/services/${service}/reverse`, {});
+  now = await day();
+  same(now, start);
+  assert.ok(row(now, "service", service).reversed);
+  // وبترجع زي ما كانت، وبتنسترجع كمان مرة، وبتتراجع عن هاي كمان
+  await undo(row(now, "service", service).redo);
+  for (let n = 0; n < 3; n++) {
+    await undo(row(await day(), "sale", id).redo);
+    same(await day(), full);
+    assert.equal(row(await day(), "sale", id).reversed, false);
+    await call("POST", `/pos/sales/${id}/return`, { all: true });
+  }
+  // تراجع، رجّعها، تراجع من سجل الحركات
+  const back = (await call("GET", "/operations")).data[0].id;
+  await undo(back);
+  await undo((await call("GET", "/operations")).data.find((o) => o.id === back).redo);
+  await undo(row(await day(), "sale", id).redo);
+  same(await day(), full);
+  // تراجع عن البيع كله: السطرين بيطلعوا مسترجعين وبيرجعوا سوا
+  await undo(sold.op);
+  now = await day();
+  same(now, start);
+  assert.equal(row(now, "sale", id).redo, row(now, "service", service).redo);
+  await undo(row(now, "sale", id).redo);
+  same(await day(), full);
+  assert.equal((await call("GET", "/pos/day?date=2020-01-01")).data.rows.length, 0);
+});

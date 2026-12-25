@@ -1,12 +1,12 @@
 // البيع جوّا المحل: سلة فيها بضاعة وخدمات، وإرجاع الفواتير. الحسابات بالأغورة مشان ما تطلع كسور.
 import { all, one, run, tx } from "../db.js";
 import { localDate, normPhone, round2 } from "../util.js";
-import { forgiveDebt } from "./customers.js";
+import { forgive, forgiveDebt } from "./customers.js";
 import { getProduct, getSale, logMovement, recordSale } from "./inventory.js";
 import { ONLINE } from "./reports.js";
 import { addService } from "./services.js";
 import { getShop } from "./shops.js";
-import { notOld } from "./shop-history.js";
+import { oldDebts, oldProduct } from "./shop-history.js";
 
 export const agorot = (n) => Math.round((Number(n || 0) + Number.EPSILON) * 100);
 export const amount = (value, what) => {
@@ -122,20 +122,22 @@ export function listShopSales(shopId, { from, to, q = "", channel = "" }) {
 
 /**
  * إرجاع قطع من فاتورة: items = [{item_id, quantity}]. القطعة بترجع للمخزون، والمبلغ بعد حصتها من الخصم
- * بينزل من دين الفاتورة أول، والباقي كاش للزبون. فاتورة ما ضل فيها إشي بتنشال.
+ * بينزل من دين الفاتورة أول، والباقي كاش للزبون. فاتورة ما ضل فيها إشي بتنشال. items = "all" = الفاتورة كلها.
+ * unknown = قطع من فاتورة قديمة ما لقينا منتجها، فكميتها ما زادت.
  */
 export function returnSale(shopId, saleId, items) {
   const sale = getSale(shopId, saleId);
   if (!sale) throw new Error(`ما في فاتورة رقم ${saleId}`);
-  notOld(sale);
   if (sale.repair_id) throw new Error("فاتورة الصيانة بتنلغى من شاشة الصيانة");
+  // سطر الفاتورة القديمة بدون رقم منتج
+  const goods = (l) => l.product_id || sale.old_id;
   const wanted = new Map();
-  for (const i of items ?? []) if (Number(i.quantity)) wanted.set(Number(i.item_id), (wanted.get(Number(i.item_id)) ?? 0) + Number(i.quantity));
+  for (const i of items === "all" ? sale.items.filter(goods).map((l) => ({ item_id: l.id, quantity: l.quantity })) : items ?? []) if (Number(i.quantity)) wanted.set(Number(i.item_id), (wanted.get(Number(i.item_id)) ?? 0) + Number(i.quantity));
   if (!wanted.size) throw new Error("اختار شو رجع");
   const back = [...wanted].map(([id, quantity]) => {
     const line = sale.items.find((x) => x.id === id);
     if (!line) throw new Error("القطعة مش بهاي الفاتورة");
-    if (!line.product_id) throw new Error(`"${line.name}" ما بترجع`);
+    if (!goods(line)) throw new Error(`"${line.name}" ما بترجع`);
     if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > line.quantity) throw new Error(`"${line.name}": الفاتورة فيها ${line.quantity} بس`);
     return { line, quantity };
   });
@@ -143,16 +145,19 @@ export function returnSale(shopId, saleId, items) {
     const gross = back.reduce((n, b) => n + agorot(b.line.unit_price) * b.quantity, 0);
     const cost = back.reduce((n, b) => n + agorot(b.line.unit_cost) * b.quantity, 0);
     // الخصم على البضاعة بس، فأجرة التوصيل ما بتدخل بالحصة
-    const before = sale.items.reduce((n, l) => n + (l.product_id ? agorot(l.unit_price) * l.quantity : 0), 0);
+    const before = sale.items.reduce((n, l) => n + (goods(l) ? agorot(l.unit_price) * l.quantity : 0), 0);
     const discount = before ? Math.round((agorot(sale.discount) * gross) / before) : 0;
     const refund = gross - discount;
+    const unknown = [];
     for (const { line, quantity } of back) {
       if (quantity === line.quantity) run("DELETE FROM sale_items WHERE id = ?", line.id);
       else run("UPDATE sale_items SET quantity = quantity - ? WHERE id = ?", quantity, line.id);
-      run("UPDATE products SET quantity = quantity + ? WHERE id = ?", quantity, line.product_id);
-      logMovement(shopId, line.product_id, quantity, "sale_return", saleId);
+      const product = line.product_id ?? oldProduct(shopId, line.name);
+      if (!product) { unknown.push(line.name); continue; }
+      run("UPDATE products SET quantity = quantity + ? WHERE id = ?", quantity, product);
+      logMovement(shopId, product, quantity, "sale_return", saleId);
     }
-    const offDebt = agorot(forgiveDebt(shopId, "sale", saleId, refund / 100));
+    const offDebt = agorot(sale.old_id ? forgive(oldDebts(shopId, sale), refund / 100) : forgiveDebt(shopId, "sale", saleId, refund / 100));
     const cash = refund - offDebt;
     const total = agorot(sale.total) - refund, totalCost = agorot(sale.total_cost) - cost;
     if (one("SELECT 1 FROM sale_items WHERE sale_id = ?", saleId)) {
@@ -162,6 +167,6 @@ export function returnSale(shopId, saleId, items) {
     } else run("DELETE FROM sales WHERE id = ?", saleId);
     run("INSERT INTO sale_returns (shop_id, sale_id, items, refund, cash, local_date) VALUES (?,?,?,?,?,?)", shopId, saleId,
       JSON.stringify(back.map((b) => ({ name: b.line.name, quantity: b.quantity, unit_price: b.line.unit_price }))), refund / 100, cash / 100, localDate(getShop(shopId).timezone));
-    return { refund: refund / 100, off_debt: offDebt / 100, cash: cash / 100 };
+    return { refund: refund / 100, off_debt: offDebt / 100, cash: cash / 100, unknown };
   });
 }

@@ -276,6 +276,8 @@ CREATE TABLE IF NOT EXISTS wa_inbound (
 addColumn("products", "barcode", "TEXT");
 addColumn("products", "track_imei", "INTEGER NOT NULL DEFAULT 0");
 addColumn("products", "image_url", "TEXT");
+addColumn("products", "photos", "TEXT"); // صور زيادة من صاحب المتجر (JSON)، نفسها لكل موديلات المنتج. تحديث الموردين ما بيلمسها
+addColumn("products", "video", "TEXT"); // نفس الإشي، رابط فيديو واحد
 addColumn("repairs", "model", "TEXT");
 addColumn("repairs", "imei", "TEXT");
 addColumn("repairs", "deposit", "REAL NOT NULL DEFAULT 0"); // دفعة مقدمة عند الاستلام
@@ -609,4 +611,60 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS undo_log_op ON undo_log(op_id);
   CREATE INDEX IF NOT EXISTS undo_log_row ON undo_log(tbl, row_id);
+`);
+// تقارير تيلي لينك والمنصة وفرح نت من مواقعهم (إضافة كروم بمجلد extension). ما بتدخل بالكاش، وربحها بينحسب عن طريق counted_services
+db.exec(`
+  CREATE TABLE IF NOT EXISTS provider_ops (
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    provider TEXT NOT NULL,          -- telelink | platform | farahnet
+    ref TEXT NOT NULL,               -- رقم العملية عندهم
+    at TEXT NOT NULL,                -- بتوقيت المحل YYYY-MM-DD HH:MM
+    name TEXT NOT NULL,
+    amount REAL NOT NULL,            -- سعرها للزبون عندهم
+    cost REAL NOT NULL,              -- اللي انخصم من رصيدنا
+    profit REAL NOT NULL,
+    phone TEXT NOT NULL,             -- الرقم أو اسم المشترك
+    status TEXT NOT NULL,            -- done | pending | cancelled | failed
+    balance_after REAL,
+    PRIMARY KEY (shop_id, provider, ref)
+  );
+  CREATE INDEX IF NOT EXISTS provider_ops_day ON provider_ops(shop_id, at);
+  -- آخر رصيد انقرأ بكل يوم
+  CREATE TABLE IF NOT EXISTS provider_balances (
+    shop_id INTEGER NOT NULL REFERENCES shops(id), provider TEXT NOT NULL, local_date TEXT NOT NULL, balance REAL NOT NULL,
+    PRIMARY KEY (shop_id, provider, local_date)
+  );
+  CREATE TABLE IF NOT EXISTS provider_sync (
+    shop_id INTEGER NOT NULL REFERENCES shops(id), provider TEXT NOT NULL,
+    synced_at TEXT,                  -- آخر نجاح
+    problem TEXT NOT NULL DEFAULT '', -- signed_out | closed | error
+    PRIMARY KEY (shop_id, provider)
+  );
+`);
+addColumn("provider_sync", "counts", "INTEGER NOT NULL DEFAULT 1"); // 1 = ربح الأيام اللي انقرأت من تقرير الموقع، 0 = من المكتوب بالإيد
+addColumn("provider_sync", "missing", "INTEGER NOT NULL DEFAULT 0"); // عمليات كانت بالتقرير وما طلعت بآخر قراءة
+// كل يوم انقرأ تقريره كامل. القراءات اللي قبل هالجدول: من أول الشهر، والمنصة من أول عملية وصلت
+if (!one("SELECT 1 AS x FROM sqlite_master WHERE name = 'provider_days'")) db.exec(`
+  CREATE TABLE provider_days (shop_id INTEGER NOT NULL REFERENCES shops(id), provider TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (shop_id, provider, day));
+  INSERT INTO provider_days WITH RECURSIVE d(shop_id, provider, day, until) AS (
+    SELECT shop_id, provider, CASE provider WHEN 'platform' THEN (SELECT substr(MIN(at), 1, 10) FROM provider_ops o WHERE o.shop_id = y.shop_id AND o.provider = 'platform')
+      ELSE date(synced_at, '+2 hours', 'start of month') END, date(synced_at, '+2 hours') FROM provider_sync y WHERE synced_at IS NOT NULL
+    UNION ALL SELECT shop_id, provider, date(day, '+1 day'), until FROM d WHERE day < until)
+  SELECT shop_id, provider, day FROM d WHERE day IS NOT NULL;
+`);
+// الخدمات المحسوبة بالأرباح، كل عملية مرة وحدة. اليوم اللي انقرأ تقريره بينحسب من الموقع، والمكتوب بالإيد بيضل للدين وللكاش بس.
+// فواتير تيلي لينك مش بتقريرهم، فبتضل من المكتوب.
+// بالبرنامج القديم ربح تيلي لينك كان ينكتب مجموع بالدخل الجانبي، وملاحظته "تيلي لينك".
+db.exec(`
+  DROP VIEW IF EXISTS counted_services;
+  CREATE VIEW counted_services AS
+    SELECT t.shop_id, t.id, t.category, t.provider, t.balance, t.amount, t.profit, t.local_date FROM service_transactions t
+      WHERE t.status = 'done' AND (t.provider = 'تيليلينك · فواتير' OR NOT EXISTS
+        (SELECT 1 FROM provider_days d JOIN provider_sync y USING (shop_id, provider) WHERE y.counts = 1 AND d.shop_id = t.shop_id AND d.day = t.local_date
+          AND d.provider = CASE WHEN t.category = 'side' AND t.old_id IS NOT NULL AND (t.note LIKE '%تيلي لينك%' OR t.note LIKE '%تلي لينك%') THEN 'telelink' ELSE t.balance END))
+    UNION ALL
+    SELECT o.shop_id, NULL, 'site', CASE o.provider WHEN 'telelink' THEN 'تيليلينك' WHEN 'platform' THEN 'المنصة' ELSE 'فرح نت' END || ' · من الموقع', o.provider, o.amount, o.profit, substr(o.at, 1, 10)
+      FROM provider_ops o JOIN provider_days d ON d.shop_id = o.shop_id AND d.provider = o.provider AND d.day = substr(o.at, 1, 10)
+        JOIN provider_sync y ON y.shop_id = o.shop_id AND y.provider = o.provider
+      WHERE o.status = 'done' AND y.counts = 1;
 `);

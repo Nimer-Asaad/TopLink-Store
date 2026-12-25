@@ -9,8 +9,8 @@ process.env.DB_PATH = path.join(dir, "test.db");
 process.env.IMAGES_DIR = path.join(dir, "images");
 process.env.SIMULATE = "true";
 const { createShop } = await import("../src/business/shops.js");
-const { run, one } = await import("../src/db.js");
-const { connect, quote, rules, saveRules, review, offers, sync, dashboard, moderate, publicReviews, withSale } = await import("../src/commerce.js");
+const { run, one, all } = await import("../src/db.js");
+const { connect, disconnect, quote, rules, saveRules, review, offers, sync, dashboard, moderate, seenAlerts, publicReviews, withSale } = await import("../src/commerce.js");
 const { placeWebOrder } = await import("../src/store.js");
 const { id } = createShop({ name: "Test", owner_phone: "970599000009" });
 const shop = { id, areas: [{ name: "A", fee: 2000 }] };
@@ -91,6 +91,26 @@ test("minimum profit hides the cost, bot catalogue carries the sale", () => {
   run("UPDATE products SET cost_price=70 WHERE name='first'");
   saveRules(id, before);
 });
+test("cost notice leaves after it was opened and returns only for newer changes", () => {
+  const add = (shop, name) => run("INSERT INTO cost_alerts(shop,name,previous,current) VALUES(?,?,8,7)", shop, name);
+  add(id, "one");
+  add(id, "two");
+  const { alerts, unseen_alerts } = dashboard(id);
+  assert.equal(unseen_alerts, 2);
+  add(id, "came while the page was open");
+  seenAlerts(id, alerts[0].id);
+  assert.equal(dashboard(id).unseen_alerts, 1);
+  seenAlerts(id, dashboard(id).alerts[0].id);
+  seenAlerts(id, alerts[0].id);
+  add(id + 1, "other shop");
+  assert.equal(dashboard(id).unseen_alerts, 0);
+  assert.equal(dashboard(id).alerts.length, 3);
+  assert.throws(() => seenAlerts(id, "x"));
+  for (let i = 0; i < 45; i++) add(id, "night " + i);
+  assert.deepEqual([dashboard(id).unseen_alerts, dashboard(id).alerts.length], [45, 48], "كل الجديد بيبين حتى لو كثير");
+  run("DELETE FROM cost_alerts");
+  run("DELETE FROM cost_alerts_seen");
+});
 test("failed login preserves session, failed sync preserves products", async () => {
   const before = global.fetch;
   global.fetch = async () => Response.json({ errors: [{ message: "unauthorized" }] });
@@ -102,6 +122,10 @@ test("failed login preserves session, failed sync preserves products", async () 
     saveRules(id, { ...rules(id), sync: true });
     await sync(id);
     assert.match(dashboard(id).message, /جلسة/);
+    await sync(id);
+    const waiting = () => all("SELECT text FROM owner_notices WHERE sent=0").map((n) => n.text);
+    assert.equal(waiting().length, 1, "خبر واحد مش مع كل محاولة");
+    assert.match(waiting()[0], /^A to Z ما تحدّث.*من جديد/);
     assert.equal(one("select count(*) n from products").n, 2);
   } finally {
     global.fetch = before;
@@ -114,9 +138,13 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
   fs.mkdirSync(path.join(dir, "gallery"), { recursive: true });
   fs.writeFileSync(path.join(dir, "gallery/0.json"), "{}");
   let change = false,
-    valid = false;
+    valid = false,
+    signIns = 0,
+    wrongPassword = false;
   global.fetch = async (_url, opts) => {
     if (JSON.parse(opts.body).query.includes("customLoginCustomer")) {
+      signIns++;
+      if (wrongPassword) return Response.json({ errors: [{ message: "Incorrect mobile" }] });
       return Response.json({ data: { customLoginCustomer: { customer_token: "renewed" } } });
     }
     const wholesale = valid && opts.headers.authorization === "Bearer renewed";
@@ -148,6 +176,7 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
     await connect(id, "0500000000", "test");
     await wait();
     assert.equal(fs.readFileSync(file, "utf8"), "renewed");
+    assert.equal(one("SELECT COUNT(*) n FROM owner_notices WHERE sent=0").n, 0, "تجدد الدخول، فما في داعي للخبر");
     const item = (n) =>
       one(
         "SELECT sell_price,cost_price,available,listed FROM products p JOIN store_items s ON p.id=s.product_id WHERE code=?",
@@ -178,6 +207,28 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
     Date.now = () => Date.parse("2030-01-11T15:00:00Z");
     scheduledSync();
     assert.equal(dashboard(id).running, false);
+    // الحساب محفوظ: دخول جديد كل ليلة، وكلمة سر مرفوضة بتنجرب مرة وحدة باليوم
+    assert.equal(dashboard(id).saved, true);
+    assert.equal(fs.statSync(file + "-login").mode & 0o777, 0o600);
+    fs.writeFileSync(file, "expired");
+    const before = signIns, cost = item(1).cost_price;
+    Date.now = () => Date.parse("2030-01-11T22:00:00Z");
+    fs.utimesSync(path.join(dir, "gallery/0.json"), new Date("2031-01-01"), new Date("2031-01-01"));
+    scheduledSync();
+    await wait();
+    assert.equal(signIns, before + 1);
+    assert.match(dashboard(id).message, /^جديد/);
+    wrongPassword = true;
+    for (const time of ["22:00", "22:20", "23:00"]) {
+      Date.now = () => Date.parse(`2030-01-12T${time}:00Z`);
+      scheduledSync();
+      await wait();
+    }
+    assert.equal(signIns, before + 2);
+    assert.match(dashboard(id).message, /جدّد/);
+    assert.equal(item(1).cost_price, cost);
+    disconnect(id);
+    assert.deepEqual([dashboard(id).saved, dashboard(id).linked, rules(id).sync, fs.existsSync(file + "-login")], [false, false, false, false]);
   } finally {
     Date.now = beforeTime;
     global.fetch = beforeFetch;

@@ -5,6 +5,10 @@ import { call, type Catalog } from "../store/catalog";
 import { LogixSync, type LogixState } from "./LogixSync";
 import { OviSync, type OviState } from "./OviSync";
 
+/** وقت السيرفر (UTC) بتوقيت المتجر */
+const when = (utc: string) =>
+  new Date(utc.replace(" ", "T") + "Z").toLocaleString("ar-u-nu-latn", { timeZone: "Asia/Hebron", dateStyle: "short", timeStyle: "short" });
+
 type Rules = {
   free: number;
   code: string;
@@ -22,13 +26,16 @@ type Rules = {
 };
 type Stats = {
   linked: boolean;
+  /** الحساب محفوظ، فبندخل لحالنا كل ليلة */
+  saved: boolean;
   running: boolean;
   synced: number;
   message: string;
   rules: Rules;
   metrics: Record<string, { label: string; hits: number }[]>;
   reviews: { order_id: number; card: string; stars: number; body: string; approved: 0 | 1; customer_name: string | null }[];
-  alerts: { name: string; previous: number; current: number; changed: string }[];
+  unseen_alerts: number;
+  alerts: { id: number; name: string; previous: number; current: number; changed: string }[];
   losses: { name: string; cost_price: number; sell_price: number }[];
   ovi: OviState;
   logix: LogixState;
@@ -38,12 +45,15 @@ export function Commerce({ id }: { id: number }) {
     [r, edit] = useState<Rules>(),
     [catalog, loaded] = useState<Catalog>(),
     [err, error] = useState(""),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(false),
+    // آخر تغيير كان شايفه لما فتح الصفحة، فالجديد بيضل قدامه لحد ما يطلع منها
+    [lastSeen, setLastSeen] = useState<number>();
   const load = () =>
     api
       .get<Stats>("/commerce")
       .then((s) => {
         set(s);
+        setLastSeen((old) => old ?? s.alerts[s.unseen_alerts]?.id ?? 0);
         edit((old) => old || s.rules);
       })
       .catch((e) => error(e.message));
@@ -54,13 +64,13 @@ export function Commerce({ id }: { id: number }) {
       .catch(() => {});
   }, [id]);
   useEffect(() => {
-    if (stats && ["#atoz", "#ovi", "#logix", "#reviews"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    if (stats && ["#atoz", "#ovi", "#logix", "#reviews", "#alerts"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
   }, [!!stats]);
   useEffect(() => {
     const t = setInterval(load, stats?.running || stats?.ovi.running || stats?.logix.running ? 5000 : 60000);
     return () => clearInterval(t);
   }, [stats?.running, stats?.ovi.running, stats?.logix.running]);
-  if (!r || !stats) return <p>{err || "تحميل إعدادات المتجر…"}</p>;
+  if (!r || !stats || lastSeen === undefined) return <p>{err || "تحميل إعدادات المتجر…"}</p>;
   const post = async (path: string, body?: unknown) => {
     wait(true);
     error("");
@@ -70,7 +80,9 @@ export function Commerce({ id }: { id: number }) {
       if (!path) edit(s.rules);
       toast(
         path === "/connect"
-          ? "تم تجديد جلسة AtoZ"
+          ? "انحفظ حساب AtoZ"
+          : path === "/disconnect"
+            ? "انحذف حساب AtoZ وتوقف تحديثه"
           : path === "/reviews"
             ? "تم"
             : path
@@ -83,6 +95,12 @@ export function Commerce({ id }: { id: number }) {
       wait(false);
     }
   };
+  const change = (a: Stats["alerts"][number]) => (
+    <p key={a.id}>
+      {a.name} · التكلفة كانت {a.previous} وصارت {a.current} ₪ · {when(a.changed)}
+    </p>
+  );
+  const fresh = stats.alerts.filter((a) => a.id > lastSeen);
   const cards = catalog?.cards || [],
     categories = [...new Set(cards.map((c) => c.category))];
   const number = (k: "sale" | "coupon" | "bundle" | "free" | "margin", label: string, factor = 1) => (
@@ -107,7 +125,7 @@ export function Commerce({ id }: { id: number }) {
       <div className="card">
         <h2>مزامنة AtoZ</h2>
         <p>
-          {stats.linked ? "جلسة محفوظة" : "الحساب غير مربوط"} ·{" "}
+          {stats.saved ? "الحساب محفوظ" : stats.linked ? "دخول مؤقت بيخلص بعد 24 ساعة" : "الحساب غير مربوط"} ·{" "}
           {stats.running ? "المزامنة جارية…" : stats.rules.sync ? "تحديث تلقائي كل يوم الساعة 12 بالليل" : "المزامنة متوقفة"}
         </p>
         <p>آخر نجاح {stats.synced ? new Date(stats.synced).toLocaleString("ar-EG") : "—"}</p>
@@ -118,8 +136,11 @@ export function Commerce({ id }: { id: number }) {
           تتحدث الأسعار والتوفر والمنتجات الجديدة تلقائياً. الأسعار المعدّلة يدوياً محفوظة. لتحديثها قبل
           الليل اضغط «مزامنة الآن».
         </p>
-        <details key={String(stats.message?.includes("جدّد"))} open={!!stats.message?.includes("جدّد")}>
-          <summary>{stats.linked ? "تجديد جلسة AtoZ" : "ربط حساب الجملة"}</summary>
+        {stats.linked && !stats.saved && (
+          <p className="notice">اكتب رقم حساب الجملة وكلمة السر تحت مرة وحدة، وبعدها المتجر بيدخل ويتحدّث لحاله كل ليلة.</p>
+        )}
+        <details key={String(!stats.saved || stats.message?.includes("جدّد"))} open={!stats.saved || !!stats.message?.includes("جدّد")}>
+          <summary>{stats.saved ? "تغيير حساب AtoZ" : "ربط حساب الجملة"}</summary>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -137,8 +158,8 @@ export function Commerce({ id }: { id: number }) {
                 <input required type="password" name="password" autoComplete="off" />
               </Field>
             </div>
-            <p>بنحفظ رمز الجلسة فقط. بعد نجاح الدخول، تبدأ المزامنة إذا كانت مفعّلة.</p>
-            <button disabled={busy || stats.running}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول وتجديد الجلسة"}</button>
+            <p>الرقم وكلمة السر بينحفظوا على سيرفر المتجر بس، مشان يدخل لحاله كل ليلة. بعد نجاح الدخول بتبدأ المزامنة إذا كانت مفعّلة.</p>
+            <button disabled={busy || stats.running}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول وحفظ الحساب"}</button>
           </form>
         </details>
         <label>
@@ -149,16 +170,40 @@ export function Commerce({ id }: { id: number }) {
           <button disabled={!stats.rules.sync || stats.running || busy} onClick={() => post("/sync")}>
             مزامنة الآن
           </button>
+          {stats.saved && (
+            <button disabled={stats.running || busy} onClick={() => confirm("إيقاف تحديث AtoZ وحذف الحساب المحفوظ؟ المنتجات تبقى في المتجر.") && post("/disconnect", {})}>
+              فك الحساب
+            </button>
+          )}
           {save}
         </div>
         {err && <p className="error">{err}</p>}
-        <details>
-          <summary>تنبيهات تغيّر سعر الجملة ({stats.alerts.length})</summary>
-          {stats.alerts.map((a, i) => (
-            <p key={i}>
-              {a.name} · من {a.previous} إلى {a.current} ₪ · {a.changed} UTC
+        <details
+          id="alerts"
+          open={location.hash === "#alerts" || undefined}
+          onToggle={(e) => {
+            // بعد ما ينفتحوا بيختفي التنبيه من الرئيسية لحد ما يتغيّر سعر جديد
+            if (e.currentTarget.open && stats.unseen_alerts)
+              void api.post<Stats>("/commerce/alerts-seen", { last: stats.alerts[0].id }).then(set).catch(() => {});
+          }}
+        >
+          <summary>
+            أسعار جملة تغيّرت وتحدّثت لحالها{" "}
+            {fresh.length ? `(${fresh.length} جديد)` : "(ما في جديد)"}
+          </summary>
+          {!!stats.alerts.length && (
+            <p>
+              <b>ما في إشي تعمله.</b> التكلفة الجديدة محفوظة عنا، وهاي القائمة للعلم بس. سعر البيع بيمشي مع سعر موقع
+              التاجر، إلا السعر اللي غيّرته بإيدك بيضل زي ما هو.
             </p>
-          ))}
+          )}
+          {fresh.map(change)}
+          {stats.alerts.some((a) => a.id <= lastSeen) && (
+            <details>
+              <summary>شفتهم قبل</summary>
+              {stats.alerts.filter((a) => a.id <= lastSeen).map(change)}
+            </details>
+          )}
         </details>
         <details>
           <summary>منتجات تحت التكلفة ({stats.losses.length})</summary>

@@ -3,7 +3,6 @@ import { one, all, run, tx } from "../db.js";
 import { forgiveDebt } from "./customers.js";
 import { localDate, round2 } from "../util.js";
 import { getShop } from "./shops.js";
-import { notOld } from "./shop-history.js";
 
 export const SERVICE_CATEGORIES = {
   side: "دخل جانبي",
@@ -82,7 +81,6 @@ export function addService(shopId, s) {
 export function reverseService(shopId, id) {
   const t = one("SELECT * FROM service_transactions WHERE shop_id = ? AND id = ?", shopId, id);
   if (!t) throw new Error(`ما في عملية رقم ${id}`);
-  notOld(t);
   if (t.status === "reversed") throw new Error("العملية ملغاة من قبل");
   return tx(() => {
     run("UPDATE service_transactions SET status = 'reversed', reversed_at = datetime('now') WHERE id = ?", id);
@@ -96,10 +94,13 @@ export function servicesOn(shopId, date) {
   return all("SELECT * FROM service_transactions WHERE shop_id = ? AND local_date = ? ORDER BY id DESC", shopId, date);
 }
 
+/** اللي بينحسب بأرباح اليوم، كل عملية مرة وحدة. id فاضي = من تقرير الموقع */
+export const countedOn = (shopId, date) => all("SELECT * FROM counted_services WHERE shop_id = ? AND local_date = ?", shopId, date);
+
 export function servicesSummary(shopId, date) {
   return one(
     `SELECT COUNT(*) AS count, IFNULL(SUM(amount),0) AS amount, IFNULL(SUM(profit),0) AS profit
-              FROM service_transactions WHERE shop_id = ? AND local_date = ? AND status = 'done'`,
+              FROM counted_services WHERE shop_id = ? AND local_date = ?`,
     shopId,
     date,
   );

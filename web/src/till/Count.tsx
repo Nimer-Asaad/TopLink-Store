@@ -81,7 +81,7 @@ function Line({ product: p, clean, save, onSwap }: { product: Product; onSwap?: 
   };
   return (
     <div className="count-line">
-      <label className="shot" title="صورة المنتج"><Picture url={p.image_url} name={p.name} /><Upload clean={clean} onBusy={(on) => setState(on ? "busy" : "")} onPhoto={(image_url) => send({ image_url })} /><span>{p.image_url ? "غيّر" : "+ صورة"}</span></label>
+      <label className="count-photo" title="صورة المنتج"><Picture url={p.image_url} name={p.name} /><Upload clean={clean} onBusy={(on) => setState(on ? "busy" : "")} onPhoto={(image_url) => send({ image_url })} /><span>{p.image_url ? "غيّر" : "+ صورة"}</span></label>
       <div className="long"><b>{p.name}</b><small className="muted">{[p.category, p.held > 0 && `غيرها ${p.held} محجوز لطلبات`].filter(Boolean).join(" · ")}</small></div>
       {onSwap && <button onClick={onSwap} title="نفس منتج موجود من مورد">بدّله</button>}
       <span className="kept" role="status">{{ "": "", busy: "...", done: "✓ انحفظ", failed: "ما انحفظ" }[state]}</span>

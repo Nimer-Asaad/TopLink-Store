@@ -9,6 +9,7 @@ import { getShop, listShops, publicShop } from "./business/shops.js";
 import { whatsappRouter } from "./channels/whatsapp.js";
 import {liveGallery} from "./gallery-refresh.js";
 import {scheduledSync} from "./commerce.js";
+import { videosDir } from "./videos.js";
 import { scheduledLogix } from "./logix-sync.js";
 import { scheduledOvi } from "./ovi-sync.js";
 import { sendNotices } from "./owner-notices.js";
@@ -41,6 +42,11 @@ app.use("/api/images", express.static(config.imagesDir, {
   immutable: true, maxAge: "1y", index: false, redirect: false,
   setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff"),
 }), (_req, res) => res.sendStatus(404));
+const videoFiles = express.static(videosDir, {
+  immutable: true, maxAge: "1y", index: false, redirect: false,
+  setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff"),
+});
+app.use("/api/videos", (req, res, next) => /^\/\d+-[0-9a-f-]{36}\.(mp4|jpg)$/.test(req.path) ? videoFiles(req, res, () => res.sendStatus(404)) : next());
 app.use("/api", apiRouter());
 
 // ---------- المحاكي ----------

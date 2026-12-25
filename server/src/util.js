@@ -7,6 +7,13 @@ export function localDate(tz, d = new Date()) {
   }).format(d);
 }
 
+/** وقت المحل "YYYY-MM-DD HH:MM" لتوقيت غرينتش زي created_at */
+export function utcFrom(tz, local) {
+  const guess = new Date(local.replace(" ", "T") + ":00Z");
+  const shown = new Date(`${localDate(tz, guess)}T${localTime(tz, guess)}:00Z`);
+  return new Date(2 * guess - shown).toISOString().slice(0, 19).replace("T", " ");
+}
+
 /** الساعة المحلية HH:MM */
 export function localTime(tz, d = new Date()) {
   return new Intl.DateTimeFormat("en-GB", {

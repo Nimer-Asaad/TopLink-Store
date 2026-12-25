@@ -1,9 +1,9 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
-import {connect,dashboard as offersPage,moderate,saveRules,sync} from "./commerce.js";
+import {connect,disconnect,dashboard as offersPage,moderate,saveRules,seenAlerts,sync} from "./commerce.js";
 import { connectLogix, decideLogix, disconnectLogix, logixStatus, refreshLogix } from "./logix-sync.js";
 import { connectOvi, decideOvi, disconnectOvi, oviStatus, refreshOvi } from "./ovi-sync.js";
-import { publicRoutes, saveProduct } from "./storefront.js";
+import { publicRoutes, savePhoto, saveProduct } from "./storefront.js";
 import { priceHistory, savePrice } from "./business/prices.js";
 import { profitShare } from "./business/share.js";
 import express from "express";
@@ -31,7 +31,8 @@ import { operations, recorded, titleOf, undo } from "./business/undo.js";
 import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
 import { handleIncoming } from "./agent/brain.js";
-import { localDate } from "./util.js";
+import { localDate, utcFrom } from "./util.js";
+import { addPart, finishVideo, startVideo, videoState } from "./videos.js";
 
 const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id) });
 const wrap = (fn) => async (req, res) => {
@@ -94,7 +95,9 @@ export function apiRouter() {
   r.get("/commerce",wrap(req=>dashboard(req.shop.id)));
   r.post("/commerce",wrap(req=>{saveRules(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.post("/commerce/reviews",wrap(req=>{moderate(req.shop.id,req.body);return dashboard(req.shop.id)}));
+  r.post("/commerce/alerts-seen",wrap(req=>{seenAlerts(req.shop.id,req.body.last);return dashboard(req.shop.id)}));
   r.post("/commerce/connect",wrap(async req=>{await connect(req.shop.id,req.body.mobile,req.body.password);return dashboard(req.shop.id)}));
+  r.post("/commerce/disconnect",wrap(req=>{disconnect(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/sync",wrap(req=>{if(!dashboard(req.shop.id).rules.sync)throw Error("فعّل المزامنة أولاً");void sync(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/ovi/connect",wrap(async req=>{await connectOvi(req.shop.id,req.body.email,req.body.password);return dashboard(req.shop.id)}));
   r.post("/commerce/ovi/disconnect",wrap(req=>{disconnectOvi(req.shop.id);return dashboard(req.shop.id)}));
@@ -153,6 +156,12 @@ export function apiRouter() {
   });
   r.get("/photos/clean", wrap(() => ({ ready: canClean() })));
   r.post("/photos/clean", wrap(async (req) => ({ photo: await cleanPhoto(req.body.photo) })));
+  r.post("/photos", wrap((req) => ({ url: savePhoto(req.shop.id, req.body.photo) })));
+  // الفيديو قطعة قطعة، وبعد finish منسأل GET لحد ما يجهز
+  r.post("/videos", wrap((req) => startVideo(req.shop.id, req.body.size)));
+  r.post("/videos/:id/part", wrap((req) => addPart(req.shop.id, req.params.id, req.body)));
+  r.post("/videos/:id/finish", wrap((req) => finishVideo(req.shop.id, req.params.id)));
+  r.get("/videos/:id", wrap((req) => videoState(req.shop.id, req.params.id)));
   r.get("/best-sellers", wrap(req => all(`SELECT product_id, SUM(quantity) AS sold FROM sale_items
     JOIN sales ON sales.id=sale_items.sale_id WHERE sales.shop_id=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY sold DESC LIMIT 30`, req.shop.id)));
   // صاحب المتجر بيكتب اسم التاجر، وإذا جديد بينضاف
@@ -251,10 +260,18 @@ export function apiRouter() {
   r.get("/customer-orders", wrap((req) => {
     const areas = parseAreas(req.shop.delivery_areas);
     const id = req.shop.id;
-    // اللوحة: كل المفتوح، وآخر اللي تسلّم
+    // from وto أيام بتوقيت المحل، وبيخصوا اللي خلص (تسلّم أو انلغى) بس. المفتوح بيضل ظاهر كله.
+    const day = (v, plus = 0) => {
+      if (!v) return undefined;
+      const d = new Date(v + "T00:00:00Z");
+      if (!/^\d{4}-\d\d-\d\d$/.test(v) || Number.isNaN(+d)) throw new Error("التاريخ غير صحيح");
+      d.setUTCDate(d.getUTCDate() + plus);
+      return utcFrom(req.shop.timezone, d.toISOString().slice(0, 10) + " 00:00");
+    };
+    const ended = { since: day(req.query.from), until: day(req.query.to, 1), limit: 300 };
     const orders = req.query.board === "1"
-      ? [...["pending", "confirmed", "arrived", "shipped"].flatMap((status) => listCustomerOrders(id, { status, limit: 200 })), ...listCustomerOrders(id, { status: "completed", limit: 20 })]
-      : listCustomerOrders(id, { status: req.query.status || undefined });
+      ? [...["pending", "confirmed", "arrived", "shipped"].flatMap((status) => listCustomerOrders(id, { status, limit: 200 })), ...listCustomerOrders(id, { status: "completed", ...ended })]
+      : listCustomerOrders(id, req.query.status === "cancelled" ? { status: "cancelled", ...ended } : { status: req.query.status || undefined });
     return withSuppliers(id, orders).map((o) => ({
       ...o, in_shop: allInShop(id, o), when: areas.find((a) => a.name === o.area)?.when ?? null, notes: orderNotes(o.id),
     }));

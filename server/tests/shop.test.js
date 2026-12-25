@@ -23,6 +23,7 @@ const { listDebts, listCustomers, payDebt, customerProfile, renameCustomer } = a
 const { reverseService } = await import("../src/business/services.js");
 const { addOnlineExpense, onlineReport, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } = await import("../src/business/shop-report.js");
 const { storeReport } = await import("../src/business/reports.js");
+const { shopDay } = await import("../src/business/shop-day.js");
 const { offers, oldPurchases } = await import("../src/business/offers.js");
 const { decideMove, lookalikes, moveEmpty, moveHistory, moveList, moveSales, moveShop } = await import("../src/business/shop-move.js");
 const { localDate } = await import("../src/util.js");
@@ -83,7 +84,7 @@ test("الإرجاع: حصته من الخصم، من الدين أول، وال
   assert.equal(sale.debt, 26);
   const line = sale.items.find((i) => i.product_id === a.id);
   assert.throws(() => returnSale(shop, sale.id, [{ item_id: line.id, quantity: 3 }]), /2 بس/);
-  assert.deepEqual(returnSale(shop, sale.id, [{ item_id: line.id, quantity: 1 }]), { refund: 54, off_debt: 26, cash: 28 });
+  assert.deepEqual(returnSale(shop, sale.id, [{ item_id: line.id, quantity: 1 }]), { refund: 54, off_debt: 26, cash: 28, unknown: [] });
   const left = shopSale(shop, sale.id);
   assert.deepEqual([left.total, left.discount, left.total_cost, left.profit, left.paid, left.debt], [72, 8, 25, 47, 72, 0]);
   assert.equal(stock(shop, a.id), 2);
@@ -335,7 +336,7 @@ test("سجل المشتريات القديم للعرض بس، ومنه ومن �
   assert.deepEqual(offers(shop, { name: "" }), []);
 });
 
-test("سجل البيع القديم: بيطلع بتقارير شهره بس، وما بيلمس المخزون والديون، وما بيترجّع", () => {
+test("سجل البيع القديم: بيطلع بتقارير شهره بس، ونقله ما بيلمس المخزون والديون، وفواتيره بترجع", () => {
   const file = path.join(dir, "sales.sqlite"), old = new DatabaseSync(file);
   const T = Date.UTC(2026, 10, 30, 22) / 1000; // أول الشهر بتوقيت الخليل
   old.exec(`CREATE TABLE products (id, name, barcode, category, supplier_id, sell_price, cost_price, qty); INSERT INTO products VALUES ('p','كفر','1','x','s',2000,500,3);
@@ -372,8 +373,22 @@ test("سجل البيع القديم: بيطلع بتقارير شهره بس، 
   assert.deepEqual([report("2026-11-01", "2026-11-30").total, onlineReport(shop, "2026-12-01", "2026-12-31").count], [0, 0]);
   const rows = listShopSales(shop, { from: "2026-12-01", to: "2026-12-01" }), sale = rows.find((x) => !x.repair_id), fix = rows.find((x) => x.repair_id);
   assert.equal(sale.customer_phone, "970599333444");
-  assert.throws(() => returnSale(shop, sale.id, [{ item_id: 1, quantity: 1 }]), /القديم/);
   assert.throws(() => repairs.undoDelivery(shop, fix.repair_id), /القديم/);
-  assert.throws(() => reverseService(shop, one("SELECT id FROM service_transactions WHERE shop_id = ? AND old_id = 'v'", shop).id), /القديم/);
+  const day = shopDay(shop, "2026-12-01");
+  assert.deepEqual([day.count, day.revenue, day.before_discount, day.discount, day.net, day.cost, day.sales_profit, day.services_profit, day.side, day.repairs, day.supplier_discounts, day.profit],
+    [4, 178, 40, 5, 35, 10, 25, 1.5, 3, 85, 1, 115.5]);
+  assert.equal(day.rows.filter((x) => x.old).length, 4);
   assert.equal(one("SELECT COUNT(*) AS n FROM repairs WHERE shop_id = ? AND status IS NOT stage_sent", shop).n, 0, "البوت ما بيخبّر عن تصليح قديم");
+  // قبل ما ينضاف المنتج عنا: الفاتورة بترجع، والكمية بتنحكى لصاحب المحل
+  const debt = () => one("SELECT SUM(amount - paid) AS n FROM customer_debts WHERE shop_id = ?", shop).n;
+  assert.equal(debt(), 5);
+  assert.deepEqual(returnSale(shop, sale.id, [{ item_id: shopSale(shop, sale.id).items[0].id, quantity: 1 }]), { refund: 17.5, off_debt: 5, cash: 12.5, unknown: ["كفر"] });
+  assert.ok(!debt(), "الدين اللي انتقل لحاله نزل مع فاتورته");
+  decideMove(shop, { add: [{ id: moveList(shop)[0].id }] });
+  const product = moveList(shop)[0].product_id, had = getProduct(shop, product).quantity;
+  assert.deepEqual(returnSale(shop, sale.id, "all"), { refund: 17.5, off_debt: 0, cash: 17.5, unknown: [] });
+  assert.equal(getProduct(shop, product).quantity, had + 1);
+  reverseService(shop, one("SELECT id FROM service_transactions WHERE shop_id = ? AND old_id = 'v'", shop).id);
+  const left = shopDay(shop, "2026-12-01");
+  assert.deepEqual([left.count, left.net, left.services_profit, left.profit], [2, 0, 0, 89]);
 });

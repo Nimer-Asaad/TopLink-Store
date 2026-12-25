@@ -6,6 +6,10 @@ export const TAGS = { new: "جديد", sale: "عرض" } as const;
 export type Tag = keyof typeof TAGS;
 export interface Card {
   id: string; name: string; brand: string | null; category: string; subcategory: string; description: string; keywords: string; image: string | null; tag: Tag | null; options: string[]; items: Item[];
+  /** صور زيادة من صاحب المتجر */
+  photos?: string[];
+  /** mp4، وجنبه نفس الاسم .jpg صورة غلاف */
+  video?: string;
   /** false: لازم الزبون يشوف COPY مع الاسم */
   original?: false;
 }
@@ -98,3 +102,6 @@ export function whatsappLink(phone: string, card: Card, item: Item, qty: number)
   ];
   return `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
+
+/** صورة غلاف الفيديو */
+export const poster = (video: string) => video.replace(/\.mp4$/, ".jpg");

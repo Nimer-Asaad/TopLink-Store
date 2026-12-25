@@ -2,7 +2,9 @@
 import express from "express";
 import { all, one } from "./db.js";
 import { addDebt, customerProfile, listCustomers, payDebt, removeDebt, renameCustomer } from "./business/customers.js";
+import { shopDay } from "./business/shop-day.js";
 import { joinProducts } from "./business/inventory.js";
+import { saveProviderReport, setSiteProfit } from "./business/provider-reports.js";
 import { reverseService } from "./business/services.js";
 import { offers, oldPurchases } from "./business/offers.js";
 import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
@@ -39,7 +41,7 @@ export function shopRoutes(wrap) {
   r.post("/checkout", wrap((req) => checkout(req.shop.id, req.body)));
   r.get("/sales", wrap((req) => listShopSales(req.shop.id, { ...period(req), q: search(req).q, channel: req.query.channel })));
   r.get("/sales/:id", wrap((req) => shopSale(req.shop.id, id(req))));
-  r.post("/sales/:id/return", wrap((req) => returnSale(req.shop.id, id(req), req.body.items)));
+  r.post("/sales/:id/return", wrap((req) => returnSale(req.shop.id, id(req), req.body.all ? "all" : req.body.items)));
 
   r.get("/customers", wrap((req) => listCustomers(req.shop.id, { q: search(req).q, withDebtOnly: req.query.debt === "1", limit: 2000 })));
   r.get("/customer", wrap((req) => customerProfile(req.shop.id, req.query.phone, req.query.name)));
@@ -82,12 +84,16 @@ export function shopRoutes(wrap) {
 
   r.get("/services", wrap((req) => ({ today: today(req), ...serviceCount(req.shop.id, req.query.date || today(req)) })));
   r.post("/services/count", wrap((req) => saveServiceCount(req.shop.id, req.body)));
+  r.post("/services/site-profit", wrap((req) => { setSiteProfit(req.shop.id, req.body.provider, req.body.on); return { ok: true }; }));
+  r.post("/provider-sync", wrap((req) => saveProviderReport(req.shop.id, req.body)));
   r.post("/services/:id/reverse", wrap((req) => reverseService(req.shop.id, id(req))));
 
   r.post("/online-expenses", wrap((req) => addOnlineExpense(req.shop.id, req.body)));
   r.delete("/online-expenses/:id", wrap((req) => removeOnlineExpense(req.shop.id, id(req))));
   r.get("/online-report", wrap((req) => { const { from, to } = period(req); return { today: today(req), ...onlineReport(req.shop.id, from, to) }; }));
   r.get("/report", wrap((req) => { const { from, to } = period(req); return { today: today(req), ...shopReport(req.shop.id, from, to) }; }));
+
+  r.get("/day", wrap((req) => ({ today: today(req), ...shopDay(req.shop.id, req.query.date || today(req)) })));
 
   r.get("/move", wrap((req) => moveList(req.shop.id)));
   r.get("/lookalikes", wrap((req) => lookalikes(req.shop.id, { q: String(req.query.q ?? ""), name: String(req.query.name ?? ""), except: Number(req.query.except || 0) })));

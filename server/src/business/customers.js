@@ -97,8 +97,13 @@ export function addDebt(shopId, { customer_name, customer_phone, amount, note, d
 
 /** بينزّل من دين فاتورة أو خدمة (بسبب إرجاع) لحد amount، وبيرجع قديش نزل */
 export function forgiveDebt(shopId, sourceType, sourceId, amount) {
+  return forgive(all("SELECT * FROM customer_debts WHERE shop_id = ? AND source_type = ? AND source_id = ? AND settled = 0", shopId, sourceType, sourceId), amount);
+}
+
+/** بينزّل المبلغ من ديون مفتوحة، وبيرجّع قديش نزل */
+export function forgive(debts, amount) {
   let left = round2(amount);
-  for (const d of all("SELECT * FROM customer_debts WHERE shop_id = ? AND source_type = ? AND source_id = ? AND settled = 0", shopId, sourceType, sourceId)) {
+  for (const d of debts) {
     const off = Math.min(left, round2(d.amount - d.paid));
     left = round2(left - off);
     const now = round2(d.amount - off);

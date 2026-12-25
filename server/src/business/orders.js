@@ -87,11 +87,14 @@ export const allInShop = (shopId, order) =>
     return i.product_id && held + (getProduct(shopId, i.product_id)?.quantity ?? 0) >= i.quantity;
   });
 
-export function listCustomerOrders(shopId, { status, phone, limit = 30 } = {}) {
+export function listCustomerOrders(shopId, { status, phone, since, until, limit = 30 } = {}) {
   let sql = "SELECT id FROM customer_orders WHERE shop_id = ?";
   const p = [shopId];
   if (status) { sql += " AND status = ?"; p.push(status); }
   if (phone) { sql += " AND customer_phone = ?"; p.push(normPhone(phone)); }
+  // وقت غرينتش لآخر تغيير: للي تسلّم وقت التسليم، وللملغي وقت الإلغاء
+  if (since) { sql += " AND updated_at >= ?"; p.push(since); }
+  if (until) { sql += " AND updated_at < ?"; p.push(until); }
   sql += " ORDER BY id DESC LIMIT ?";
   p.push(limit);
   return all(sql, ...p).map((r) => getCustomerOrder(shopId, r.id));
