@@ -6,6 +6,7 @@ import { shopDay } from "./business/shop-day.js";
 import { joinProducts } from "./business/inventory.js";
 import { saveProviderReport, setSiteProfit } from "./business/provider-reports.js";
 import { reverseService } from "./business/services.js";
+import { judgeNow } from "./business/matches.js";
 import { offers, oldPurchases } from "./business/offers.js";
 import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
 import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repairDetails, saveRepair, setRepairStage, undoDelivery } from "./business/shop-repairs.js";
@@ -57,7 +58,12 @@ export function shopRoutes(wrap) {
   r.get("/suppliers/:id", wrap((req) => supplierAccount(req.shop.id, id(req))));
   r.get("/purchases", wrap((req) => purchaseList(req.shop.id, { q: String(req.query.q ?? ""), from: String(req.query.from ?? ""), to: String(req.query.to ?? "") })));
   r.get("/old-purchases", wrap((req) => oldPurchases(req.shop.id)));
-  r.get("/offers", wrap((req) => offers(req.shop.id, { product_id: Number(req.query.product_id || 0), name: String(req.query.name ?? "") })));
+  // اسم جديد عم ينكتب: بنستنى المقارنة شوي، وإذا طوّلت بتطلع بالمرة الجاي
+  r.get("/offers", wrap(async (req) => {
+    const product_id = Number(req.query.product_id || 0), name = String(req.query.name ?? "");
+    if (!product_id && name) await Promise.race([judgeNow(req.shop.id, name), new Promise((done) => setTimeout(done, 6000).unref())]);
+    return offers(req.shop.id, { product_id, name });
+  }));
   r.get("/purchases/:id", wrap((req) => purchaseDetails(req.shop.id, id(req))));
   r.post("/purchases", wrap((req) => savePurchase(req.shop.id, req.body)));
   r.post("/purchases/:id/payment", wrap((req) => payPurchase(req.shop.id, id(req), req.body)));

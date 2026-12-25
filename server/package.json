@@ -18,6 +18,7 @@
     "import-flutter": "node --disable-warning=ExperimentalWarning scripts/import-flutter.js",
     "move-shop": "node --disable-warning=ExperimentalWarning scripts/move-shop.js",
     "fill-products": "node --disable-warning=ExperimentalWarning scripts/fill-products.js",
+    "match-offers": "node --disable-warning=ExperimentalWarning scripts/match-offers.js",
     "import-atoz": "node --disable-warning=ExperimentalWarning scripts/import-atoz.js",
     "import-ovi": "node --disable-warning=ExperimentalWarning scripts/import-ovi.js",
     "seed-almajd": "node --disable-warning=ExperimentalWarning scripts/seed-almajd.js"

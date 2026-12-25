@@ -2,6 +2,7 @@
 // ما استعملنا node-cron لأنه كل محل إله توقيت وساعات مختلفة؛ والـ job_runs بتضمن إنه
 // كل شغلة بتصير مرة وحدة باليوم حتى لو السيرفر رجع اشتغل.
 import { localDate, localTime } from "./util.js";
+import { judgeNew } from "./business/matches.js";
 import { allShops, runOnce, sendDailySummary, sendMorningBrief } from "./notifications.js";
 
 /** شغّل اللي لازم يصير هلق لكل المحلات. بيرجع شو انعمل (مفيد للاختبار) */
@@ -15,6 +16,11 @@ export async function tick(now = new Date()) {
       if (t >= shop.morning_time && t < shop.report_time && runOnce(shop.id, "morning", d)) {
         await sendMorningBrief(shop, now);
         done.push({ shop: shop.id, job: "morning", date: d });
+      }
+      // بعد تحديث الموردين بالليل
+      if (t >= "03:00" && t < "08:00" && runOnce(shop.id, "match_new", d)) {
+        const n = await judgeNew(shop.id);
+        if (n) done.push({ shop: shop.id, job: "match_new", date: d });
       }
       if (t >= shop.report_time && runOnce(shop.id, "daily_report", d)) {
         await sendDailySummary(shop, d);
