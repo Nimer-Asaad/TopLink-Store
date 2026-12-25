@@ -27,6 +27,7 @@ import { allInShop, heldProducts, listCustomerOrders, parseAreas } from "./busin
 import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
 import { currentShift, openShift, closeShift, cashMovement, shiftSummary, listShifts, getShift } from "./business/cash.js";
 import { askBot } from "./bot-client.js";
+import { answerTwin, twinsOf } from "./business/twins.js";
 import { operations, recorded, titleOf, undo } from "./business/undo.js";
 import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
@@ -191,6 +192,8 @@ export function apiRouter() {
   r.post("/products", wrap((req) => saveProduct(req.shop.id, supplierOf(req), p => addProduct(req.shop.id, p))));
   r.patch("/products/:id", wrap((req) => saveProduct(req.shop.id, supplierOf(req), p => updateProduct(req.shop.id, Number(req.params.id), p))));
   r.post("/products/:id/availability", wrap((req) => setStopped(req.shop.id, Number(req.params.id), !req.body.available, !!req.body.whole)));
+  r.get("/twins", wrap((req) => twinsOf(req.shop.id)));
+  r.post("/twins", wrap((req) => answerTwin(req.shop.id, req.body)));
   r.post("/products/show", wrap((req) => showMany(req.shop.id, req.body.ids)));
   r.post("/products/:id/online", wrap((req) => setOnline(req.shop.id, Number(req.params.id), !!req.body.online, !!req.body.whole)));
   r.delete("/products/:id", wrap((req) => {

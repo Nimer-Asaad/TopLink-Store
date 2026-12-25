@@ -2,6 +2,7 @@
 // أسعار تكلفة: لصاحب المحل بس.
 import { all, one, run, tx } from "../db.js";
 import { goodsOf, matchesOf, nameKey } from "./matches.js";
+import { answeredGoods } from "./twins.js";
 
 /** فواتير الشراء والدفعات من البرنامج القديم، للعرض بس: مش محسوبة بالمخزون ولا بحساب المورد */
 export function oldPurchases(shopId) {
@@ -16,9 +17,9 @@ export function offers(shopId, { product_id = 0, name = "" }) {
   const goods = goodsOf(shopId), known = product_id ? goods.find((g) => g.id === product_id) : null;
   const mine = known?.label ?? name, key = nameKey(mine);
   if (!key) return [];
-  const levels = matchesOf(shopId, mine), near = [];
+  const levels = matchesOf(shopId, mine), told = answeredGoods(shopId, known?.supplied ? 0 : known?.id), near = [];
   for (const g of goods) {
-    const level = g.id && g.id === known?.id ? "self" : nameKey(g.label) === key ? "same" : levels.get(nameKey(g.label));
+    const level = g.id && g.id === known?.id ? "self" : told.has(g.id) ? told.get(g.id) && "same" : nameKey(g.label) === key ? "same" : levels.get(nameKey(g.label));
     if (level) near.push({ ...g, same: level !== "like" });
   }
   const found = near.flatMap((g) => pricesOf(shopId, g).map((o) => ({ ...o, name: g.name, image_url: g.image_url ?? null, same: g.same }))).sort((a, b) => b.same - a.same || a.cost - b.cost);
@@ -52,10 +53,11 @@ function pricesOf(shopId, g) {
 /** أرخص سعر لنفس المنتج، لكل واحد من items = [{product_id, name}]: null أو {supplier, cost, bought} */
 export function cheapest(shopId, items) {
   if (!items.length) return [];
-  const byName = Map.groupBy(goodsOf(shopId), (g) => nameKey(g.label));
+  const everything = goodsOf(shopId), byName = Map.groupBy(everything, (g) => nameKey(g.label));
   return items.map((i) => {
     const keys = [nameKey(i.name), ...[...matchesOf(shopId, i.name)].filter(([, level]) => level === "same").map(([k]) => k)];
-    const goods = keys.flatMap((k) => byName.get(k) ?? []);
+    const told = answeredGoods(shopId, i.product_id), goods = keys.flatMap((k) => byName.get(k) ?? []).filter((g) => !told.has(g.id));
+    if (told.size) goods.push(...everything.filter((g) => told.get(g.id)));
     if (i.product_id && !goods.some((g) => g.id === i.product_id)) goods.push({ id: i.product_id, name: i.name });
     return goods.flatMap((g) => pricesOf(shopId, g)).filter((o) => o.cost > 0 && o.available !== 0).sort((a, b) => a.cost - b.cost)[0] ?? null;
   });

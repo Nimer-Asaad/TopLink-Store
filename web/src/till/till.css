@@ -895,3 +895,50 @@ td.long {
 .op-list + h3 {
   margin-top: 18px;
 }
+
+/* منتج المحل واللي زيّه عند المورد */
+.twin-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  text-align: start;
+  white-space: normal;
+}
+.twin-line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.twin-line u {
+  color: var(--primary);
+  font-weight: 700;
+}
+.twin-line.agreed {
+  background: transparent;
+}
+.twins {
+  display: grid;
+  gap: 12px;
+}
+.twins .swap-pair b {
+  overflow-wrap: anywhere;
+}
+.twins table {
+  width: 100%;
+  table-layout: fixed;
+}
+.twins th {
+  width: 27%;
+  text-align: start;
+  font-weight: 600;
+}
+.twins .swap-pair .mini,
+.twins .swap-pair .picture {
+  width: 100%;
+  height: clamp(100px, 18vh, 190px);
+}
