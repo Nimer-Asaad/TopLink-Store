@@ -670,19 +670,53 @@ if (!one("SELECT 1 AS x FROM sqlite_master WHERE name = 'provider_days'")) db.ex
     UNION ALL SELECT shop_id, provider, date(day, '+1 day'), until FROM d WHERE day < until)
   SELECT shop_id, provider, day FROM d WHERE day IS NOT NULL;
 `);
+addColumn("provider_ops", "here", "INTEGER"); // 1 = انعملت من كروم المحل، 0 = لأ، فاضي = ما بنعرف
+addColumn("service_transactions", "op_ref", "TEXT"); // عملية الموقع (provider_ops، والموقع بـ balance) اللي انباعت من نقطة البيع
+db.exec(`
+  CREATE INDEX IF NOT EXISTS services_op ON service_transactions(shop_id, op_ref) WHERE op_ref IS NOT NULL;
+  -- حسابات أصحاب الشغل مع المحل (business/partners.js)
+  CREATE TABLE IF NOT EXISTS partners (
+    id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), role TEXT NOT NULL, name TEXT NOT NULL,
+    UNIQUE (shop_id, role)           -- owner = صاحب المحل، worker = اللي بيشتغل فيه
+  );
+  CREATE TABLE IF NOT EXISTS partner_entries (
+    id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), partner_id INTEGER NOT NULL REFERENCES partners(id),
+    kind TEXT NOT NULL,              -- goods | cash | payment
+    amount REAL NOT NULL, product_id INTEGER, name TEXT, quantity INTEGER, note TEXT,
+    local_date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS partner_entries_of ON partner_entries(partner_id);
+  -- مين عمل عملية الموقع. partner_id = شحن من برا المحل، وفاضي = تأكد إنها من المحل
+  CREATE TABLE IF NOT EXISTS provider_marks (
+    id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), provider TEXT NOT NULL, ref TEXT NOT NULL,
+    partner_id INTEGER REFERENCES partners(id),
+    amount REAL,                     -- اللي عليه للمحل. فاضي إذا من المحل
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (shop_id, provider, ref)
+  );
+`);
 // الخدمات المحسوبة بالأرباح، كل عملية مرة وحدة. اليوم اللي انقرأ تقريره بينحسب من الموقع، والمكتوب بالإيد بيضل للدين وللكاش بس.
 // فواتير تيلي لينك مش بتقريرهم، فبتضل من المكتوب.
 // بالبرنامج القديم ربح تيلي لينك كان ينكتب مجموع بالدخل الجانبي، وملاحظته "تيلي لينك".
+// عملية موقع انباعت من نقطة البيع (op_ref) بتنحسب من البيعة: اللي دفعه الزبون ناقص تكلفتها. وعملية "برا المحل" بالمبلغ اللي عليه.
+// used = قديش نزّلت من الرصيد: تيلي لينك بيخصم التكلفة، والباقي لسا ما تأكدنا فبيضل السعر.
 db.exec(`
   DROP VIEW IF EXISTS counted_services;
   CREATE VIEW counted_services AS
-    SELECT t.shop_id, t.id, t.category, t.provider, t.balance, t.amount, t.profit, t.local_date FROM service_transactions t
-      WHERE t.status = 'done' AND (t.provider = 'تيليلينك · فواتير' OR NOT EXISTS
-        (SELECT 1 FROM provider_days d JOIN provider_sync y USING (shop_id, provider) WHERE y.counts = 1 AND d.shop_id = t.shop_id AND d.day = t.local_date
-          AND d.provider = CASE WHEN t.category = 'side' AND t.old_id IS NOT NULL AND (t.note LIKE '%تيلي لينك%' OR t.note LIKE '%تلي لينك%') THEN 'telelink' ELSE t.balance END))
+    SELECT t.shop_id, t.id, NULL AS ref, t.category, CASE WHEN t.op_ref IS NULL THEN t.provider ELSE CASE t.balance WHEN 'telelink' THEN 'تيليلينك' WHEN 'platform' THEN 'المنصة' ELSE 'فرح نت' END || ' · من الموقع' END AS provider, t.balance, t.amount, t.profit, t.local_date,
+        IFNULL((SELECT CASE o.provider WHEN 'telelink' THEN o.cost ELSE o.amount END FROM provider_ops o WHERE o.shop_id = t.shop_id AND o.provider = t.balance AND o.ref = t.op_ref), t.amount) AS used
+      FROM service_transactions t
+      WHERE t.status = 'done' AND CASE WHEN t.op_ref IS NOT NULL
+        THEN EXISTS (SELECT 1 FROM provider_ops o WHERE o.shop_id = t.shop_id AND o.provider = t.balance AND o.ref = t.op_ref AND o.status IN ('done', 'pending'))
+        ELSE t.provider = 'تيليلينك · فواتير' OR NOT EXISTS
+          (SELECT 1 FROM provider_days d JOIN provider_sync y USING (shop_id, provider) WHERE y.counts = 1 AND d.shop_id = t.shop_id AND d.day = t.local_date
+            AND d.provider = CASE WHEN t.category = 'side' AND t.old_id IS NOT NULL AND (t.note LIKE '%تيلي لينك%' OR t.note LIKE '%تلي لينك%') THEN 'telelink' ELSE t.balance END) END
     UNION ALL
-    SELECT o.shop_id, NULL, 'site', CASE o.provider WHEN 'telelink' THEN 'تيليلينك' WHEN 'platform' THEN 'المنصة' ELSE 'فرح نت' END || ' · من الموقع', o.provider, o.amount, o.profit, substr(o.at, 1, 10)
+    SELECT o.shop_id, NULL, o.ref, 'site', CASE o.provider WHEN 'telelink' THEN 'تيليلينك' WHEN 'platform' THEN 'المنصة' ELSE 'فرح نت' END || ' · من الموقع', o.provider,
+        IFNULL(k.amount, o.amount), IFNULL(k.amount - o.cost, o.profit), substr(o.at, 1, 10), CASE o.provider WHEN 'telelink' THEN o.cost ELSE o.amount END
       FROM provider_ops o JOIN provider_days d ON d.shop_id = o.shop_id AND d.provider = o.provider AND d.day = substr(o.at, 1, 10)
         JOIN provider_sync y ON y.shop_id = o.shop_id AND y.provider = o.provider
-      WHERE o.status = 'done' AND y.counts = 1;
+        LEFT JOIN provider_marks k ON k.shop_id = o.shop_id AND k.provider = o.provider AND k.ref = o.ref
+      WHERE o.status = 'done' AND y.counts = 1
+        AND NOT EXISTS (SELECT 1 FROM service_transactions t WHERE t.shop_id = o.shop_id AND t.balance = o.provider AND t.op_ref = o.ref AND t.status = 'done');
 `);

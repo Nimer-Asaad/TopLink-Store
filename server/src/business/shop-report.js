@@ -3,6 +3,7 @@ import { all, one, run } from "../db.js";
 import { localDate, round2 } from "../util.js";
 import { totalCustomerDebt } from "./customers.js";
 import { inventoryValue } from "./inventory.js";
+import { partners, splitProfit } from "./partners.js";
 import { providerDay, providerOps } from "./provider-reports.js";
 import { ONLINE } from "./reports.js";
 import { BALANCES, countedOn, servicesOn } from "./services.js";
@@ -46,7 +47,7 @@ const topSold = (shopId, from, to, where) => all(`SELECT i.name, SUM(i.quantity)
   WHERE s.shop_id = ? AND s.local_date BETWEEN ? AND ? AND (i.product_id IS NOT NULL OR s.source = 'old_shop') AND ${where}
   GROUP BY IFNULL(CAST(i.product_id AS TEXT), i.name) ORDER BY quantity DESC, profit DESC LIMIT 10`, shopId, from, to);
 
-/** أرباح المحل وثلثها، بدون أي إشي من الأونلاين */
+/** أرباح المحل وقسمتها، بدون أي إشي من الأونلاين */
 export function shopReport(shopId, from, to) {
   const share = profitShare(shopId, from, to);
   const args = [shopId, from, to];
@@ -59,7 +60,7 @@ export function shopReport(shopId, from, to) {
     from, to, shop, parts_cost: round2(shop.cost + fixed.cost),
     repairs_open: one("SELECT COUNT(*) AS n FROM repairs WHERE shop_id = ? AND status NOT IN ('delivered','cancelled','rejected')", shopId).n,
     services: { ...services, profit: share.services }, side: share.side, supplier_discounts: share.discounts, repairs: share.repairs,
-    total: cents / 100, third: Math.round(cents / 3) / 100,
+    total: cents / 100, split: splitProfit(shopId, from, to, cents / 100),
     methods: Object.fromEntries(all(`SELECT payment_method AS method, SUM(paid) AS n FROM sales WHERE shop_id = ? AND local_date BETWEEN ? AND ? AND NOT ${ONLINE} GROUP BY payment_method`, ...args).map((r) => [r.method, round2(r.n)])),
     providers: all(`SELECT IFNULL(provider, 'خدمة') AS name, COUNT(*) AS count, SUM(amount) AS amount, SUM(profit) AS profit FROM counted_services
       WHERE shop_id = ? AND local_date BETWEEN ? AND ? GROUP BY provider ORDER BY profit DESC`, ...args),
@@ -78,9 +79,9 @@ export function serviceCount(shopId, date) {
     const saved = one("SELECT opening, closing, note FROM service_counts WHERE shop_id = ? AND local_date = ? AND balance = ?", shopId, date, balance) ?? null;
     // إغلاق قديم ما بينفع افتتاحي لليوم
     const last = one("SELECT closing FROM service_counts WHERE shop_id = ? AND balance = ? AND local_date < ? AND local_date >= date(?, '-7 days') ORDER BY local_date DESC LIMIT 1", shopId, balance, date, date);
-    return { balance, name, sales: round2(mine.reduce((n, s) => n + s.amount, 0)), profit: round2(mine.reduce((n, s) => n + s.profit, 0)), saved, last_closing: last?.closing ?? null, site: providerDay(shopId, balance, date) };
+    return { balance, name, sales: round2(mine.reduce((n, s) => n + s.amount, 0)), profit: round2(mine.reduce((n, s) => n + s.profit, 0)), used: round2(mine.reduce((n, s) => n + s.used, 0)), saved, last_closing: last?.closing ?? null, site: providerDay(shopId, balance, date) };
   });
-  return { date, balances, services, site_ops: providerOps(shopId, date) };
+  return { date, balances, services, site_ops: providerOps(shopId, date), partners: partners(shopId) };
 }
 
 export function saveServiceCount(shopId, { date, balance, opening, closing, note }) {
