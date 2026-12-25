@@ -32,6 +32,7 @@ import { shopRoutes } from "./shop-api.js";
 import { runAction } from "./agent/tools.js";
 import { handleIncoming } from "./agent/brain.js";
 import { localDate, utcFrom } from "./util.js";
+import { addPart, finishVideo, startVideo, videoState } from "./videos.js";
 
 const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id) });
 const wrap = (fn) => async (req, res) => {
@@ -156,6 +157,11 @@ export function apiRouter() {
   r.get("/photos/clean", wrap(() => ({ ready: canClean() })));
   r.post("/photos/clean", wrap(async (req) => ({ photo: await cleanPhoto(req.body.photo) })));
   r.post("/photos", wrap((req) => ({ url: savePhoto(req.shop.id, req.body.photo) })));
+  // الفيديو قطعة قطعة، وبعد finish منسأل GET لحد ما يجهز
+  r.post("/videos", wrap((req) => startVideo(req.shop.id, req.body.size)));
+  r.post("/videos/:id/part", wrap((req) => addPart(req.shop.id, req.params.id, req.body)));
+  r.post("/videos/:id/finish", wrap((req) => finishVideo(req.shop.id, req.params.id)));
+  r.get("/videos/:id", wrap((req) => videoState(req.shop.id, req.params.id)));
   r.get("/best-sellers", wrap(req => all(`SELECT product_id, SUM(quantity) AS sold FROM sale_items
     JOIN sales ON sales.id=sale_items.sale_id WHERE sales.shop_id=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY sold DESC LIMIT 30`, req.shop.id)));
   // صاحب المتجر بيكتب اسم التاجر، وإذا جديد بينضاف

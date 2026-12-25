@@ -1646,3 +1646,15 @@ td .badge {
   padding: 6px 4px;
   font-size: 13px;
 }
+.my-video {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.my-video video {
+  width: 100%;
+  max-width: 240px;
+  max-height: 200px;
+  border-radius: 12px;
+  background: #000;
+}

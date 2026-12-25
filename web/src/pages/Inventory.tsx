@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronLeft, Trash2 } from "lucide-react";
 import { Skeleton } from "../ui";
 import { CleanSwitch, Upload, Picture, useClean } from "../Media";
+import { VideoUpload } from "../VideoUpload";
 import { useShop } from "../shop";
 import { Offers } from "../till/Offers";
 import { SwapDialog, swapProduct } from "../till/Swap";
@@ -29,6 +30,8 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
   } : EMPTY);
   // أول صورة هي الرئيسية
   const [images,setImages]=useState<string[]>(()=>[...new Set([product?.image_url||"",...(product?.photos??[])])].filter(Boolean));
+  const [video,setVideo]=useState<string|null>(product?.video??null);
+  const [filming,setFilming]=useState(false);
   const [everyModel,setEveryModel]=useState(false);
   const models=product?.choices??1;
   const [online,setOnline]=useState(product?product.online!==0:!shop);
@@ -41,7 +44,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
   const suppliers = useLoad(() => api.get<{ id: number; name: string }[]>("/suppliers"), []);
   const save = async () => {
     const body = {
-      image_url:images[0]||null, photos:images.slice(1), image_for_all:everyModel, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
+      image_url:images[0]||null, photos:images.slice(1), video, image_for_all:everyModel, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
       sell_price: num(v.sell_price) ?? 0, quantity: num(v.quantity) ?? 0, notes: v.notes || null, scan_code: v.scan_code,
       ...(imported ? {} : { supplier: v.supplier }),
     };
@@ -68,6 +71,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
           </div>)}
         </div>}
         {models>1&&!!images.length&&<label><input type="checkbox" checked={everyModel} onChange={e=>setEveryModel(e.target.checked)}/> الصورة الرئيسية لكل الموديلات الـ{models} <small className="muted">الصور الزيادة بتبين مع كل الموديلات.</small></label>}
+        <div className="field"><span>فيديو المنتج (أول دقيقة منه، بيبين مع كل الموديلات)</span><VideoUpload video={video} onVideo={setVideo} onBusy={setFilming}/></div>
         <label><input type="checkbox" checked={online} onChange={e=>setOnline(e.target.checked)}/> اعرضه بالمتجر</label>
         <Field label="شارة بالمتجر (بتنحط على كل ألوان وموديلات المنتج)"><select value={tag} onChange={e=>setTag(e.target.value as typeof tag)}>
           <option value="">بدون</option>{Object.entries(TAGS).map(([k,label])=><option key={k} value={k}>{label}</option>)}
@@ -86,7 +90,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
         <Field label="ملاحظات"><input {...bind("notes")} /></Field>
       </div>
       <ErrorBox error={err} />
-      <div className="actions"><button className="primary" onClick={save} disabled={uploading||!v.name}>حفظ</button></div>
+      <div className="actions"><button className="primary" onClick={save} disabled={uploading||filming||!v.name}>حفظ</button></div>
     </>
   );
 }

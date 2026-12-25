@@ -3,6 +3,7 @@ import { savePrice } from "./prices.js";
 import { one, all, run, tx } from "../db.js";
 import { localDate, round2, normPhone } from "../util.js";
 import { getShop } from "./shops.js";
+import { checkVideo } from "../videos.js";
 import { notOld } from "./shop-history.js";
 
 // ---------- المنتجات ----------
@@ -45,6 +46,7 @@ export function addProduct(shopId, p) {
   run("UPDATE products SET online=?, brand=? WHERE id=?", p.online === 0 ? 0 : 1, p.brand || null, id);
   if (p.tag) setTag(shopId, id, p.tag);
   if (p.photos) setPhotos(shopId, id, p.photos);
+  if (p.video) updateCard(shopId, id, "video", checkVideo(shopId, p.video));
   if (p.scan_code) setScanCode(shopId, id, p.scan_code);
   if (p.barcode || p.track_imei || p.image_url) {
     run("UPDATE products SET barcode = ?, track_imei = ?, image_url = ? WHERE id = ?",
@@ -95,7 +97,9 @@ export function joinProducts(shopId, id, intoId) {
     if (one("SELECT 1 FROM store_items WHERE product_id = ?", p.id)) throw new Error("هاد المنتج جاي من موقع المورد، بدّل اللي ضفته إنت");
     run("UPDATE products SET active = 0, quantity = 0, scan_code = NULL, updated_at = datetime('now') WHERE id = ?", p.id);
     receive(shopId, into, { quantity: p.quantity, code: p.scan_code, price: p.sell_price, image: p.image_url });
-    if (p.photos && !cardPhotos(shopId).get(cardOf(into.id))) setPhotos(shopId, into.id, JSON.parse(p.photos));
+    const { photos, video } = cardMedia(shopId).get(cardOf(into.id)) ?? {};
+    if (p.photos && !photos) setPhotos(shopId, into.id, JSON.parse(p.photos));
+    if (p.video && !video) updateCard(shopId, into.id, "video", p.video);
     for (const table of JOINED) run(`UPDATE ${table} SET product_id = ? WHERE product_id = ?`, into.id, p.id);
     run("UPDATE repairs SET part_product_id = ? WHERE part_product_id = ?", into.id, p.id);
     // الطلبات المفتوحة: المحجوز لما يرجع لازم يرجع على المنتج الجديد
@@ -115,10 +119,11 @@ export function receive(shopId, into, { quantity, code, price, image }) {
 }
 
 const cardOf = (id) => one("SELECT card_id FROM store_items WHERE product_id = ?", id)?.card_id ?? `p${id}`;
-/** المنتج -> صوره الزيادة. موديل جديد من التحديث بياخد صور باقي الموديلات. */
-const cardPhotos = (shopId) => new Map(all(
-  "SELECT COALESCE(s.card_id, 'p' || p.id) AS card, p.photos FROM products p LEFT JOIN store_items s ON s.product_id = p.id WHERE p.shop_id = ? AND p.active = 1 AND p.photos IS NOT NULL",
-  shopId).map((r) => [r.card, JSON.parse(r.photos)]));
+/** المنتج -> صوره الزيادة والفيديو. موديل جديد من التحديث بياخد اللي لباقي الموديلات. */
+const cardMedia = (shopId) => new Map(all(
+  `SELECT COALESCE(s.card_id, 'p' || p.id) AS card, MAX(p.photos) AS photos, MAX(p.video) AS video FROM products p LEFT JOIN store_items s ON s.product_id = p.id
+   WHERE p.shop_id = ? AND p.active = 1 AND (p.photos IS NOT NULL OR p.video IS NOT NULL) GROUP BY card`,
+  shopId).map((r) => [r.card, { photos: r.photos && JSON.parse(r.photos), video: r.video }]));
 
 /** نفس التغيير لكل ألوان وموديلات المنتج */
 function updateCard(shopId, id, column, value) {
@@ -145,7 +150,7 @@ export function deleteCard(shopId, id) {
 
 /** لصفحة الإدارة بس: مع اسم التاجر، والمنتج اللي الصنف منه (card)، واسم الموديل، وكم لون وموديل للمنتج */
 export function adminProducts(shopId, query, options) {
-  const names = supplierNames(shopId), photos = cardPhotos(shopId);
+  const names = supplierNames(shopId), media = cardMedia(shopId);
   const cards = new Map(all(
     `SELECT s.product_id, s.card_id, s.card_name, s.choice, c.n FROM store_items s
      LEFT JOIN (SELECT i.card_id, COUNT(*) AS n FROM store_items i JOIN products p ON p.id = i.product_id WHERE i.shop_id = ? AND p.active = 1 GROUP BY i.card_id) c
@@ -154,7 +159,7 @@ export function adminProducts(shopId, query, options) {
     const c = cards.get(p.id);
     return {
       ...p, supplier: names.get(p.supplier_id) ?? null, choices: c?.n ?? 1,
-      card: c?.card_id ?? `p${p.id}`, photos: photos.get(c?.card_id ?? `p${p.id}`) ?? [], card_name: c?.card_name ?? p.name, model: c?.choice ? JSON.parse(c.choice).join(" · ") : "",
+      card: c?.card_id ?? `p${p.id}`, photos: media.get(c?.card_id ?? `p${p.id}`)?.photos ?? [], video: media.get(c?.card_id ?? `p${p.id}`)?.video ?? null, card_name: c?.card_name ?? p.name, model: c?.choice ? JSON.parse(c.choice).join(" · ") : "",
     };
   });
 }
@@ -194,6 +199,7 @@ export function updateProduct(shopId, id, patch) {
   if (patch.scan_code !== undefined) setScanCode(shopId, id, patch.scan_code);
   if (patch.tag !== undefined) setTag(shopId, id, patch.tag);
   if (patch.photos !== undefined) setPhotos(shopId, id, patch.photos);
+  if (patch.video !== undefined) updateCard(shopId, id, "video", patch.video ? checkVideo(shopId, patch.video) : null);
   if (patch.image_url && patch.image_for_all) updateCard(shopId, id, "image_url", patch.image_url);
   for (const [k, v] of Object.entries(patch)) {
     if (!PRODUCT_FIELDS.includes(k) || v === undefined) continue;

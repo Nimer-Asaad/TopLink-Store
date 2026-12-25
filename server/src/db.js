@@ -277,6 +277,7 @@ addColumn("products", "barcode", "TEXT");
 addColumn("products", "track_imei", "INTEGER NOT NULL DEFAULT 0");
 addColumn("products", "image_url", "TEXT");
 addColumn("products", "photos", "TEXT"); // صور زيادة من صاحب المتجر (JSON)، نفسها لكل موديلات المنتج. تحديث الموردين ما بيلمسها
+addColumn("products", "video", "TEXT"); // نفس الإشي، رابط فيديو واحد
 addColumn("repairs", "model", "TEXT");
 addColumn("repairs", "imei", "TEXT");
 addColumn("repairs", "deposit", "REAL NOT NULL DEFAULT 0"); // دفعة مقدمة عند الاستلام

@@ -552,3 +552,48 @@ test("صور زيادة من صاحب المتجر: للمنتج كله، وتح
   assert.deepEqual((await seen(rows[1].id)).photos, []);
   assert.equal((await pub(one1)).status, 404);
 });
+
+test("فيديو المنتج: قطع، تجهيز، ومكان التصوير بينشال", { timeout: 60_000 }, async () => {
+  const { execFileSync, spawnSync } = await import("node:child_process");
+  const { default: ffmpeg } = await import("ffmpeg-static");
+  const { videosDir } = await import("../src/videos.js");
+  const from = path.join(os.tmpdir(), `film-${randomUUID()}.mov`);
+  execFileSync(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=321x181:rate=10:duration=1", "-metadata", "location=+32.25+035.26/", from]);
+  const film = fs.readFileSync(from), b64 = (a, b) => film.subarray(a, b).toString("base64"), half = film.length >> 1;
+  fs.rmSync(from);
+  const { id } = await owner("POST", "/videos", { size: film.length });
+  await owner("POST", `/videos/${id}/part`, { at: 0, data: b64(0, half) });
+  await owner("POST", `/videos/${id}/part`, { at: 0, data: b64(0, half) }); // انعادت لأنه النت قطع
+  await assert.rejects(owner("POST", `/videos/${id}/finish`, {}), "لسا ما كمل");
+  await owner("POST", `/videos/${id}/part`, { at: half, data: b64(half) });
+  await assert.rejects(owner("POST", `/videos/${id}/part`, { at: film.length, data: "AAAA" }));
+  const done = async (id) => {
+    for (;;) { const s = await owner("GET", "/videos/" + id); if (s.state !== "working") return s; await new Promise((r) => setTimeout(r, 100)); }
+  };
+  await owner("POST", `/videos/${id}/finish`, {});
+  const { state, url } = await done(id);
+  assert.equal(state, "ready");
+  const res = await fetch(base.replace(/\/api$/, "") + url, { headers: { Range: "bytes=0-9" } });
+  assert.deepEqual([res.status, res.headers.get("content-type")], [206, "video/mp4"]);
+  assert.equal((await fetch(base.replace(/\/api$/, "") + url.replace("mp4", "jpg"))).status, 200);
+  const about = spawnSync(ffmpeg, ["-i", path.join(videosDir, id + ".mp4")]).stderr.toString();
+  assert.match(about, /h264.*yuv420p.*320x18[02]/);
+  assert.doesNotMatch(about, /32\.25/);
+
+  const p = product("atoz-4");
+  await owner("PATCH", "/products/" + p.id, { video: url });
+  const card = async () => (await (await fetch(base + "/public/catalog")).json()).cards.find((c) => c.items.some((i) => i.id === "atoz-4"));
+  assert.equal((await card()).video, url);
+  await assert.rejects(owner("PATCH", "/products/" + p.id, { video: "https://x.test/a.mp4" }));
+  await owner("PATCH", "/products/" + p.id, { video: null });
+  assert.equal((await card()).video, undefined);
+
+  // ملف مش فيديو، وقائمة بتأشر على ملفات السيرفر
+  for (const text of ["hello", "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:///etc/passwd\n#EXT-X-ENDLIST"]) {
+    const bad = await owner("POST", "/videos", { size: Buffer.byteLength(text) });
+    await owner("POST", `/videos/${bad.id}/part`, { at: 0, data: Buffer.from(text).toString("base64") });
+    await owner("POST", `/videos/${bad.id}/finish`, {});
+    assert.equal((await done(bad.id)).state, "failed");
+  }
+  assert.deepEqual(fs.readdirSync(videosDir).filter((n) => /part/.test(n)), []);
+});
