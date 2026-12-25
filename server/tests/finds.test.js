@@ -148,7 +148,7 @@ test("البحث بالنت: الإنجليزي أول، وإذا ما طلع ص
   assert.equal(n, 2);
   assert.deepEqual(found.map((f) => [f.url, f.from]), [["https://a.com/1.jpg", "a.com"], ["https://b.com/2.jpg", "من النت"]]);
   globalThis.fetch = async () => new Response("", { status: 432 });
-  await assert.rejects(webPictures("x9", () => {}), (e) => e.over);
+  await assert.rejects(webPictures("x9", () => {}), (e) => e.over === "month");
   globalThis.fetch = real;
   config.searchKey = "";
 });
