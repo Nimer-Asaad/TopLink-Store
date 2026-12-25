@@ -227,10 +227,17 @@ export default function Orders() {
     );
   };
 
+  const [query, setQuery] = useState("");
+  const search = query.trim().toLowerCase().replace(/^#/, "");
+  const visible = data?.filter((order) =>
+    [String(order.id), order.customer_name, order.customer_phone]
+      .some((value) => value?.toLowerCase().includes(search)),
+  );
   const opened = data?.find((o) => o.id === openId);
   return (
     <>
-      <div className="toolbar"><h1>🛒 الطلبات</h1><span className="spacer" />
+      <div className="toolbar"><h1>الطلبات</h1><span className="spacer" />
+        <input type="search" aria-label="بحث بالطلبات" placeholder="رقم الطلب، اسم الزبون، أو هاتفه" value={query} onChange={(event) => setQuery(event.target.value)} />
         <button onClick={() => { setOpenId(null); setCancelled(!cancelled); }}>{cancelled ? "رجوع للوحة" : "الطلبات الملغية"}</button>
       </div>
       <div className="chips sources" role="group" aria-label="التاريخ">
@@ -239,15 +246,15 @@ export default function Orders() {
       <p className="muted">{cancelled ? "حسب يوم الإلغاء." : "التاريخ للطلبات اللي تسلّمت. الطلبات اللي لسا ما خلصت بتضل ظاهرة كلها."}</p>
       <ErrorBox error={error} />
       {!data && !error && <Skeleton />}
-      {data && cancelled && (data.length ? <div className="column alone">{data.filter((o) => o.status === "cancelled").map(card)}</div> : <p className="muted">{period === "الكل" ? "ما في طلبات ملغية" : "ما في طلبات ملغية بهاد التاريخ"}</p>)}
-      {data && !cancelled && (
+      {visible && cancelled && (visible.length ? <div className="column alone">{visible.filter((o) => o.status === "cancelled").map(card)}</div> : <p className="muted">ما في طلبات ملغية مطابقة</p>)}
+      {visible && !cancelled && (
         <>
           <div className="chips stages">
-            {COLUMNS.map(([k, label]) => <button key={k} aria-pressed={tab === k} className={tab === k ? "primary" : ""} onClick={() => setTab(k)}>{label} {data.filter((o) => o.status === k).length || ""}</button>)}
+            {COLUMNS.map(([k, label]) => <button key={k} aria-pressed={tab === k} className={tab === k ? "primary" : ""} onClick={() => setTab(k)}>{label} {visible.filter((o) => o.status === k).length || ""}</button>)}
           </div>
           <div className="board">
             {COLUMNS.map(([k, label]) => {
-              const orders = data.filter((o) => o.status === k);
+              const orders = visible.filter((o) => o.status === k);
               return (
                 <section key={k} aria-label={label} className={`column${tab === k ? " shown" : ""}${over === k ? " over" : ""}`}
                   onDragOver={(e) => { e.preventDefault(); if (over !== k) setOver(k); }} onDrop={(e) => drop(e, k)}>

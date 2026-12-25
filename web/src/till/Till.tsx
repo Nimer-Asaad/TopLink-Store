@@ -223,7 +223,7 @@ export default function Till() {
                   <Picture name={p.name} url={p.image_url} />
                   <span className="name">{p.name}</span>
                   <span className="price">{p.sell_price > 0 ? m(p.sell_price) : "بدون سعر"}</span>
-                  <small className={p.quantity > 0 ? "muted" : "untold"}>{have(p)}</small>
+                  <small className={p.quantity <= 0 ? "untold" : p.quantity <= 3 ? "stock-low" : "muted"}>{have(p)}</small>
                 </button>
               ); })}
             </div>

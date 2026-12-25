@@ -146,6 +146,13 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         <Library fav={fav.length} recent={recent.length} compare={compare.length} show={show}/>
         {panel==="المقارنة"?<Comparison key={compare.join()} list={from(compare)} shop={shop} open={c=>{show("");setOpen(c)}} onClose={()=>show("")} remove={id=>versus(compare.filter(x=>x!==id))}/>:panel&&<Modal title={panel} onClose={()=>show("")} wide>{library.length?<Strip title="" list={library} shop={shop} open={c=>{show("");setOpen(c)}}/>:<p>{panel==="المفضلة"?"اضغط القلب داخل المنتج لحفظه هنا.":"المنتجات التي تفتحها تظهر هنا."}</p>}</Modal>}
         {browsing && <Banner cards={cards} categories={categories} shop={shop} open={setOpen} choose={choose} />}
+        {browsing && (
+          <div className="store-benefits">
+            <span><Banknote size={20} /> الدفع نقداً عند الاستلام</span>
+            {shop.areas.length > 0 && <a href="#delivery"><Truck size={20} /> مناطق التوصيل والأسعار</a>}
+            {shop.whatsapp && <a href={`https://wa.me/${shop.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={20} /> اسألنا بالواتساب</a>}
+          </div>
+        )}
         {browsing && <Brands cards={cards} choose={search} />}
         {browsing&&<Promotions shop={shop} cards={cards} open={setOpen}/>}
         <details className="filters">
@@ -183,7 +190,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
               <MessageCircle size={18} />تواصل معنا <bdi dir="ltr">+{shop.contact.replace(/\D/g, "")}</bdi>
             </a>}
           </div>
-          {shop.areas.length > 0 && <section className="footer-delivery">
+          {shop.areas.length > 0 && <section className="footer-delivery" id="delivery">
             <h2><Truck size={21} />مناطق التوصيل والأسعار</h2>
             <dl>{shop.areas.map(a => (
               <div key={a.name}>

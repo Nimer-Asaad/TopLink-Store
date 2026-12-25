@@ -1,9 +1,10 @@
 :root {
   color-scheme: only light;
-  --bg: #f1f5ff;
-  --card: #ffffffed;
-  --ink: #202339;
-  --primary: #1766ed;
+  --bg: #f2f5fc;
+  --card: #fff;
+  --ink: #172441;
+  --primary: #1559df;
+  --navy: #111e3d;
   --good: #098763;
   --warn: #995700;
   --muted: #606880;
@@ -22,7 +23,7 @@
   --card: #131732;
   --ink: #f8f8ff;
   --muted: #b3b9d4;
-  --primary: #a28aff;
+  --primary: #91b5ff;
   --line: #2b3154;
   --good: #23ebcb;
   --warn: #ffc45a;
@@ -35,10 +36,7 @@
   --radius: 12px;
 }
 body {
-  background:
-    radial-gradient(ellipse at 90% 20%, var(--glow), transparent 60%),
-    radial-gradient(ellipse at 4% 88%, var(--violet), transparent 70%), var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   min-height: 100vh;
 }
 a {
@@ -185,15 +183,43 @@ aside nav a:hover {
 aside nav {
   gap: 5px;
 }
+.layout > aside {
+  background: var(--navy);
+  color: #fff;
+}
+.layout > aside :is(nav a, .logout) {
+  color: #e7efff;
+}
+.layout > aside nav a:hover {
+  background: #22345c;
+}
+.layout > aside nav a.active {
+  background: #1559df;
+  color: #fff;
+}
+.layout :is(button, a, input, select, textarea):focus-visible,
+.store :is(button, a, input, select):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.layout > aside :focus-visible {
+  outline-color: #b5d1ff;
+}
+.page .table-wrap thead {
+  background: var(--tint);
+}
+.page .table-wrap tbody tr:hover {
+  background: var(--tint);
+}
 button.primary,
 .welcome a.primary,
 [data-theme="dark"] aside nav a.active {
-  background: linear-gradient(140deg, #3992ff, #135aff);
+  background: #1559df;
   color: white;
   border-color: transparent;
 }
 [data-theme="dark"] :is(button.primary, .welcome a.primary, aside nav a.active) {
-  background: linear-gradient(140deg, #916cff, #4938eb);
+  background: #245cce;
 }
 main {
   padding: 24px;
@@ -896,7 +922,33 @@ td .badge {
   margin-bottom: 14px;
   border-radius: 22px;
   color: white;
-  background: linear-gradient(120deg, #0d3fbf, #1766ed 55%, #5a8dff);
+  background: linear-gradient(120deg, #244b8b, var(--navy) 68%);
+}
+.store-benefits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-block: 12px 20px;
+}
+.store-benefits > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 175px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+}
+.store-benefits svg {
+  color: var(--primary);
+}
+#delivery {
+  scroll-margin-top: 12rem;
 }
 .slide {
   display: flex;
