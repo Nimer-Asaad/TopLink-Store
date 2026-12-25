@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Skeleton } from "../ui";
@@ -9,10 +9,13 @@ import { SwapDialog, swapProduct } from "../till/Swap";
 import { api } from "../api";
 import type { Product } from "../types";
 import { TAGS } from "../store/catalog";
+import { Pager } from "../store/Pager";
 import { brandOf, kindOf, tally } from "../store/facets";
 import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
 
-const LIMIT = 200;
+const PER_PAGE = 50;
+/** التوفر بالترتيب اللي بتظهر فيه الأزرار */
+const STATES = ["موجودة عندك", "خلصانة", "بمستودع الشركة", "إنت علّمتها غير متوفرة"];
 const ALL = { supplier: "", brand: "", category: "", kind: "", state: "" };
 const NOBODY = "ما كتبت من مين";
 const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "", scan_code: "" };
@@ -84,7 +87,6 @@ export default function Inventory({ shop }: { shop?: boolean }) {
   const [q, setQ] = useState("");
   const [mine, setMine] = useState(false);
   const { data, error, reload } = useLoad(() => api.get<Product[]>(`/products?limit=-1&q=${encodeURIComponent(q)}`), [q]);
-  const [out, setOut] = useState(false);
   const mark = async (p: Product, whole = false, available = !!p.stopped) => {
     try {
       await api.post(`/products/${p.id}/availability`, { available, whole });
@@ -100,13 +102,19 @@ export default function Inventory({ shop }: { shop?: boolean }) {
     state: p.stopped ? "إنت علّمتها غير متوفرة" : p.quantity > 0 ? "موجودة عندك" : p.supplied ? "بمستودع الشركة" : "خلصانة",
   })), [data]);
   const keys = Object.keys(ALL) as (keyof typeof ALL)[];
-  const fits = (f: (typeof facts)[number], skip?: keyof typeof ALL) => (!mine || f.p.supplied === null) && (!out || f.p.stopped === 1) && keys.every((k) => k === skip || !pick[k] || f[k] === pick[k]);
+  const fits = (f: (typeof facts)[number], skip?: keyof typeof ALL) => (!mine || f.p.supplied === null) && keys.every((k) => k === skip || !pick[k] || f[k] === pick[k]);
   // كل منتج مرة وحدة، ومعه أصنافه اللي بتناسب البحث والفلتر
   const groups = useMemo(() => {
     const byCard = new Map<string, Product[]>();
     for (const f of facts) if (fits(f)) byCard.set(f.p.card, [...(byCard.get(f.p.card) ?? []), f.p]);
     return [...byCard.values()];
-  }, [facts, mine, out, pick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [facts, mine, pick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = Math.max(1, Math.ceil(groups.length / PER_PAGE));
+  const [wanted, setPage] = useState(1);
+  const page = Math.min(wanted, pages);
+  // بحث أو فلتر جديد بيبلّش من أول صفحة، والحفظ والحذف بيخلّوك مكانك
+  useEffect(() => setPage(1), [q, mine, pick]);
+  const turn = (n: number) => { setPage(n); window.scrollTo(0, 0); };
   const count = groups.reduce((n, g) => n + g.length, 0);
   /** كم منتج (مش صنف) لكل قيمة */
   const cardsBy = (k: keyof typeof ALL) => tally([...new Map(facts.filter((f) => fits(f, k)).map((f) => [f.p.card + "|" + f[k], f[k]])).values()]);
@@ -183,6 +191,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       </Fragment>
     );
   };
+  const byState = new Map(cardsBy("state"));
   const facet = (k: keyof typeof ALL, label: string, all: string) => (
     <select aria-label={label} value={pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.value })}>
       <option value="">{all}</option>
@@ -196,7 +205,6 @@ export default function Inventory({ shop }: { shop?: boolean }) {
         <h1>📦 المنتجات</h1><span className="spacer" />
         <input placeholder="بحث بالاسم أو التصنيف أو الباركود" value={q} onChange={(e) => setQ(e.target.value)} />
         <label><input type="checkbox" style={{ width: "auto" }} checked={mine} onChange={(e) => setMine(e.target.checked)} /> اللي ضفتها أنا بس</label>
-        <label><input type="checkbox" checked={out} onChange={(e) => setOut(e.target.checked)} /> اللي علّمتها غير متوفرة</label>
         {shop && <button onClick={() => go("/shop/count")}>جرد وصور</button>}
         <button className="primary" onClick={() => setEdit("new")}>+ منتج جديد</button>
       </div>
@@ -207,6 +215,14 @@ export default function Inventory({ shop }: { shop?: boolean }) {
         }}>{live?"إغلاق المتجر":"فتح المتجر"}</button>
         {live&&<><a target="_blank" rel="noreferrer" href={"/store/"+me!.shop.id}>افتح المتجر ↗</a><button onClick={()=>navigator.clipboard.writeText(link).then(()=>toast("تم نسخ الرابط")).catch(()=>prompt("انسخ الرابط",link))}>نسخ رابط المتجر</button></>}
       </div>}
+      <div className="chips sources" role="group" aria-label="التوفر">
+        <b>التوفر:</b>
+        {["", ...STATES].map((v) => (
+          <button key={v} aria-pressed={pick.state === v} className={pick.state === v ? "primary" : ""} onClick={() => setPick({ ...pick, state: v })}>
+            {v || "الكل"} ({v ? byState.get(v) ?? 0 : new Set(facts.filter((f) => fits(f, "state")).map((f) => f.p.card)).size})
+          </button>
+        ))}
+      </div>
       <div className="chips sources" role="group" aria-label="من وين البضاعة">
         <b>من وين:</b>
         {[["", new Set(facts.filter((f) => fits(f, "supplier")).map((f) => f.p.card)).size] as [string, number], ...sources].map(([v, n]) => (
@@ -217,21 +233,20 @@ export default function Inventory({ shop }: { shop?: boolean }) {
         {facet("brand", "الشركة", "كل الشركات")}
         {facet("category", "التصنيف", "كل التصنيفات")}
         {facet("kind", "النوع", "كل الأنواع")}
-        {facet("state", "التوفر", "التوفر: الكل")}
         {Object.values(pick).some(Boolean) && <button onClick={() => setPick(ALL)}>مسح الفلتر</button>}
       </div>
-      <p className="muted">{groups.length} منتج، فيهم {count} موديل ولون. اكبس على المنتج لتشوف موديلاته.</p>
+      <p className="muted">{groups.length} منتج، فيهم {count} موديل ولون. اكبس على المنتج لتشوف موديلاته.{pages > 1 && ` صفحة ${page} من ${pages}.`}</p>
       <ErrorBox error={error} />
       {!data&&!error&&<Skeleton/>}
       <div className="table-wrap goods">
         <table>
           <thead><tr><th>الاسم</th><th>التصنيف</th><th>التوفر</th><th>التكلفة</th><th>البيع</th><th>الربح</th><th></th></tr></thead>
           <tbody>
-            {groups.slice(0, LIMIT).map((g) => g[0].choices > 1 ? grouped(g) : single(g[0]))}
+            {groups.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((g) => g[0].choices > 1 ? grouped(g) : single(g[0]))}
           </tbody>
         </table>
       </div>
-      {groups.length > LIMIT && <p className="muted">ظاهر {LIMIT} منتج من {groups.length}. اكتب بالبحث لتلاقي الباقي.</p>}
+      <Pager page={page} pages={pages} turn={turn} />
       {edit && (
         <Modal title={edit === "new" ? "منتج جديد" : `تعديل: ${edit.name}`} onClose={() => setEdit(null)}>
           <ProductForm shop={shop} product={edit === "new" ? undefined : edit} onDone={() => { setEdit(null); reload(); }} />
