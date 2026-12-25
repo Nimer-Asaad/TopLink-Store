@@ -125,7 +125,10 @@ npm run fill-products -- --from list.json --photos photos --shop 1 --dry-run
 | `POST /api/bot-bills/check` | البوت | فاتورة مورد صوّرها صاحب المحل: المورد وحسابه، شو كل سطر عنا، آخر سعر من نفس المورد ومن غيره، وإذا داخلة من قبل. ما بيحفظ إشي |
 | `POST /api/bot-bills/enter` | البوت | إدخال الفاتورة بعد ما وافق. كل `key` بيدخل مرة وحدة، والصنف الجديد بينزل مخفي وبدون سعر بيع |
 | `POST /api/bot-bills/pay` | البوت | سند قبض: دفعة ومعها خصم على حساب المورد |
-| `POST /api/bot-bills/undo` | البوت | التراجع عن وحدة من هدول بالـ`key` تبعها |
+| `POST /api/bot-bills/undo` | البوت | التراجع عن وحدة من هدول أو من المرتجع بالـ`key` تبعها |
+| `POST /api/bot-returns/open` | البوت | المرتجعات اللي بتستنى بدالها من الموردين |
+| `POST /api/bot-returns/enter` | البوت | مرتجع لمورد: القطع بتطلع من المخزون، وبتستنى بدالها (`swap`) أو حقها بينزل من حسابه (`money`) |
+| `POST /api/bot-returns/settle` | البوت | وصل البدل (`arrived`)، أو المورد خصم حقه (`money`) |
 
 روابط البوت بدها `Authorization: Bearer STORE_BOT_KEY`. بدون هالسر بالسيرفر كلها مسكّرة.
 

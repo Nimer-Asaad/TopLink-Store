@@ -11,10 +11,10 @@ import { purchaseDetails, savePurchase } from "./shop-suppliers.js";
 import { getSupplier, listSuppliers, recordSupplierPayment, supplierDebt } from "./suppliers.js";
 import { recorded, undo } from "./undo.js";
 
-const fail = (status, message, more = {}) => Object.assign(new Error(message), { status, ...more });
-const agorot = (n) => Math.round(n * 100);
-const text = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
-const whole = (n, min, max = 1e8) => Number.isSafeInteger(n) && n >= min && n <= max;
+export const fail = (status, message, more = {}) => Object.assign(new Error(message), { status, ...more });
+export const agorot = (n) => Math.round(n * 100);
+export const text = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+export const whole = (n, min, max = 1e8) => Number.isSafeInteger(n) && n >= min && n <= max;
 const codeOf = (v) => String(v ?? "").replace(/\D/g, "").slice(0, 40);
 const NOBODY = "بدون مورد", MAX_LINES = 200, MAX_KINDS = 40;
 
@@ -77,7 +77,7 @@ function matchLines(shopId, lines, supplier) {
 }
 
 /** المورد من الاسم المكتوب: نفسه، أو الوحيد اللي بيحتوي كلماته */
-function findSupplier(suppliers, name) {
+export function findSupplier(suppliers, name) {
   const mine = words(name), has = (a, b) => [...b].every((w) => a.has(w));
   if (!mine.size) return null;
   const sets = suppliers.map((s) => ({ s, w: words(s.name) }));
@@ -99,8 +99,8 @@ function enteredBefore(shopId, { supplierId, supplier, number, total }) {
   return old ? { where: "old", id: old.id, date: old.created_at.slice(0, 10), total: agorot(old.amount), number: old.note, exact: false } : null;
 }
 
-const realSuppliers = (shopId) => listSuppliers(shopId).filter((s) => s.name !== NOBODY);
-const brief = (s) => s && ({ id: s.id, name: s.name, debt: agorot(s.debt) });
+export const realSuppliers = (shopId) => listSuppliers(shopId).filter((s) => s.name !== NOBODY);
+export const brief = (s) => s && ({ id: s.id, name: s.name, debt: agorot(s.debt) });
 
 /** ما بيحفظ إشي. supplier اسم من الصورة أو اللي كتبه صاحب المحل، أو supplier_id لما يختار. */
 export function checkBill(shopId, body) {
@@ -117,7 +117,7 @@ export function checkBill(shopId, body) {
 }
 
 /** نفس الطلب مرتين (الجواب ضاع) = نفس الجواب، بدون ما يدخل مرة ثانية */
-function once(shopId, key, title, work) {
+export function once(shopId, key, title, work) {
   if (typeof key !== "string" || !/^[\w.:=+/-]{1,200}$/.test(key)) throw fail(400, "key");
   return tx(() => {
     const done = one("SELECT * FROM bot_bills WHERE shop_id = ? AND key = ?", shopId, key);

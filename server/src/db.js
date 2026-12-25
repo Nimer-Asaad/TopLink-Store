@@ -617,6 +617,20 @@ db.exec(`
     product_id INTEGER NOT NULL REFERENCES products(id)
   );
   CREATE INDEX IF NOT EXISTS bill_names_shop ON bill_names(shop_id, name_key);
+  -- مرتجع للمورد من الواتساب (business/bot-returns.js). settled = كم قطعة وصل بدالها أو انخصم حقها
+  CREATE TABLE IF NOT EXISTS supplier_returns (
+    id INTEGER PRIMARY KEY,
+    shop_id INTEGER NOT NULL REFERENCES shops(id),
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    quantity INTEGER NOT NULL,
+    settled INTEGER NOT NULL DEFAULT 0,
+    unit_cost REAL NOT NULL,
+    reason TEXT,
+    way TEXT NOT NULL, -- swap | money
+    local_date TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `);
 // النواقص (business/wanted.js): منتج من عنا، ومين دخل لحاله لما خلص، وقديش كان موجود وقتها
 addColumn("wanted_items", "product_id", "INTEGER");
