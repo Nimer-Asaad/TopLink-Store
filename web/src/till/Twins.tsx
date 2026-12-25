@@ -8,7 +8,7 @@ type Range = [number, number] | null;
 /** منتج من المحل واللي زيّه عند مورد (server/src/business/twins.js). same = null لسا بتستنى جواب، وsure = الاسم بيقول إنه نفسه. hidden = الزباين بيشوفوا الثاني */
 export interface Twin {
   product_id: number; card: string; model: string; same: true | null; sure: boolean;
-  mine: { id: number; name: string; image_url: string | null; specs: string; cost_price: number; sell_price: number; quantity: number; online: number; hidden: boolean; online_price: number | null };
+  mine: { id: number; name: string; image_url: string | null; specs: string; cost_price: number; sell_price: number; quantity: number; online: number; hidden: boolean; online_price: number | null; price_why: "shop" | "supplier" | "typed" | "colors" | null };
   site: { name: string; supplier: string | null; image_url: string | null; specs: string; ids: number[]; cost: Range; sell: Range; colors: number; quantity: number; ready: boolean; online: boolean; hidden: boolean };
 }
 const keyOf = (t: Twin) => `${t.product_id}|${t.card}|${t.model}`;
@@ -35,8 +35,13 @@ export function TwinDialog({ twins, first, onChange, onClose }: { twins: Twin[];
   const range = (r: Range) => (!r ? "مش مكتوب" : r[0] === r[1] ? m(r[0]) : `${m(r[0])} - ${m(r[1])}`);
   const next = () => (at + 1 < list.length ? setAt(at + 1) : onClose());
   const [price, setPrice] = useState(first.mine.online_price ? String(first.mine.online_price) : "");
-  const savePrice = () => act(async () => { await api.post("/twins/price", { product_id: t.product_id, price: Number(price) }); onChange(); onClose(); });
-  const online = t.mine.online_price ?? t.site.sell?.[0] ?? 0;
+  const savePrice = (value: number | null) => act(async () => { await api.post("/twins/price", { product_id: t.product_id, price: value }); onChange(); onClose(); });
+  const online = t.mine.online_price ?? 0;
+  const why = {
+    shop: `سعر المحل، لأن تكلفة القطعة عندك أعلى من المورد. لما تخلص أو تنزّل بضاعة أرخص، بيرجع لسعر المورد${t.site.sell ? ` (${m(t.site.sell[0])})` : ""}.`,
+    supplier: "سعر المورد.", typed: "السعر اللي كتبته إنت للموقع.",
+    colors: "سعر المورد، لأن منتجك مخفي والمورد عنده كذا لون. إذا عرضت منتجك للزباين بيبين بسعر المحل.",
+  };
   const answer = (same: boolean | null) => act(async () => {
     await api.post("/twins", { product_id: t.product_id, card: t.card, model: t.model, same });
     onChange();
@@ -63,12 +68,14 @@ export function TwinDialog({ twins, first, onChange, onClose }: { twins: Twin[];
           {side(t.site.name, `عند ${t.site.supplier ?? "المورد"}`, t.site.image_url, t.site.colors > 1 ? `${t.site.colors} ألوان` : undefined)}
         </div>
         <table><tbody>{rows.map(([name, a, b]) => <tr key={name}><th scope="row">{name}</th><td>{a}</td><td>{b}</td></tr>)}</tbody></table>
-        <p className="muted">ما في إشي بيندمج، وسعر البيع بالمحل بضل زي ما هو. إذا نفسه، الزباين بيشوفوا واحد بس وبسعر المورد، والطلب بياخد قطعة المحل أول، وإذا خلصت بينطلب من المورد.</p>
-        {t.site.sell && t.mine.cost_price > online && <p className="untold">انتبه: سعر الموقع {m(online)}، وتكلفة القطعة عندك {m(t.mine.cost_price)}.</p>}
+        <p className="muted">ما في إشي بيندمج، وسعر البيع بالمحل بضل زي ما هو. إذا نفسه، الزباين بيشوفوا واحد بس، والطلب بياخد قطعة المحل أول، وإذا خلصت بينطلب من المورد. السعر سعر المورد، إلا إذا قطعتك مكلّفة أكثر من عنده: بينزل سعر المحل لحد ما تخلص.</p>
+        {t.same && t.mine.price_why && <p>الزباين بيدفعوا <b>{m(online)}</b>: {why[t.mine.price_why]}</p>}
+        {t.same && online > 0 && t.mine.quantity > 0 && t.mine.cost_price > online && <p className="untold">انتبه: سعر الموقع {m(online)}، وتكلفة القطعة عندك {m(t.mine.cost_price)}.</p>}
         {t.same && t.site.sell && (
-          <form className="toolbar" onSubmit={(e) => { e.preventDefault(); void savePrice(); }}>
+          <form className="toolbar" onSubmit={(e) => { e.preventDefault(); void savePrice(Number(price)); }}>
             <label>سعر الموقع <input type="number" inputMode="decimal" min="0.01" step="0.01" required dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} style={{ width: "7rem" }} /></label>
-            <button disabled={busy || !(Number(price) > 0) || Number(price) === t.mine.online_price}>احفظ السعر</button>
+            <button disabled={busy || !(Number(price) > 0) || (t.mine.price_why === "typed" && Number(price) === t.mine.online_price)}>احفظ السعر</button>
+            {t.mine.price_why === "typed" && <button type="button" className="ghost" disabled={busy} onClick={() => savePrice(null)}>خليه لحاله</button>}
           </form>
         )}
         <ErrorBox error={error} />

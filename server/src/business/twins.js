@@ -6,9 +6,9 @@ import { getProduct, updateProduct } from "./inventory.js";
 import { round2 } from "../util.js";
 
 const spot = (card, model) => `${card}|${model}`;
-const answers = (shopId) => all("SELECT product_id, card_id, model, same FROM twins WHERE shop_id = ?", shopId);
+const answers = (shopId) => all("SELECT product_id, card_id, model, same, typed FROM twins WHERE shop_id = ?", shopId);
 
-const SITE = `SELECT p.id, p.name, p.image_url, p.cost_price, p.sell_price, p.quantity, p.stopped, p.online, t.card_id, t.card_name, t.card_image, t.options, t.choice, t.listed, t.available, t.position, s.name AS supplier
+const SITE = `SELECT p.id, p.name, p.image_url, p.cost_price, p.sell_price, p.quantity, p.stopped, p.online, t.card_id, t.card_name, t.card_image, t.options, t.choice, t.listed, t.available, t.position, t.list_price, s.name AS supplier
   FROM products p JOIN store_items t ON t.product_id = p.id LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.shop_id = ? AND p.active = 1`;
 /** منتجات الموردين: كل الألوان سوا، والموديل أو السعة لحال */
 function siteGoods(shopId, cards = null) {
@@ -21,10 +21,12 @@ const canOrder = (r) => !r.stopped && (r.quantity > 0 || (r.listed && r.availabl
 
 /**
  * كيف بيبين "نفس المنتج" للزباين. بينحسب كل مرة حسب الكمية، فما بيغيّر إشي بالمنتج نفسه.
- * hidden: أرقام المنتجات المخفية لأنه نفسها معروض. prices: رقم منتج المحل ← سعره أونلاين وتكلفة المورد. السعر واحد من وين ما طلعت القطعة، وهو سعر منتج المورد. سعر الكاشير لحاله.
+ * hidden: أرقام المنتجات المخفية لأنه نفسها معروض. prices: رقم المنتج ← سعره أونلاين والتكلفة (لأقل ربح بالخصومات). سعر الكاشير لحاله.
+ * السعر واحد لكل الطلب، وهو سعر المورد. إلا إذا بالمحل قطع كلّفت أكثر من المورد: سعر المحل لحد ما تخلص أو تنزل بضاعة أرخص، ومنتج المورد كمان بينعرض فيه لأنه الطلب بياخد قطعة المحل أول.
+ * اللي كتبه صاحب المحل للموقع بيمشي دايماً. why: shop سعر المحل، typed كتبه صاحب المحل، supplier سعر المورد، colors سعر المورد لأنه منتج المحل مخفي والمورد عنده كم لون (ما بناخد قطعة المحل لحالنا).
  */
 export function onlineTwins(shopId) {
-  const same = answers(shopId).filter((a) => a.same), hidden = new Set(), prices = new Map();
+  const same = answers(shopId).filter((a) => a.same), hidden = new Set(), prices = new Map(), first = new Map();
   if (!same.length) return { hidden, prices };
   const goods = siteGoods(shopId, new Set(same.map((a) => a.card_id)));
   for (const [id, list] of Map.groupBy(same, (a) => a.product_id)) {
@@ -33,8 +35,20 @@ export function onlineTwins(shopId) {
     const sites = list.map((a) => (goods.get(spot(a.card_id, a.model)) ?? []).filter(onSite)).filter((g) => g.length)
       .sort((a, b) => b.some(canOrder) - a.some(canOrder) || a[0].sell_price - b[0].sell_price || a[0].id - b[0].id);
     if (!sites.length) continue;
-    prices.set(id, { price: sites[0][0].sell_price, cost: sites[0][0].cost_price });
-    const own = inShop(mine);
+    const own = inShop(mine), [site] = sites[0], single = sites.filter((g) => g.length === 1).map(([r]) => r);
+    const typed = list.some((a) => a.typed) || site.sell_price !== site.list_price;
+    const dearer = !typed && !mine.stopped && mine.quantity > 0 && mine.sell_price > 0 && mine.cost_price > site.cost_price;
+    const why = typed ? "typed" : !dearer ? "supplier" : own || sites[0].length === 1 ? "shop" : "colors";
+    // سعر محل تحت تكلفته: بيمشي زي ما هو، بس بدون خصم
+    const shop = { price: mine.sell_price, cost: Math.min(mine.cost_price, mine.sell_price), why };
+    prices.set(id, why === "shop" ? shop : { price: site.sell_price, cost: site.cost_price, why });
+    // كذا منتج بالمحل نفس منتج المورد: الطلب بياخد من الأكثر كمية (shopTwins)
+    if (mine.quantity > 0 && !mine.stopped) for (const r of single) {
+      const before = first.get(r.id);
+      if (before && (before.quantity > mine.quantity || (before.quantity === mine.quantity && before.id < id))) continue;
+      first.set(r.id, mine);
+      if (why === "shop") prices.set(r.id, shop); else prices.delete(r.id);
+    }
     if (!own) hidden.add(id);
     for (const g of own ? sites : sites.slice(1)) for (const r of g) hidden.add(r.id);
   }
@@ -42,13 +56,14 @@ export function onlineTwins(shopId) {
 }
 export const hiddenTwins = (shopId) => onlineTwins(shopId).hidden;
 
-/** سعر الأونلاين لمنتج المحل واللي نفسه عند كل الموردين. التحديث الليلي ما بيغيّر سعر كتبه صاحب المحل */
+/** سعر الأونلاين لمنتج المحل واللي نفسه عند كل الموردين. التحديث الليلي ما بيغيّر سعر كتبه صاحب المحل. null = ارجع للسعر اللي بينحسب لحاله */
 export function setOnlinePrice(shopId, productId, price) {
-  if (typeof price !== "number" || !(price > 0) || price > 1e6) throw new Error("اكتب سعر صحيح");
+  if (price !== null && (typeof price !== "number" || !(price > 0) || price > 1e6)) throw new Error("اكتب سعر صحيح");
   const same = answers(shopId).filter((a) => a.same && a.product_id === productId);
   if (!same.length) throw new Error("ما في منتج مورد محطوط إنه نفسه");
   const goods = siteGoods(shopId, new Set(same.map((a) => a.card_id)));
-  for (const a of same) for (const r of goods.get(spot(a.card_id, a.model)) ?? []) updateProduct(shopId, r.id, { sell_price: round2(price) });
+  for (const a of same) for (const r of goods.get(spot(a.card_id, a.model)) ?? []) updateProduct(shopId, r.id, { sell_price: price === null ? r.list_price : round2(price) });
+  run("UPDATE twins SET typed = ? WHERE shop_id = ? AND product_id = ? AND same = 1", price === null ? 0 : 1, shopId, productId);
   return { ok: true };
 }
 
@@ -65,7 +80,7 @@ export function twinsOf(shopId) {
     const [r] = rows;
     found.push({
       product_id: p.id, card: r.card_id, model: modelOf(r), same, sure,
-      mine: { ...p, specs: specsOf(p.name), hidden: hidden.has(p.id), online_price: prices.get(p.id)?.price ?? null },
+      mine: { ...p, specs: specsOf(p.name), hidden: hidden.has(p.id), online_price: prices.get(p.id)?.price ?? null, price_why: prices.get(p.id)?.why ?? null },
       site: {
         name: labelOf(r), specs: specsOf(labelOf(r)), supplier: r.supplier, image_url: rows.find((x) => x.image_url)?.image_url ?? r.card_image, ids: rows.map((x) => x.id), cost: range(rows.map((x) => x.cost_price)), sell: range(rows.map((x) => x.sell_price)),
         colors: rows.length, quantity: rows.reduce((n, x) => n + x.quantity, 0), ready: rows.some(canOrder), online: rows.some((x) => x.online === 1), hidden: rows.every((x) => hidden.has(x.id)),

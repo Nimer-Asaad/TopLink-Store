@@ -469,7 +469,7 @@ test("زيّه عند المورد: صاحب المحل بيقرر، بدون د
   const web = { id: shop, areas: [] }, order = (id, price) => placeWebOrder(web, { key: crypto.randomUUID(), name: "سامي", phone: "0599111222", address: "عصيرة", items: [{ id: code(id), qty: 1 }], total: price });
   assert.ok(order(black, 4000).id);
   assert.equal(stock(shop, mine), 1);
-  const mineOrder = order(mine, 3500);
+  const mineOrder = order(mine, 4500);
   if (stock(shop, mine) === 1) run("UPDATE products SET quantity = 0 WHERE id = ?", mine);
   assert.deepEqual(seen().sort(), [other, big, small].map(code).sort(), "خلص من المحل: مورد واحد، المتوفر والأرخص");
   run("UPDATE store_items SET available = 0 WHERE product_id = ?", other);
@@ -489,6 +489,65 @@ test("زيّه عند المورد: صاحب المحل بيقرر، بدون د
   assert.equal(twinsOf(shop).filter((t) => t.product_id === mine && t.same).length, 1);
   assert.throws(() => answerTwin(shop, { product_id: black, card: p9.card, model: "", same: true }), /مش موجود/);
   assert.throws(() => answerTwin(shop, { product_id: mine, card: "مش موجود", model: "", same: true }), /المورد/);
+});
+
+test("سعر نفس المنتج: سعر المحل لحد ما تخلص القطعة المكلّفة، وبعدها سعر المورد، واللي انكتب بيمشي", () => {
+  const shop = newShop(), atoz = addSupplier(shop, { name: "A to Z" });
+  let n = 0;
+  const site = (card, color, sell, cost) => {
+    const p = addProduct(shop, { name: `${card} ${color}`.trim(), cost_price: cost, sell_price: sell, supplier_id: atoz.id });
+    run(`INSERT INTO store_items (product_id, shop_id, code, card_id, card_name, category, subcategory, options, choice, position, list_price, available)
+         VALUES (?,?,?,?,?,'x','x',?,?,?,?,1)`, p.id, shop, `t${shop}-${++n}`, "c-" + card, card, color ? '["اللون"]' : "[]", JSON.stringify(color ? [color] : []), n, sell);
+    return p.id;
+  };
+  const pad = site("يد تحكم W11", "", 10, 5), red = site("سماعة P9", "أحمر", 40, 20);
+  const code = (id) => one("SELECT code FROM store_items WHERE product_id = ?", id)?.code ?? "p" + id;
+  site("سماعة P9", "أزرق", 40, 20);
+  const own = addProduct(shop, { name: "Game Controller w11", cost_price: 7, sell_price: 15, quantity: 1, online: 0 }).id;
+  const head = addProduct(shop, { name: "Headset P9", cost_price: 25, sell_price: 45, quantity: 1, online: 0 }).id;
+  answerTwin(shop, { product_id: own, card: "c-يد تحكم W11", model: "", same: true });
+  answerTwin(shop, { product_id: head, card: "c-سماعة P9", model: "", same: true });
+  const shown = () => Object.fromEntries(readCatalog(shop).flatMap((c) => c.items).map((x) => [x.id, x.price / 100]));
+  const why = (id) => { const { mine } = twinsOf(shop).find((t) => t.product_id === id); return [mine.online_price, mine.price_why]; };
+  const order = (id, qty, price) => getCustomerOrder(shop, placeWebOrder({ id: shop, areas: [] }, { key: crypto.randomUUID(), name: "سامي", phone: "0599111222", address: "عصيرة", items: [{ id: code(id), qty }], total: price * qty * 100 }).id);
+
+  // مخفي بالمحل: منتج المورد بينعرض بسعر المحل، وكل الطلب بسعر واحد
+  assert.deepEqual([shown()[code(pad)], why(own)], [15, [15, "shop"]]);
+  assert.throws(() => order(pad, 1, 10), /سعر/);
+  const two = order(pad, 2, 15);
+  assert.deepEqual(two.items.map((i) => [i.product_id, i.quantity, i.unit_price]), [[own, 1, 15], [pad, 1, 15]]);
+  assert.deepEqual([shown()[code(pad)], why(own)], [10, [10, "supplier"]], "خلصت القطعة");
+  setCustomerOrderStatus(shop, two.id, "cancelled");
+  assert.equal(shown()[code(pad)], 15, "رجعت القطعة");
+  // معروض من المحل
+  run("UPDATE products SET online = 1 WHERE id = ?", own);
+  assert.deepEqual([shown()[code(own)], shown()[code(pad)]], [15, undefined]);
+  assert.equal(order(own, 1, 15).items[0].unit_price, 15);
+  // بضاعة جديدة مش أغلى من المورد
+  recordPurchase(shop, { supplier_id: atoz.id, items: [{ product_id: own, quantity: 3, unit_cost: 5 }] });
+  assert.deepEqual([shown()[code(own)], why(own)], [10, [10, "supplier"]]);
+  assert.equal(getProduct(shop, own).sell_price, 15, "سعر الكاشير ما بيتغير");
+  // اللي انكتب للموقع أقوى، حتى لو نفس سعر المورد، والرجوع عنه بيرجّع الحساب لحاله
+  run("UPDATE products SET cost_price = 7 WHERE id = ?", own);
+  setOnlinePrice(shop, own, 10);
+  assert.deepEqual([shown()[code(own)], why(own)], [10, [10, "typed"]]);
+  setOnlinePrice(shop, own, 12);
+  assert.equal(shown()[code(own)], 12);
+  setOnlinePrice(shop, own, null);
+  assert.deepEqual([shown()[code(own)], getProduct(shop, pad).sell_price], [15, 10]);
+
+  // المورد عنده كم لون: المخفي ما بينأخذ لحاله، فالسعر سعر المورد. ولما ينعرض بيبين بسعره
+  assert.deepEqual([shown()[code(red)], why(head)], [40, [40, "colors"]]);
+  run("UPDATE products SET online = 1 WHERE id = ?", head);
+  assert.deepEqual([shown()[code(head)], why(head)], [45, [45, "shop"]]);
+
+  // كذا منتج بالمحل: سعر اللي الطلب رح ياخده
+  run("UPDATE products SET online = 0 WHERE id = ?", own);
+  const cheap = addProduct(shop, { name: "W11 ثاني", cost_price: 4, sell_price: 20, quantity: 9, online: 0 }).id;
+  answerTwin(shop, { product_id: cheap, card: "c-يد تحكم W11", model: "", same: true });
+  assert.equal(shown()[code(pad)], 10);
+  run("UPDATE products SET quantity = 1 WHERE id = ?", cheap);
+  assert.deepEqual([stock(shop, own), shown()[code(pad)]], [3, 15]);
 });
 
 test("نفس المنتج بالمحل وعند المورد: الطلب بياخد قطعة المحل أول، والناقص من المورد", () => {
@@ -513,6 +572,7 @@ test("نفس المنتج بالمحل وعند المورد: الطلب بيا�
   setCustomerOrderStatus(shop, before.id, "cancelled");
   answerTwin(shop, { product_id: own, card: "c-يد تحكم W11", model: "", same: true });
   answerTwin(shop, { product_id: head, card: "c-سماعة P9", model: "", same: true });
+  setOnlinePrice(shop, own, 10); // السعر اللي بينحسب لحاله إله فحصه فوق
 
   // المخفي بالمحل: الزبون بيشوف تبع المورد، والقطعة من المحل
   const one1 = order(pad, 1, 10);
@@ -576,6 +636,7 @@ test("حسابات الأونلاين: تكلفة كل قطعة على صاحب�
        VALUES (?,?,?,'pad','يد W11','x','x','[]','[]',1,10,1)`, pad, shop, "a" + shop);
   const own = addProduct(shop, { name: "Game Controller w11", cost_price: 7, sell_price: 15, quantity: 2, online: 0 }).id;
   answerTwin(shop, { product_id: own, card: "pad", model: "", same: true });
+  setOnlinePrice(shop, own, 10);
   const order = (quantity) => createCustomerOrder(shop, { customer_phone: "0599111222", customer_name: "سامي", items: [{ product_id: pad, quantity }] }).id;
   const move = (id, status, why) => recorded(shop, { title: "حركة طلب" }, () => moveOrder(getShop(shop), id, status, undefined, why));
   const go = async (...a) => { const r = move(...a); await r.out; return r.id; };

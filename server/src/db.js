@@ -602,6 +602,7 @@ db.exec("CREATE TABLE IF NOT EXISTS offer_matches (shop_id INTEGER NOT NULL, a T
 db.exec("CREATE INDEX IF NOT EXISTS offer_matches_b ON offer_matches(shop_id, b)");
 // جواب صاحب المحل: منتجه نفس منتج المورد أو لا (business/twins.js). model = الموديل أو السعة بدون اللون
 db.exec("CREATE TABLE IF NOT EXISTS twins (id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL, product_id INTEGER NOT NULL, card_id TEXT NOT NULL, model TEXT NOT NULL, same INTEGER NOT NULL, UNIQUE (product_id, card_id, model))");
+addColumn("twins", "typed", "INTEGER NOT NULL DEFAULT 0"); // سعر الموقع كتبه صاحب المحل من نافذة المقارنة
 // حسابات الأونلاين مع الموردين ومع المحل (business/online-accounts.js)
 db.exec(`CREATE TABLE IF NOT EXISTS online_ledger (
   id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL, supplier_id INTEGER, kind TEXT NOT NULL, order_id INTEGER, product_id INTEGER, name TEXT, quantity INTEGER,
