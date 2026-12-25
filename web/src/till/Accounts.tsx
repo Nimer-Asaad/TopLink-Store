@@ -73,7 +73,7 @@ function PartnerCard({ partner: p, version, onSaved }: { partner: Partner; versi
       {!!data?.entries.length && <div className="table-wrap"><table>
         <thead><tr><th>التاريخ</th><th>شو</th><th>المبلغ</th><th></th></tr></thead>
         <tbody>{data.entries.map((e) => (
-          <tr key={e.id ?? e.provider! + e.ref}><td>{e.local_date}</td>
+          <tr key={e.id ?? e.provider! + e.ref}><td title={e.local_date}>{Number(e.local_date.slice(8))}/{Number(e.local_date.slice(5, 7))}</td>
             <td><span className={`badge ${e.kind === "payment" ? "good" : ""}`}>{KINDS[e.kind]}</span> {e.name && <>{(e.quantity ?? 1) > 1 && `${e.quantity} × `}<bdi>{e.name}</bdi></>} {e.note && <b><bdi>{e.note}</bdi></b>} {e.phone && <small className="muted"><bdi>{e.phone}</bdi></small>}</td>
             <td className={e.kind === "payment" ? "good" : ""}>{e.kind === "payment" && "-"}{m(e.amount)}</td>
             <td className="acts"><button className="ghost" aria-label="إلغاء الحركة" disabled={busy} onClick={() => remove(e)}><Trash2 size={16} /></button></td></tr>

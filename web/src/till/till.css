@@ -1011,3 +1011,7 @@ td.long {
   color: var(--warn);
   font-weight: 700;
 }
+.account th,
+.account td {
+  padding-inline: 8px;
+}
