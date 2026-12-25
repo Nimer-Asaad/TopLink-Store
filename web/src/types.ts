@@ -18,6 +18,8 @@ export interface Product {
   supplier: string | null; choices: number; stopped: number; supplied: number | null; site_price: number | null; image_url: string | null; online: number; tag: "new" | "sale" | null; brand: string | null;
   /** scan_code = باركود السكانر، وheld = محجوز لطلبات أونلاين (مش محسوب بالكمية) */
   scan_code: string | null; held: number;
+  /** شرح منتج المحل. فاضي لبضاعة الموردين */
+  about: string | null;
   id: number; name: string; category: string | null; barcode: string | null; cost_price: number; sell_price: number;
   quantity: number; min_quantity: number; supplier_id: number | null; notes: string | null; track_imei: number;
 }

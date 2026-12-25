@@ -21,12 +21,12 @@ const MAX_PHOTOS = 11;
 const STATES = ["موجودة عندك", "خلصانة", "بمستودع الشركة", "إنت علّمتها غير متوفرة"];
 const ALL = { supplier: "", brand: "", category: "", kind: "", state: "" };
 const NOBODY = "ما كتبت من مين";
-const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "", scan_code: "" };
+const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "", scan_code: "", about: "" };
 
 function ProductForm({ product, shop, onDone }: { product?: Product; shop?: boolean; onDone: () => void }) {
   const { v, bind } = useForm(product ? {
     brand:product.brand||"", name: product.name, category: product.category || "",
-    cost_price: String(product.cost_price), sell_price: String(product.sell_price), quantity: String(product.quantity), notes: product.notes || "", supplier: product.supplier || "", scan_code: product.scan_code || "",
+    cost_price: String(product.cost_price), sell_price: String(product.sell_price), quantity: String(product.quantity), notes: product.notes || "", supplier: product.supplier || "", scan_code: product.scan_code || "", about: product.about || "",
   } : EMPTY);
   // أول صورة هي الرئيسية
   const [images,setImages]=useState<string[]>(()=>[...new Set([product?.image_url||"",...(product?.photos??[])])].filter(Boolean));
@@ -46,7 +46,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
     const body = {
       image_url:images[0]||null, photos:images.slice(1), video, image_for_all:everyModel, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
       sell_price: num(v.sell_price) ?? 0, quantity: num(v.quantity) ?? 0, notes: v.notes || null, scan_code: v.scan_code,
-      ...(imported ? {} : { supplier: v.supplier }),
+      ...(imported ? {} : { supplier: v.supplier, about: v.about.trim() || null }),
     };
     try {
       if (product) await api.patch(`/products/${product.id}`, body); else await api.post("/products", body);
@@ -71,6 +71,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
           </div>)}
         </div>}
         {models>1&&!!images.length&&<label><input type="checkbox" checked={everyModel} onChange={e=>setEveryModel(e.target.checked)}/> الصورة الرئيسية لكل الموديلات الـ{models} <small className="muted">الصور الزيادة بتبين مع كل الموديلات.</small></label>}
+        {!imported && <Field label="الشرح (بيبين للزبون لما تعرض المنتج)"><textarea rows={3} {...bind("about")} /></Field>}
         <div className="field"><span>فيديو المنتج (أول دقيقة منه، بيبين مع كل الموديلات)</span><VideoUpload video={video} onVideo={setVideo} onBusy={setFilming}/></div>
         <label><input type="checkbox" checked={online} onChange={e=>setOnline(e.target.checked)}/> اعرضه بالمتجر</label>
         <Field label="شارة بالمتجر (بتنحط على كل ألوان وموديلات المنتج)"><select value={tag} onChange={e=>setTag(e.target.value as typeof tag)}>
