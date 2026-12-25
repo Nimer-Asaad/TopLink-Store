@@ -48,8 +48,10 @@ test("بيعبّي الفاضي بس، وبيرجع", () => {
   assert.equal(getProduct(shop.id, b).image_url, "/api/images/mine.webp");
 });
 
-test("صورة مش موجودة أو اسمها غلط بتوقف كل إشي", () => {
-  const id = add("ماوس");
+test("رسم القطعة بينسخ، وصورة مش موجودة أو اسمها غلط بتوقف كل إشي", () => {
+  const id = add("ماوس"), part = add("شاشه a12");
+  fillProducts(shop.id, [{ id: part, name: "شاشه a12", image: "part-screen.jpg" }], { imagesDir });
+  assert.ok(fs.existsSync(path.join(imagesDir, "part-screen.jpg")));
   for (const image of ["no.webp", "../fill.db"]) assert.throws(() => fillProducts(shop.id, [{ id, name: "ماوس", image }], { imagesDir, photosDir }));
   assert.equal(getProduct(shop.id, id).image_url, null);
 });

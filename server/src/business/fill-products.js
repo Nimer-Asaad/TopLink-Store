@@ -1,14 +1,17 @@
 // صور وشرح لمنتجات المحل نفسه، من ملف جاهز. ما بيلمس اللي حطه صاحب المحل بإيده.
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { all, run } from "../db.js";
 import { recorded } from "./undo.js";
 
 /** المسافات الزيادة بالاسم ما بتفرق */
 const plain = (name) => String(name).trim().replace(/\s+/g, " ");
+/** رسومات لقطع الصيانة (شاشة، بطارية، قاعدة شحن...) لما ما يكون في صورة للقطعة نفسها */
+const partPictures = fileURLToPath(new URL("../../scripts/part-pictures", import.meta.url));
 const PHOTO = /^[\w-]+\.(webp|jpg|png)$/;
 
-/** list: [{id, name, image, about}]. image = ملف بمجلد photosDir، أو موجود أصلاً بـ imagesDir */
+/** list: [{id, name, image, about}]. image = ملف بمجلد photosDir أو part-pictures، أو موجود أصلاً بـ imagesDir */
 export function fillProducts(shopId, list, { imagesDir, photosDir, dryRun = false }) {
   const own = new Map(all(
     `SELECT id, name, image_url, about FROM products p WHERE shop_id = ? AND active = 1
@@ -21,9 +24,10 @@ export function fillProducts(shopId, list, { imagesDir, photosDir, dryRun = fals
     if (plain(p.name) !== plain(name)) { stats.renamed++; continue; }
     if (image) {
       if (!PHOTO.test(image)) throw new Error(`اسم صورة غلط: ${image}`);
-      const fresh = photosDir && path.join(photosDir, image), live = path.join(imagesDir, image);
+      const live = path.join(imagesDir, image);
       if (!fs.existsSync(live)) {
-        if (!fresh || !fs.existsSync(fresh)) throw new Error(`الصورة مش موجودة: ${image}`);
+        const fresh = [photosDir, partPictures].filter(Boolean).map((dir) => path.join(dir, image)).find((file) => fs.existsSync(file));
+        if (!fresh) throw new Error(`الصورة مش موجودة: ${image}`);
         copies.set(fresh, live);
       }
     }
