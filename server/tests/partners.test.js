@@ -94,7 +94,11 @@ test("شحن من برا: بينزل بالمبلغ كامل على صاحبه،
   assert.deepEqual([await balance(owner), (await report()).total], [10, 1]);
   await undo();
   assert.equal(await balance(owner), 0);
-  await mark(["1"], worker.id, { amount: 12 });
+  await mark(["1"], worker.id, { note: " باسل رصيد " });
+  await mark(["1"], worker.id, { amount: 12, note: "اسلام" });
+  const line = (await call("GET", "/pos/partners/" + worker.id)).entries;
+  assert.deepEqual(line.map((e) => [e.kind, e.amount, e.note, e.phone]), [["topup", 12, "اسلام", "0560000001"]]);
+  assert.equal((await call("GET", "/pos/services")).site_ops.find((o) => o.ref === "1").note, "اسلام");
   assert.deepEqual([await balance(worker), (await report()).total], [12, 3]);
   await assert.rejects(call("POST", "/pos/checkout", { services: [{ op: { provider: "telelink", ref: "1" }, amount: 10 }] }), /على حساب/);
   assert.deepEqual((await call("GET", "/pos/services/to-sell")).map((o) => o.ref), ["2"]);
