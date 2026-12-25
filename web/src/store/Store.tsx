@@ -7,7 +7,7 @@ import {Library,Strip,Comparison,Tools,Related,Ratings,Promotions,useIds,track,t
 import { Picture } from "../Media";
 import { ErrorBox, Skeleton, toast } from "../ui";
 import { BasketDialog } from "./BasketDialog";
-import { appear, Brands, flyToBasket, WhatsappButton } from "./Highlights";
+import { appear, Banner, Brands, flyToBasket, WhatsappButton } from "./Highlights";
 import { call, canBuy, COPY, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
 import { Pager } from "./Pager";
 import { ProductDialog } from "./ProductDialog";
@@ -151,8 +151,9 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         {subs.length > 1 && chips(subs, sub, (s) => { go({ s, page: "" }); window.scrollTo(0, 0); })}
       </header>
       <main>
+        <Library fav={fav.length} recent={recent.length} compare={compare.length} show={show}/>
         {panel==="المقارنة"?<Comparison key={compare.join()} list={from(compare)} shop={shop} open={c=>{show("");setOpen(c)}} onClose={()=>show("")} remove={id=>versus(compare.filter(x=>x!==id))}/>:panel&&<Modal title={panel} onClose={()=>show("")} wide>{library.length?<Strip title="" list={library} shop={shop} open={c=>{show("");setOpen(c)}}/>:<p>{panel==="المفضلة"?"اضغط القلب داخل المنتج لحفظه هنا.":"المنتجات التي تفتحها تظهر هنا."}</p>}</Modal>}
-        {browsing && <section className="store-hero" aria-label="مختارات المتجر">
+        {browsing && <Banner cards={cards} categories={categories} shop={shop} open={setOpen} choose={choose} intro={<div className="store-hero">
           <div className="hero-copy">
             <h1>كل التكنولوجيا اللي بدك إياها، بمكان واحد</h1>
             <a className="hero-action" href="#store-catalog">تصفّح الأقسام</a>
@@ -160,7 +161,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
           <div className="hero-products" aria-hidden="true">
             {heroProducts.map((card) => <Picture key={card.id} url={card.image} />)}
           </div>
-        </section>}
+        </div>} />}
         {browsing && (
           <div className="store-benefits">
             <span><Banknote size={20} /> الدفع نقداً عند الاستلام</span>
@@ -168,6 +169,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
             {shop.whatsapp && <a href={`https://wa.me/${shop.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={20} /> اسألنا بالواتساب</a>}
           </div>
         )}
+        {browsing && <Brands cards={cards} choose={search} />}
         {browsing && featured.length > 0 && <section className="best-sellers">
           <h2>الأكثر مبيعاً</h2>
           <div className="best-grid">
@@ -187,8 +189,6 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
             </article>)}
           </div>
         </section>}
-        <Library fav={fav.length} recent={recent.length} compare={compare.length} show={show}/>
-        {browsing && <Brands cards={cards} choose={search} />}
         {browsing&&<Promotions shop={shop} cards={cards} open={setOpen}/>}
         <details className="filters" id="store-catalog">
           <summary><SlidersHorizontal size={17} /> ترتيب وتصفية <span className="muted">· {shown.length} منتج</span></summary>

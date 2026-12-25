@@ -9,7 +9,7 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 interface Slide { key: string; image?: ReactNode; label?: string; title: string; text: string; fees?: Shop["areas"]; action: string; go: () => void }
 
 /** المنتجات اللي عليها شارة أول، وبعدها الأقسام والتوصيل. ما في عروض من عنا: العرض بس اللي حطه صاحب المتجر. */
-export function Banner({ cards, categories, shop, open, choose }: { cards: Card[]; categories: string[]; shop: Shop; open: (c: Card) => void; choose: (category: string) => void }) {
+export function Banner({ cards, categories, shop, open, choose, intro }: { cards: Card[]; categories: string[]; shop: Shop; open: (c: Card) => void; choose: (category: string) => void; intro: ReactNode }) {
   const [at, setAt] = useState(0);
   const [held, setHeld] = useState(false);
   const [touch, setTouch] = useState(0);
@@ -34,22 +34,21 @@ export function Banner({ cards, categories, shop, open, choose }: { cards: Card[
       text: "الدفع كاش عند الاستلام", fees: shop.areas, action: "ابدأ التسوق", go: () => document.querySelector(".shelf")?.scrollIntoView({ behavior: calm() ? "auto" : "smooth" }),
     }] : []),
   ];
-  const count = slides.length;
+  const count = slides.length + 1;
   const now = at % count;
   useEffect(() => {
     if (held || count < 2 || calm()) return;
     const timer = setInterval(() => { if (!document.hidden) setAt((n) => (n + 1) % count); }, TURN);
     return () => clearInterval(timer);
   }, [held, count, at]);
-  if (!count) return null;
-  const slide = slides[now];
+  const slide = slides[now - 1];
   const move = (by: number) => setAt((now + by + count) % count);
   return (
     <section className="banner" aria-label="مختارات المتجر" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
       onTouchStart={(e) => setTouch(e.touches[0].clientX)}
       onTouchEnd={(e) => { const by = e.changedTouches[0].clientX - touch; if (Math.abs(by) > 45) move(by > 0 ? 1 : -1); }}>
-      <div className={slide.fees ? "slide listed" : "slide"} key={slide.key}>
+      {slide ? <div className={slide.fees ? "slide listed" : "slide"} key={slide.key}>
         <div className="words">
           {slide.label && <span className="label">{slide.label}</span>}
           <h2>{slide.title}</h2>
@@ -58,11 +57,12 @@ export function Banner({ cards, categories, shop, open, choose }: { cards: Card[
           <button onClick={slide.go}>{slide.action}</button>
         </div>
         {slide.image}
-      </div>
+      </div> : intro}
       {count > 1 && (
         <div className="turns">
           <button aria-label="السابق" onClick={() => move(-1)}><ChevronRight size={20} /></button>
-          {slides.map((s, i) => <button key={s.key} className="dot" aria-label={s.title} aria-current={i === now} onClick={() => setAt(i)} />)}
+          <button className="dot" aria-label="واجهة المتجر" aria-current={now === 0} onClick={() => setAt(0)} />
+          {slides.map((s, i) => <button key={s.key} className="dot" aria-label={s.title} aria-current={i + 1 === now} onClick={() => setAt(i + 1)} />)}
           <button aria-label="التالي" onClick={() => move(1)}><ChevronLeft size={20} /></button>
         </div>
       )}
