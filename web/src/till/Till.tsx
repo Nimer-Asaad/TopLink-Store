@@ -108,6 +108,8 @@ export default function Till() {
   const [services, setServices] = useState<ServiceLine[]>([]);
   const [pay, setPay] = useState(EMPTY);
   const [done, setDone] = useState<Receipt | null>(null);
+  /** رقم المنتج المفتوحة معلوماته تحت اسمه بالسلة. سعر الجملة ما بيبان غير بهاي الكبسة */
+  const [info, setInfo] = useState<number | null>(null);
   const { busy, error, act, setError } = useAction();
   const search = useRef<HTMLInputElement>(null);
   const basket = useRef<HTMLElement>(null);
@@ -163,7 +165,7 @@ export default function Till() {
   const paid = pay.paid === "" ? total : Number(pay.paid);
   const owed = round(total - paid);
   const empty = !cart.length && !services.length;
-  const clear = () => { setCart([]); setServices([]); setPay(EMPTY); setError(null); key.current = crypto.randomUUID(); };
+  const clear = () => { setCart([]); setInfo(null); setServices([]); setPay(EMPTY); setError(null); key.current = crypto.randomUUID(); };
 
   const sell = () => act(async () => {
     const r = await api.post<Receipt>("/pos/checkout", {
@@ -236,8 +238,15 @@ export default function Till() {
         {empty && <p className="muted">اكبس على منتج أو امسح باركوده.</p>}
         {cart.map((l) => (
           <div key={l.product.id} className="cart-item">
-            <span>{l.product.name}</span>
+            <button className="ghost item-name" title="السعر والجملة والمتوفر" aria-expanded={info === l.product.id} onClick={() => setInfo(info === l.product.id ? null : l.product.id)}>{l.product.name}</button>
             <button className="ghost" aria-label="شيل من السلة" onClick={() => setCart((c) => c.filter((x) => x !== l))}><Trash2 size={16} /></button>
+            {info === l.product.id && (
+              <dl className="item-info">
+                <div><dt>سعر البيع</dt><dd>{l.product.sell_price > 0 ? m(l.product.sell_price) : "بدون سعر"}</dd></div>
+                <div><dt>سعر الجملة</dt><dd>{l.product.cost_price > 0 ? m(l.product.cost_price) : "مش مكتوب"}</dd></div>
+                <div><dt>المتوفر</dt><dd className={l.product.quantity > 0 ? "good" : "untold"}>{l.product.quantity}</dd></div>
+              </dl>
+            )}
             <div className="qty">
               <button aria-label="نقّص" disabled={l.quantity <= 1} onClick={() => change(l.product.id, { quantity: l.quantity - 1 })}><Minus size={14} /></button><b>{l.quantity}</b>
               <button aria-label="زيد" disabled={!short && l.quantity >= l.product.quantity} onClick={() => change(l.product.id, { quantity: l.quantity + 1 })}><Plus size={14} /></button>

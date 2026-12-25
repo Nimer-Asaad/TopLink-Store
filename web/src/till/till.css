@@ -95,6 +95,38 @@
   color: var(--good);
 }
 .change b,
+.cart .cart-item .item-name {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 5px;
+}
+
+.item-info {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin: 2px 0 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.item-info dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.item-info dd {
+  margin: 0;
+  font-weight: 700;
+}
+
 .sold b {
   font-size: 1.25em;
 }

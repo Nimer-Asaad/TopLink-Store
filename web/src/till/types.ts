@@ -1,7 +1,7 @@
 /** شكل ردود ‎/api/pos/...‎ (server/src/shop-api.js). المبالغ بالشيكل. */
 import type { Told } from "../types";
 
-export interface TillProduct { id: number; name: string; category: string | null; sell_price: number; quantity: number; scan_code: string | null; barcode: string | null; image_url: string | null;
+export interface TillProduct { id: number; name: string; category: string | null; sell_price: number; cost_price: number; quantity: number; scan_code: string | null; barcode: string | null; image_url: string | null;
   /** family = المنتج اللي الصنف منه. المنتج بدون أصناف family هو رقمه */
   kind: string | null; family: number; family_name: string | null }
 export interface Person { name: string | null; phone: string; debt: number }
