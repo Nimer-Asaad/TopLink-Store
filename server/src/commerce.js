@@ -2,6 +2,7 @@ import { refreshGallery } from "./gallery-refresh.js";
 import { db, all, one, run, tx } from "./db.js";
 import { config } from "./config.js";
 import { localDate } from "./util.js";
+import { onlineTwins } from "./business/twins.js";
 import fs from "node:fs";
 import path from "node:path";
 import { Refused, signIn, downloadCatalog, checkWholesale } from "../scripts/import-atoz.js";
@@ -107,6 +108,8 @@ export function withSale(id, cards) {
       id,
     ).map((r) => [r.code, r.cost_price * 100]),
   );
+  // سعره من المورد، فأقل ربح بينحسب على تكلفة المورد
+  for (const [own, t] of onlineTwins(id).prices) costs.set("p" + own, t.cost * 100);
   return cards.map((card) =>
     cfg.category && cfg.category !== card.category
       ? card
@@ -131,7 +134,7 @@ const fail = (s) => {
 export function quote(shop, items, code, area) {
   const cfg = rules(shop.id);
   if (!Array.isArray(items) || !items.length || items.length > 100) fail("راجع السلة");
-  const seen = new Set();
+  const seen = new Set(), { prices } = onlineTwins(shop.id);
   const lines = items.map((i) => {
     if (!i || typeof i.id !== "string" || seen.has(i.id) || !Number.isInteger(i.qty) || i.qty < 1 || i.qty > 999)
       fail("راجع الكمية");
@@ -142,6 +145,8 @@ export function quote(shop, items, code, area) {
       i.id,
     );
     if (!p || !(p.sell_price > 0)) fail("المنتج لم يعد متاحاً");
+    const twin = prices.get(p.product_id);
+    if (twin) Object.assign(p, { sell_price: twin.price, cost_price: twin.cost });
     return { ...p, qty: i.qty, price: Math.round(p.sell_price * 100) };
   });
   const typed = String(code || "")
@@ -203,7 +208,7 @@ export function review(shop, { card, key, stars, body }) {
       one(
         "SELECT 1 FROM products p LEFT JOIN store_items s ON p.id=s.product_id WHERE p.shop_id=? AND p.id=? AND coalesce(s.card_id,'p'||p.id)=?",
         shop,
-        i.product_id,
+        i.asked ?? i.product_id,
         card,
       ),
     )

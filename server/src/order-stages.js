@@ -11,15 +11,15 @@ const STAGES = { requested: "confirmed", at_shop: "arrived", on_the_way: "shippe
 const stageOf = (status) => Object.keys(STAGES).find((k) => STAGES[k] === status);
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
-async function change(shop, id, status, actorPhone) {
-  if (status !== "completed") return { order: setCustomerOrderStatus(shop.id, id, status) };
+async function change(shop, id, status, actorPhone, goods = false) {
+  if (status !== "completed") return { order: setCustomerOrderStatus(shop.id, id, status, { goods }) };
   const { order, sale } = completeCustomerOrder(shop.id, id);
   await afterSale(shop, sale, { actorPhone });
   return { order, profit: sale.profit };
 }
 
 /**
- * من صفحة الإدارة. الإلغاء: trial = كان تجربة، goods = البضاعة رجعت على المحل (للي تسلّم). الخبر بيطلع بعد مهلة (sendStages)، والرجوع لورا (تراجع) ما بينبعث للزبون.
+ * من صفحة الإدارة. الإلغاء: trial = كان تجربة، goods = البضاعة ضلت بالمحل (للي وصل المحل أو تسلّم). الخبر بيطلع بعد مهلة (sendStages)، والرجوع لورا (تراجع) ما بينبعث للزبون.
  */
 export async function moveOrder(shop, id, status, actorPhone, { trial, goods } = {}) {
   const before = getCustomerOrder(shop.id, id);
@@ -27,7 +27,7 @@ export async function moveOrder(shop, id, status, actorPhone, { trial, goods } =
   if (before.status === status && trial !== true) return { order: before };
   if (status === "cancelled" && (trial === true || before.status === "completed")) return { order: cancelOrder(shop.id, id, { trial: trial === true, goods: goods === true }) };
   run("UPDATE customer_orders SET quiet = 0 WHERE id = ?", id);
-  const done = await change(shop, id, status, actorPhone);
+  const done = await change(shop, id, status, actorPhone, goods === true && ["arrived", "shipped"].includes(before.status));
   if (status !== "cancelled" && ORDER.indexOf(status) < ORDER.indexOf(before.status)) {
     run("UPDATE customer_orders SET customer_told = CASE WHEN stage_sent = ? THEN customer_told END, stage_sent = ? WHERE id = ?", status, status, id);
   }

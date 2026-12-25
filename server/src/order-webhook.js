@@ -1,6 +1,7 @@
 // طلبات الموقع -> بوت الواتساب الخارجي، وهو بيبعثها لصاحب المحل. اللي ما وصل بينعاد كل دقيقة لمدة يوم.
 import { createHmac } from "node:crypto";
 import { config } from "./config.js";
+import { asOrdered } from "./business/orders.js";
 import { all, run } from "./db.js";
 
 const agorot = (n) => Math.round(n * 100);
@@ -27,7 +28,7 @@ export async function forwardOrders() {
       for (const o of waiting) {
         const data = {
           id: o.id, name: o.customer_name, phone: o.customer_phone, address: o.address, area: o.area, note: o.note,
-          items: JSON.parse(o.items).map((i) => ({ name: i.name, qty: i.quantity, price: agorot(i.unit_price) })),
+          items: asOrdered(JSON.parse(o.items)).map((i) => ({ name: i.name, qty: i.quantity, price: agorot(i.unit_price) })),
           delivery: agorot(o.delivery_fee), total: agorot(o.total),
         };
         try {

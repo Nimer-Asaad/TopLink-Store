@@ -32,7 +32,7 @@ export async function notifySale(shop, sale, { by } = {}) {
 export async function notifyOrder(shop, o) {
   await notifyOwner(shop, [
     `🛒 طلب جديد #${o.id}${o.source === "website" ? " من الموقع" : ""} من ${o.customer_name || ""} ${o.customer_phone}`,
-    ...o.items.map((x) => `• ${x.quantity}× ${x.name}`),
+    ...o.items.map((x) => `• ${x.quantity}× ${x.name}${x.shop >= x.quantity ? " (من المحل)" : ""}`),
     `💰 ${money(o.total, shop.currency)} — ${o.fulfillment === "delivery" ? `توصيل${o.delivery_fee ? ` ${o.area} (${money(o.delivery_fee, shop.currency)})` : ""}: ${o.address || "?"}` : "استلام من المحل"}`,
     ...(o.note ? [`📝 ${o.note}`] : []),
   ].join("\n"));
