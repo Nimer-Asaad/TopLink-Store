@@ -1,5 +1,5 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Banknote, Clock, Truck, MessageCircle, Search, ShoppingCart, SlidersHorizontal } from "lucide-react";
+import { ArrowUp, Banknote, Clock, Heart, Truck, MessageCircle, Search, ShoppingCart, SlidersHorizontal, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, getKey, sessionLogin } from "../api";
 import {Modal} from "../ui";
@@ -141,10 +141,13 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
         <div className="bar">
           <img className="logo" src="/mark.png" alt="" /><b className="name">{shop.name}</b>
           <span className="spacer" />
-          {account && <Link to={account.to}>{account.label}</Link>}
-          <button className="basket" aria-label={`السلة، ${pieces} قطعة`} onClick={() => setShowBasket(true)}>
-            <ShoppingCart />{pieces > 0 && <span className="count">{pieces}</span>}
-          </button>
+          <div className="store-shortcuts">
+            {account && <Link to={account.to} aria-label={account.label} title={account.label}><UserRound size={22} /></Link>}
+            <button type="button" aria-label={`المفضلة، ${fav.length} منتج`} title="المفضلة" onClick={() => show("المفضلة")}><Heart size={22} /></button>
+            <button className="basket" aria-label={`السلة، ${pieces} قطعة`} title="السلة" onClick={() => setShowBasket(true)}>
+              <ShoppingCart size={22} /><span className="count" aria-hidden="true">{pieces}</span>
+            </button>
+          </div>
         </div>
         <label className="search"><Search size={20} /><input type="search" placeholder="ابحث عن منتج" value={q} onChange={(e) => search(e.target.value)} /></label>
         {categories.length > 1 && chips(categories, category, choose)}
@@ -286,9 +289,9 @@ export function StoreFront({ id, closed, account = SIGN_IN }: { id?: string; clo
 
 export function StorePage() {
   const [owner, setOwner] = useState(false);
-  // صاحب المتجر بيرجع لصفحته من هون، والزبون ما بيشوف الزر
+  // صاحب المتجر بيرجع لصفحته، والزائر بيفتح تسجيل الدخول
   useEffect(() => {
     if (sessionLogin || getKey()) api.get("/me").then(() => setOwner(true), () => {});
   }, []);
-  return <StoreFront id={useParams().id} account={owner ? ADMIN : null} />;
+  return <StoreFront id={useParams().id} account={owner ? ADMIN : SIGN_IN} />;
 }

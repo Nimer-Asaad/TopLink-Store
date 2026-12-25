@@ -644,6 +644,30 @@ details summary {
 .store header .bar, .store header .bar a { color: white; }
 .store header .logo { outline: 1px solid #415273; }
 .store header .basket { color: white; background: #203353; border-color: #425777; }
+.store header .store-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 4px;
+  border-radius: 12px;
+  background: #fff;
+}
+.store header .store-shortcuts > :is(a, button) {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: #111e3d;
+  background: transparent;
+  border: 0;
+}
+.store header .store-shortcuts > :is(a, button):hover {
+  background: #eaf0ff;
+}
+.store header .store-shortcuts .count {
+  background: #1559df;
+}
 .store header .search { background: var(--bg); }
 .store header .search:focus-within { box-shadow: 0 0 0 3px #539aff66; }
 .store header .chips {
