@@ -102,14 +102,14 @@ const saleOn = (cfg) => cfg.sale > 0 && cfg.expires > Date.now();
 export function withSale(id, cards) {
   const cfg = rules(id);
   if (!saleOn(cfg)) return cards;
+  // اللي نفسه بالمحل وعند المورد: تكلفته من نفس الجهة اللي سعره منها
+  const { prices } = onlineTwins(id);
   const costs = new Map(
     all(
-      "SELECT coalesce(s.code,'p'||p.id) code,p.cost_price FROM products p LEFT JOIN store_items s ON p.id=s.product_id WHERE p.shop_id=?",
+      "SELECT p.id,coalesce(s.code,'p'||p.id) code,p.cost_price FROM products p LEFT JOIN store_items s ON p.id=s.product_id WHERE p.shop_id=?",
       id,
-    ).map((r) => [r.code, r.cost_price * 100]),
+    ).map((r) => [r.code, (prices.get(r.id)?.cost ?? r.cost_price) * 100]),
   );
-  // سعره من المورد، فأقل ربح بينحسب على تكلفة المورد
-  for (const [own, t] of onlineTwins(id).prices) costs.set("p" + own, t.cost * 100);
   return cards.map((card) =>
     cfg.category && cfg.category !== card.category
       ? card
