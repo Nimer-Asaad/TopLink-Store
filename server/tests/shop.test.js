@@ -608,6 +608,16 @@ test("حسابات الأونلاين: تكلفة كل قطعة على صاحب�
   assert.throws(() => addOnlineEntry(shop, atoz.id, { kind: "charge", amount: 3 }), /عن شو/);
   assert.throws(() => addOnlineEntry(shop, 999, { amount: 3 }), /الحساب/);
 
+  // خصم من المورد: بينقص من اللي إله وبيدخل ربح الأونلاين وقسمته، وما بيلمس تقارير المحل
+  const online = () => { const r = onlineReport(shop, today, today); return [r.discounts, r.profit, r.net, r.half]; };
+  assert.deepEqual(online(), [0, 12, 12, 6]);
+  const before = shopReport(shop, today, today), cut = recorded(shop, { title: "حساب أونلاين" }, () => addOnlineEntry(shop, atoz.id, { kind: "discount", amount: 3 })).id;
+  assert.deepEqual([owed(), online(), profit()], [[4, -3], [3, 15, 15, 7.5], 12]);
+  assert.deepEqual([shopReport(shop, today, today), supplierDebt(shop, atoz.id)], [before, 0]);
+  undo(shop, cut);
+  assert.deepEqual([owed(), online()], [[4, 0], [0, 12, 12, 6]]);
+  assert.throws(() => addOnlineEntry(shop, 0, { kind: "discount", amount: 3 }), /المورد بس/);
+
   // رجع من الزبون وضل بالمحل: المورد بضل إله، والمحل أخذ قطعته الثالثة
   const back = await go(first, "cancelled", { goods: true });
   assert.deepEqual([owed(), stock(shop, own), stock(shop, pad)], [[-10 - 4, 0], 2, 1]);

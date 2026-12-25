@@ -1,6 +1,6 @@
 // حسابات الأونلاين: لكل مورد حساب لحاله (غير حسابه بالمحل)، وحساب "المحل" للقطع اللي طلعت منه، لأنه ربح الأونلاين مشترك وبضاعة المحل لصاحبه.
 // ما بتلمس صندوق المحل ولا ديونه ولا تقاريره. supplier_id فاضي = المحل.
-// charge = تكلفة قطعة لطلب، back = قطعة مورد رجعت من الزبون وضلت بالمحل (المحل بيتحمّلها)، payment = دفعة. off = ما بينحسب بالحساب، وبيضل بتكلفة البيعة.
+// charge = تكلفة قطعة لطلب، back = قطعة مورد رجعت من الزبون وضلت بالمحل (المحل بيتحمّلها)، payment = دفعة، discount = خصم من المورد (بيدخل ربح الأونلاين بيومه، business/shop-report.js). off = ما بينحسب بالحساب، وبيضل بتكلفة البيعة.
 import { all, one, run, tx } from "../db.js";
 import { localDate, round2 } from "../util.js";
 import { getShop } from "./shops.js";
@@ -81,10 +81,11 @@ const money = (v, min = 0.01) => {
   if (!Number.isFinite(n) || n < min || n > 1e7) throw new Error("اكتب مبلغ صحيح");
   return round2(n);
 };
-/** kind: payment دفعة، charge مبلغ إله ما نزل لحاله */
+/** kind: payment دفعة، discount خصم من المورد، charge مبلغ إله ما نزل لحاله */
 export function addOnlineEntry(shopId, id, { kind = "payment", amount, note } = {}) {
   onlineAccount(shopId, id);
-  if (!["payment", "charge"].includes(kind)) throw new Error("نوع الحركة مش معروف");
+  if (!["payment", "discount", "charge"].includes(kind)) throw new Error("نوع الحركة مش معروف");
+  if (kind === "discount" && !id) throw new Error("الخصم من المورد بس، بضاعة المحل بترجعله بتكلفتها");
   const text = String(note ?? "").trim().slice(0, 300);
   if (kind === "charge" && !text) throw new Error("اكتب عن شو المبلغ");
   add(shopId, { supplier_id: id || null, kind, amount: money(amount), note: text });
