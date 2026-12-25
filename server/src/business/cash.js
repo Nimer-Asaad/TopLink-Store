@@ -1,13 +1,13 @@
 // درج الكاش: فتح وردية بمبلغ أول، حساب الكاش المتوقع من كل الحركات، وإغلاق بجرد (المعدود مقابل المتوقع).
 //
-// الكاش اللي بيدخل: البيعات الكاش (المدفوع)، دفعات الزباين الكاش، الخدمات (كهربا/رصيد...)، الدفعات المقدمة للتصليح، إيداع يدوي.
-// الكاش اللي بيطلع: دفعات التجار، المصاريف، سحب يدوي.
+// الكاش اللي بيدخل: البيعات الكاش (المدفوع)، دفعات الزباين الكاش، الخدمات (كهربا/رصيد...)، الدفعات المقدمة للتصليح، تسديد أصحاب الشغل، إيداع يدوي.
+// الكاش اللي بيطلع: دفعات التجار، المصاريف، اللي أخذه أصحاب الشغل، سحب يدوي.
 // حدود الوردية بأرقام آخر سجل بكل جدول وقت الفتح والإغلاق (الوقت بالثواني مش دقيق كفاية).
 import { one, all, run, tx } from "../db.js";
 import { localDate, round2 } from "../util.js";
 import { getShop } from "./shops.js";
 
-const TABLES = ["sales", "repairs", "debt_payments", "service_transactions", "supplier_ledger", "expenses"];
+const TABLES = ["sales", "repairs", "debt_payments", "service_transactions", "supplier_ledger", "expenses", "partner_entries"];
 const watermark = (shopId) => Object.fromEntries(TABLES.map((t) => [t, one(`SELECT IFNULL(MAX(id), 0) AS m FROM ${t}`).m]));
 
 export const currentShift = (shopId) =>
@@ -59,16 +59,18 @@ export function shiftSummary(shopId, shift) {
   const services = q("service_transactions", "SELECT SUM(amount) AS t FROM service_transactions WHERE shop_id = ? AND status != 'reversed'", shopId);
   const supplierPayments = q("supplier_ledger", "SELECT SUM(amount) AS t FROM supplier_ledger WHERE shop_id = ? AND kind = 'payment'", shopId);
   const expenses = q("expenses", "SELECT SUM(amount) AS t FROM expenses WHERE shop_id = ?", shopId);
+  const partner = (is) => q("partner_entries", `SELECT SUM(amount) AS t FROM partner_entries WHERE shop_id = ? AND kind = '${is}'`, shopId);
+  const partnersPaid = partner("payment"), partnersTook = partner("cash");
   const manualIn = sum("SELECT SUM(amount) AS t FROM cash_movements WHERE shift_id = ? AND kind = 'in'", shift.id);
   const manualOut = sum("SELECT SUM(amount) AS t FROM cash_movements WHERE shift_id = ? AND kind = 'out'", shift.id);
 
-  const cashIn = round2(sales - depositsInDelivery + deposits + debtPayments + services + manualIn);
-  const cashOut = round2(supplierPayments + expenses + manualOut);
+  const cashIn = round2(sales - depositsInDelivery + deposits + debtPayments + services + partnersPaid + manualIn);
+  const cashOut = round2(supplierPayments + expenses + partnersTook + manualOut);
   const expected = round2(Number(shift.opening_cash) + cashIn - cashOut);
   return {
     shift_id: shift.id, opened_at: shift.opened_at, closed_at: shift.closed_at, opening_cash: shift.opening_cash,
-    in: { sales: round2(sales - depositsInDelivery), repair_deposits: deposits, debt_payments: debtPayments, services, manual: manualIn },
-    out: { supplier_payments: supplierPayments, expenses, manual: manualOut },
+    in: { sales: round2(sales - depositsInDelivery), repair_deposits: deposits, debt_payments: debtPayments, services, partners: partnersPaid, manual: manualIn },
+    out: { supplier_payments: supplierPayments, expenses, partners: partnersTook, manual: manualOut },
     cash_in: cashIn, cash_out: cashOut, expected_cash: expected,
     counted_cash: shift.counted_cash ?? null, difference: shift.difference ?? null,
     movements: all("SELECT * FROM cash_movements WHERE shift_id = ? ORDER BY id", shift.id),

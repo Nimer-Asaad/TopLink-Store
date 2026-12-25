@@ -28,6 +28,7 @@ const Services = lazy(() => import("./till/Services"));
 const Reports = lazy(() => import("./till/Reports"));
 const OnlineReport = lazy(() => import("./till/OnlineReport"));
 const OnlineAccounts = lazy(() => import("./till/OnlineAccounts"));
+const Accounts = lazy(() => import("./till/Accounts"));
 const Count = lazy(() => import("./till/Count"));
 const WantedPage = lazy(() => import("./till/Wanted"));
 const ShopHistory = lazy(() => import("./till/Day"));
@@ -35,7 +36,7 @@ const Move = lazy(() => import("./till/Move"));
 /** وضع المحل: كل صفحاته تحت /shop */
 const SHOP_NAV = [
   ["/shop", ScanBarcode, "نقطة البيع"], ["/shop/repairs", Wrench, "الصيانة"], ["/shop/invoices", ReceiptText, "فواتير المبيعات"], ["/shop/customers", Users, "الزبائن والديون"], ["/shop/suppliers", Truck, "الموردين"], ["/shop/purchases", ShoppingCart, "فواتير المشتريات"],
-  ["/shop/wanted", ListTodo, "النواقص"], ["/shop/services", ClipboardList, "جرد الخدمات"], ["/shop/products", Package, "المنتجات"], ["/shop/reports", BarChart3, "التقارير"], ["/shop/history", History, "سجل العمليات"], ["/shop/settings", Gear, "الإعدادات"],
+  ["/shop/wanted", ListTodo, "النواقص"], ["/shop/services", ClipboardList, "جرد الخدمات"], ["/shop/products", Package, "المنتجات"], ["/shop/accounts", HandCoins, "الحسابات والمصاريف"], ["/shop/reports", BarChart3, "التقارير"], ["/shop/history", History, "سجل العمليات"], ["/shop/settings", Gear, "الإعدادات"],
 ] as const;
 const MODE = "admin_mode";
 
@@ -139,6 +140,7 @@ export default function App() {
           <Route path="/shop/purchases" element={<Purchases />} />
           <Route path="/shop/services" element={<Services />} />
           <Route path="/shop/products" element={<Inventory shop />} />
+          <Route path="/shop/accounts" element={<Accounts />} />
           <Route path="/shop/reports" element={<Reports />} />
           <Route path="/shop/settings" element={<Settings />} />
           <Route path="/shop/move" element={<Move />} />

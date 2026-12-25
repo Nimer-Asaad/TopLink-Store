@@ -4,10 +4,11 @@ import { all, one } from "./db.js";
 import { addDebt, customerProfile, listCustomers, payDebt, removeDebt, renameCustomer } from "./business/customers.js";
 import { shopDay } from "./business/shop-day.js";
 import { joinProducts } from "./business/inventory.js";
-import { saveProviderReport, setSiteProfit } from "./business/provider-reports.js";
+import { markOps, opsToSell, saveProviderReport, setSiteProfit } from "./business/provider-reports.js";
 import { reverseService } from "./business/services.js";
 import { judgeNow } from "./business/matches.js";
 import { offers, oldPurchases } from "./business/offers.js";
+import { addPartnerEntry, addShopExpense, namePartners, partnerAccount, partners, removePartnerEntry, removeShopExpense, shopExpenses } from "./business/partners.js";
 import { decideMove, lookalikes, moveList } from "./business/shop-move.js";
 import { addPart, cancelRepair, deliverRepair, listShopRepairs, removePart, repairDetails, saveRepair, setRepairStage, undoDelivery } from "./business/shop-repairs.js";
 import { addOnlineExpense, onlineReport, removeOnlineExpense, saveServiceCount, serviceCount, shopReport } from "./business/shop-report.js";
@@ -94,6 +95,15 @@ export function shopRoutes(wrap) {
 
   r.get("/services", wrap((req) => ({ today: today(req), ...serviceCount(req.shop.id, req.query.date || today(req)) })));
   r.post("/services/count", wrap((req) => saveServiceCount(req.shop.id, req.body)));
+  r.get("/services/to-sell", wrap((req) => opsToSell(req.shop.id)));
+  r.post("/services/mark", wrap((req) => markOps(req.shop.id, req.body)));
+  r.get("/partners", wrap((req) => { const now = today(req), from = `${now.slice(0, 7)}-01`; return { today: now, partners: partners(req.shop.id), expenses: shopExpenses(req.shop.id, from, now) }; }));
+  r.post("/partners", wrap((req) => namePartners(req.shop.id, req.body)));
+  r.get("/partners/:id", wrap((req) => partnerAccount(req.shop.id, id(req))));
+  r.post("/partners/:id", wrap((req) => addPartnerEntry(req.shop.id, id(req), req.body)));
+  r.delete("/partner-entries/:id", wrap((req) => removePartnerEntry(req.shop.id, id(req))));
+  r.post("/expenses", wrap((req) => addShopExpense(req.shop.id, req.body)));
+  r.delete("/expenses/:id", wrap((req) => removeShopExpense(req.shop.id, id(req))));
   r.post("/services/site-profit", wrap((req) => { setSiteProfit(req.shop.id, req.body.provider, req.body.on); return { ok: true }; }));
   r.post("/provider-sync", wrap((req) => saveProviderReport(req.shop.id, req.body)));
   r.post("/services/:id/reverse", wrap((req) => reverseService(req.shop.id, id(req))));

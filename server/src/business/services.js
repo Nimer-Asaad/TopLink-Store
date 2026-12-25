@@ -41,14 +41,25 @@ const balanceOf = (plan) =>
   plan?.startsWith("tele_") ? "telelink" : plan?.startsWith("platform_") ? "platform" : plan === "internet" ? "farahnet" : plan === "fawry" ? "fawry"
     : ["palpay", "electricity", "mada", "wallet"].includes(plan) ? "palpay" : null;
 
+/** عملية من تقرير الموقع لسا ما انباعت وما انحطت على حساب حدا */
+export function sellableOp(shopId, { provider, ref } = {}) {
+  const op = one("SELECT * FROM provider_ops WHERE shop_id = ? AND provider = ? AND ref = ?", shopId, String(provider ?? ""), String(ref ?? ""));
+  if (!op) throw new Error("العملية مش بتقرير الموقع");
+  if (!["done", "pending"].includes(op.status)) throw new Error("هاي العملية فاشلة أو ملغية بالموقع");
+  if (one("SELECT 1 AS x FROM service_transactions WHERE shop_id = ? AND balance = ? AND op_ref = ? AND status = 'done'", shopId, op.provider, op.ref)) throw new Error("هاي العملية انباعت من قبل");
+  if (one("SELECT 1 AS x FROM provider_marks WHERE shop_id = ? AND provider = ? AND ref = ? AND partner_id IS NOT NULL", shopId, op.provider, op.ref)) throw new Error("هاي العملية على حساب حدا، شحن من برا المحل");
+  return op;
+}
+
 export function addService(shopId, s) {
   const shop = getShop(shopId);
   const amount = Math.round((Number(s.amount) + Number.EPSILON) * 100) / 100;
   if (!Number.isFinite(amount) || !(amount > 0)) throw new Error("المبلغ لازم يكون أكبر من صفر");
-  const plan = Object.hasOwn(SERVICE_PLANS, s.plan) ? SERVICE_PLANS[s.plan] : null;
-  if (s.plan && !plan) throw new Error("خدمة غير معروفة");
+  const plan = !s.op && Object.hasOwn(SERVICE_PLANS, s.plan) ? SERVICE_PLANS[s.plan] : null;
+  if (s.plan && !s.op && !plan) throw new Error("خدمة غير معروفة");
   const cat = plan?.[1] ?? (Object.hasOwn(SERVICE_CATEGORIES, s.category) ? s.category : "other");
   const cents = Math.round(amount * 100);
+  const site = s.op ? sellableOp(shopId, s.op) : null;
   const input = Number(s.profit ?? amount - Number(s.provider_cost ?? 0));
   if (!plan && !Number.isFinite(input)) throw new Error("تحقق من المبلغ");
   let profit = round2(input);
@@ -57,23 +68,25 @@ export function addService(shopId, s) {
     const base = byCost ? cents - Math.round((cents * (10000 - rate)) / 10000) : Math.round((cents * rate) / 10000);
     profit = (base + bonus) / 100;
   }
+  if (site) profit = round2(amount - site.cost);
   if (!Number.isFinite(profit)) throw new Error("تحقق من الربح");
   const cost = round2(amount - profit + (plan?.[3] ?? 0) / 100);
   const r = run(
     `INSERT INTO service_transactions (shop_id, category, provider, customer_name, reference, amount,
-                   provider_cost, profit, note, local_date, balance, sale_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+                   provider_cost, profit, note, local_date, balance, sale_id, op_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     shopId,
-    cat,
-    plan?.[0] || s.provider || null,
+    site ? "recharge" : cat,
+    site ? `${BALANCES[site.provider]} · ${site.name}` : plan?.[0] || s.provider || null,
     s.customer_name || null,
     s.reference || null,
     amount,
     cost,
     profit,
-    s.note || null,
-    localDate(shop.timezone),
-    balanceOf(s.plan),
+    s.note || site?.phone || null,
+    site ? site.at.slice(0, 10) : localDate(shop.timezone),
+    site ? site.provider : balanceOf(s.plan),
     s.sale_id || null,
+    site?.ref ?? null,
   );
   return one("SELECT * FROM service_transactions WHERE id = ?", Number(r.lastInsertRowid));
 }

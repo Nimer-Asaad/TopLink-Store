@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { HandCoins, Package, ReceiptText, ShoppingCart, Smartphone, TrendingUp, Users, Wallet, Wrench } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
 import { ErrorBox, Skeleton, Stat, useLoad, useMoney } from "../ui";
 import { Period, TopSold, type Range } from "./Period";
@@ -26,7 +27,7 @@ export default function Reports() {
             <Stat label="أرباح الصيانة" value={<><Wrench />{m(r.repairs)}</>} />
             <Stat label="الربح الجانبي" value={<><HandCoins />{m(r.side)}</>} />
             <Stat label="جميع الأرباح" value={<><TrendingUp />{m(r.total)}</>} />
-            <Stat label="جميع الأرباح ÷ 3" value={<><Users />{m(r.third)}</>} />
+            <Stat label={`الثلث، ${r.split.worker}`} value={<><Users />{m(r.split.third)}</>} />
             <Stat label="أجهزة الصيانة عنا هسا" value={<><Smartphone />{r.repairs_open}</>} />
             <Stat label="رأس مال القطع المسحوبة" value={<><Package />{m(r.parts_cost)}</>} />
             <Stat label="عدد الفواتير" value={<><ReceiptText />{r.shop.count}</>} />
@@ -42,7 +43,16 @@ export default function Reports() {
                 {row("خصومات الموردين", r.supplier_discounts)}
               </tbody></table>
               <div className="total-line"><span>جميع الأرباح</span><span className="total good">{m(r.total)}</span></div>
-              <div className="total-line"><span>÷ 3</span><span className="total">{m(r.third)}</span></div>
+            </div>
+            <div className="card profits">
+              <h3>قسمة الربح</h3>
+              <table><tbody>
+                {row(r.split.worker, r.split.third, "الثلث")}
+                {row(r.split.owner, r.split.two_thirds, "الثلثين")}
+                {r.split.expenses.map((e) => <tr key={e.id}><td>{e.name}<small className="muted"> · مصروف {e.local_date}</small></td><td className="bad">-{m(e.amount)}</td></tr>)}
+              </tbody></table>
+              <div className="total-line"><span>الباقي لـ{r.split.owner} بعد المصاريف</span><span className={`total ${r.split.left < 0 ? "bad" : "good"}`}>{m(r.split.left)}</span></div>
+              <p className="muted">المصاريف كلها من حصة {r.split.owner}. {r.split.spent > 0 ? `مجموعها ${m(r.split.spent)}. ` : "ما في مصاريف بهاي الفترة. "}<Link to="/shop/accounts">سجّل مصروف أو شوف الحسابات ←</Link></p>
             </div>
             <div className="card"><h3>الدفع بالمحل والصيانة</h3><table><tbody>
               {Object.entries(r.methods).map(([k, n]) => <tr key={k}><td>{METHODS[k] ?? k}</td><td>{m(n)}</td></tr>)}

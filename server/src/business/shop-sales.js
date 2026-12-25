@@ -29,7 +29,8 @@ function belowCost(lines, discount) {
 }
 
 /**
- * بيع من نقطة البيع. items: [{product_id, quantity, unit_price}]، services: [{plan, amount, reference, note}].
+ * بيع من نقطة البيع. items: [{product_id, quantity, unit_price}]، services: [{plan, amount, reference, note}]،
+ * أو {op: {provider, ref}, amount} لعملية من تقرير الموقع، والربح = اللي دفعه الزبون ناقص تكلفتها.
  * paid = اللي دفعه الزبون (فاضي = كامل). بيسدد البضاعة أول وبعدها الخدمات، والباقي دين.
  */
 export function checkout(shopId, { items = [], services = [], discount, paid, payment_method = "cash", customer_name, customer_phone, due_date, key }) {
@@ -75,8 +76,8 @@ export function checkout(shopId, { items = [], services = [], discount, paid, pa
       if (due_date) run("UPDATE customer_debts SET due_date = ? WHERE shop_id = ? AND source_type = 'sale' AND source_id = ?", due_date, shopId, sale.id);
     }
     for (const s of services) {
-      if (!s.plan) throw new Error("اختار نوع الخدمة");
-      const saved = addService(shopId, { plan: s.plan, amount: s.amount, reference: s.reference, note: s.note, customer_name: customer.customer_name, sale_id: done.sale?.id });
+      if (!s.plan && !s.op) throw new Error("اختار نوع الخدمة");
+      const saved = addService(shopId, { plan: s.plan, op: s.op, amount: s.amount, reference: s.reference, note: s.note, customer_name: customer.customer_name, sale_id: done.sale?.id });
       const cents = agorot(saved.amount);
       const now = Math.min(left, cents);
       left -= now;
