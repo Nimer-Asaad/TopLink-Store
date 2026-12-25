@@ -7,7 +7,7 @@ import { Period, TopSold, type Range } from "./Period";
 import { useAction } from "./shared";
 import type { OnlineSales } from "./types";
 
-/** ربح الأونلاين ناقص مصاريفه، والباقي بالنص مع الشريك */
+/** ربح الأونلاين بالنص مع الشريك، والمصاريف من حصة الشريك */
 function Share({ r, onChange }: { r: OnlineSales; onChange: () => void }) {
   const m = useMoney();
   const partner = useShop().me!.shop.partner_name;
@@ -23,8 +23,8 @@ function Share({ r, onChange }: { r: OnlineSales; onChange: () => void }) {
         {r.expenses.map((e) => <tr key={e.id}><td>{e.name}<small className="muted"> · {e.local_date}</small></td><td className="bad">-{m(e.amount)}</td>
           <td><button className="ghost" aria-label={`احذف مصروف ${e.name}`} disabled={busy} onClick={() => confirm(`حذف مصروف ${e.name}؟`) && act(async () => { await api.del("/pos/online-expenses/" + e.id); onChange(); })}><Trash2 size={16} /></button></td></tr>)}
       </tbody></table>
-      <div className="total-line"><span>الباقي بعد المصاريف</span><span className={`total ${r.net < 0 ? "bad" : "good"}`}>{m(r.net)}</span></div>
-      <div className="total-line"><span>÷ 2، {partner ? `إلك ولـ${partner}، كل واحد` : "لكل واحد"}</span><span className="total">{m(r.half)}</span></div>
+      <div className="total-line"><span>إلك، نص الربح</span><span className="total good">{m(r.mine)}</span></div>
+      <div className="total-line"><span>{partner ? `لـ${partner}` : "للشريك"}، النص ناقص المصاريف</span><span className={`total ${r.partner < 0 ? "bad" : ""}`}>{m(r.partner)}</span></div>
       <form className="form expense" onSubmit={(e) => { e.preventDefault(); void act(async () => { await api.post("/pos/online-expenses", { ...v, date: date || r.to }); reset(); onChange(); }); }}>
         <Field label="مصروف جديد، عن شو؟"><input required placeholder="إعلان، تغليف..." {...bind("name")} /></Field>
         <Field label="المبلغ"><input required type="number" min="0.01" step="0.01" {...bind("amount")} /></Field>
@@ -53,7 +53,7 @@ export default function OnlineReport() {
             <Stat label="المبيعات" value={<><ShoppingCart />{m(r.total)}</>} />
             <Stat label="الربح" value={<><Wallet />{m(r.profit)}</>} />
             <Stat label="المصاريف" value={<><ReceiptText />{m(r.spent)}</>} />
-            <Stat label="الباقي ÷ 2" value={<><HandCoins />{m(r.half)}</>} />
+            <Stat label="إلك" value={<><HandCoins />{m(r.mine)}</>} />
           </div>
           <div className="grid cols-2">
             <Share r={r} onChange={reload} />
