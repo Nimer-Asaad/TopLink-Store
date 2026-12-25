@@ -401,6 +401,15 @@ test("مقارنة الموردين: نفس النوع بس، والجواب م�
     assert.equal(askedFor(), 1);
     await matchNew(new Date("2026-12-26T01:31:00Z"));
     assert.equal(askedFor(), 1);
+    const spent = asked.length;
+    await matchNew(new Date("2026-12-27T01:30:00Z"));
+    assert.equal(asked.length, spent, "ليلة بدون إشي جديد: ولا طلب");
+    answer = () => undefined;
+    run("UPDATE products SET name = 'سماعة راس P9 ناقص' WHERE id = ?", head.id);
+    await matchNew(new Date("2026-12-28T01:30:00Z"));
+    assert.equal(asked.length, spent + 1);
+    await matchNew(new Date("2026-12-29T01:30:00Z"));
+    assert.equal(asked.length, spent + 1, "حتى لو الجواب ناقص ما بينعاد السؤال");
     run("UPDATE products SET name = 'سماعة راس P9 جديدة' WHERE id = ?", head.id);
 
     config.matchDaily = asked.length;
