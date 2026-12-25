@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { ErrorBox, Skeleton, useLoad } from "../ui";
 import { call } from "./catalog";
@@ -11,6 +11,7 @@ type Status = {
 
 export function CustomerAccount() {
   const { id: shop } = useParams();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const { data, error, reload } = useLoad(() => call<Status>("customer/status/" + shop));
   const [register, setRegister] = useState(false);
@@ -21,7 +22,8 @@ export function CustomerAccount() {
     setMessage("");
     try {
       await call("customer/" + path, body);
-      await reload();
+      if (path === "logout") await reload();
+      else void navigate("/store/" + shop, { replace: true });
     } catch (e) {
       setMessage((e as Error).message);
     } finally { setBusy(false); }

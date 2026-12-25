@@ -146,8 +146,8 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
     return card ? [card] : [];
   });
   if (params.has("account")) {
-    const result = params.get("account") === "error" ? "?google=error" : "";
-    return <Navigate replace to={`/store/${shop.id}/account${result}`} />;
+    const target = `/store/${shop.id}`;
+    return <Navigate replace to={params.get("account") === "error" ? target + "/account?google=error" : target} />;
   }
 
   return (

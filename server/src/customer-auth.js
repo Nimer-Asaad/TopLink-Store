@@ -187,7 +187,7 @@ export function customerRoutes(router, openShop) {
       });
       if (!account?.active) throw new Error("account unavailable");
       beginSession(req, res, account.id);
-      res.redirect(target + "?account=1");
+      res.redirect(target);
     } catch {
       res.redirect(target + (owner ? "?admin=error" : "?account=error"));
     }
