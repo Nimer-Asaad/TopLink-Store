@@ -24,7 +24,9 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       try { await api.post("/logout"); }
       catch (e) { if ((e as {status?:number}).status !== 401) { alert("تعذّر تسجيل الخروج، حاول مرة ثانية"); return; } }
     }
-    clearKey(); setMe(null);
+    clearKey();
+    if (googleAdmin) window.location.replace("/");
+    else setMe(null);
   };
   return <ShopCtx.Provider value={{ me, refresh, logout, loaded }}>{children}</ShopCtx.Provider>;
 }

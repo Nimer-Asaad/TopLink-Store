@@ -51,15 +51,20 @@ function Login() {
   const [key, setK] = useState("");
   const [err, setErr] = useState("");
   const location = useLocation();
+  const googleFailed = new URLSearchParams(location.search).get("admin") === "error";
+  const ownerLogin = "/api/public/customer/google/owner";
+  useEffect(() => {
+    if (googleAdmin && !googleFailed) window.location.replace(ownerLogin);
+  }, [googleFailed]);
+  if (googleAdmin && !googleFailed) return <Skeleton />;
   if (googleAdmin) return (
     <main className="customer-auth">
       <section className="customer-auth-card" aria-labelledby="owner-login-title">
         <Link className="customer-auth-back" to="/">الرجوع للمتجر</Link>
         <img className="customer-auth-logo" src="/logo.webp" alt="TopLink Store" />
         <h1 id="owner-login-title">دخول إدارة المحل</h1>
-        {new URLSearchParams(location.search).get("admin") === "error" &&
-          <p className="error" role="alert">تعذّر الدخول. اختَر حساب Google المخصص للإدارة.</p>}
-        <a className="customer-google" href="/api/public/customer/google/owner">دخول الإدارة باستخدام Google</a>
+        <p className="error" role="alert">تعذّر الدخول. اختَر حساب Google المخصص للإدارة.</p>
+        <a className="customer-google" href={ownerLogin}>جرّب الدخول باستخدام Google مرة ثانية</a>
       </section>
     </main>
   );
