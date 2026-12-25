@@ -8,7 +8,7 @@ import path from "node:path";
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "partners-")), "shop.db");
 process.env.SIMULATE = "true";
 const { app } = await import("../src/server.js");
-const { one } = await import("../src/db.js");
+const { one, run } = await import("../src/db.js");
 const { createShop } = await import("../src/business/shops.js");
 const { addProduct, joinProducts } = await import("../src/business/inventory.js");
 const { currentShift, openShift, shiftSummary } = await import("../src/business/cash.js");
@@ -55,6 +55,12 @@ test("بضاعة وكاش وتسديد: المخزون والجارور بيتغ
   await assert.rejects(take({ kind: "goods", product_id: p.id, quantity: 1.5 }), /الكمية/);
   await assert.rejects(take({ kind: "cash" }), /المبلغ/);
   await assert.rejects(call("POST", "/pos/partners/9999", { kind: "cash", amount: 5 }), /حساب مين/);
+  // البيع بدون كمية شغال لحد ما يخلص الجرد: البضاعة اللي بتنأخذ زيه
+  run("UPDATE shops SET sell_short = 1 WHERE id = ?", shop);
+  await take({ kind: "goods", product_id: p.id, quantity: 4 });
+  assert.equal(qty(), -1);
+  await undo();
+  run("UPDATE shops SET sell_short = 0 WHERE id = ?", shop);
   assert.equal((await take({ kind: "goods", product_id: p.id, quantity: 2 })).balance, 15);
   assert.equal(qty(), 1);
   await undo();
