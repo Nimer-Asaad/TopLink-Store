@@ -6,6 +6,7 @@ import { CleanSwitch, Upload, Picture, useClean } from "../Media";
 import { VideoUpload } from "../VideoUpload";
 import { useShop } from "../shop";
 import { Offers } from "../till/Offers";
+import { FindOne, FindsBar, FindsDialog, useFinds } from "../till/Finds";
 import { FindTwin } from "../till/FindTwin";
 import { KindsDialog } from "../till/Kinds";
 import { SwapDialog, swapProduct } from "../till/Swap";
@@ -28,7 +29,8 @@ const ALL = { supplier: "", brand: "", category: "", kind: "", state: "", seen: 
 const NOBODY = "ما كتبت من مين";
 const EMPTY = { brand: "", name: "", category: "", cost_price: "", sell_price: "", quantity: "", notes: "", supplier: "", scan_code: "", about: "", kind: "" };
 
-function ProductForm({ product, shop, onDone }: { product?: Product; shop?: boolean; onDone: () => void }) {
+/** find: الكبسة اللي بتحفظ وبتدوّر صور وشرح */
+function ProductForm({ product, shop, find, onDone }: { product?: Product; shop?: boolean; find: boolean; onDone: (id: number, find: boolean) => void }) {
   const { v, bind } = useForm(product ? {
     brand:product.brand||"", name: product.name, category: product.category || "",
     cost_price: String(product.cost_price), sell_price: String(product.sell_price), quantity: String(product.quantity), notes: product.notes || "", supplier: product.supplier || "", scan_code: product.scan_code || "", about: product.about || "", kind: product.kind || "",
@@ -48,7 +50,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
   const imported = !!product && product.supplied !== null;
   const kinds = !!product && !imported && (product.choices > 1 || product.parent_id !== null);
   const suppliers = useLoad(() => api.get<{ id: number; name: string }[]>("/suppliers"), []);
-  const save = async () => {
+  const save = async (look = false) => {
     const body = {
       image_url:images[0]||null, photos:images.slice(1), video, image_for_all:everyModel, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
       sell_price: num(v.sell_price) ?? 0, quantity: num(v.quantity) ?? 0, notes: v.notes || null, scan_code: v.scan_code,
@@ -56,10 +58,11 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
       ...(kinds ? { kind: v.kind } : {}),
     };
     try {
-      if (product) await api.patch(`/products/${product.id}`, body); else await api.post("/products", body);
-      toast("✅ انحفظ"); onDone();
+      const { id } = product ? await api.patch<Product>(`/products/${product.id}`, body) : await api.post<Product>("/products", body);
+      toast("✅ انحفظ"); onDone(id, look);
     } catch (e) { setErr((e as Error).message); }
   };
+  const unready = uploading || filming || !v.name || (!!product?.parent_id && !v.kind.trim());
   return (
     <>
       <div className="form">
@@ -101,7 +104,9 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
         <Field label="ملاحظات"><input {...bind("notes")} /></Field>
       </div>
       <ErrorBox error={err} />
-      <div className="actions"><button className="primary" onClick={save} disabled={uploading||filming||!v.name||(!!product?.parent_id&&!v.kind.trim())}>حفظ</button></div>
+      <div className="actions"><button className="primary" onClick={() => void save()} disabled={unready}>حفظ</button>
+        {find && product && !imported && <button onClick={() => void save(true)} disabled={unready}>احفظ ودوّر صور وشرح</button>}</div>
+      {find && !product && <p className="muted">إذا ما حطيت صورة أو شرح، بندوّر لحالنا بعد الحفظ وبتوافق إنت.</p>}
     </>
   );
 }
@@ -138,6 +143,20 @@ export default function Inventory({ shop }: { shop?: boolean }) {
     for (const t of twins.data ?? []) for (const id of [t.product_id, ...t.site.ids]) by.set(id, [...(by.get(id) ?? []), t]);
     return by;
   }, [twins.data]);
+  const finds = useFinds();
+  const [answering, setAnswering] = useState(false);
+  const [seeking, setSeeking] = useState<number | null>(null);
+  const saved = async (id: number, look: boolean, fresh: boolean) => {
+    setEdit(null);
+    reload();
+    if (!finds.data?.able || !(look || fresh)) return;
+    try {
+      await api.post(look ? "/finds/ask" : "/finds/notice", { product_id: id });
+      const f = await api.get<{ state: string } | null>(`/finds/of/${id}`);
+      if (look || f?.state === "queued") setSeeking(id);
+      finds.reload();
+    } catch (e) { toast((e as Error).message); }
+  };
   const [edit, setEdit] = useState<Product | "new" | null>(null);
   const [pick, setPick] = useState(shop ? { ...ALL, state: "موجودة عندك" } : ALL);
   // بضاعة Ovi تقليد، فما بتنحسب على الشركة اللي اسمها مكتوب عليها
@@ -302,6 +321,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
         }}>{live?"إغلاق المتجر":"فتح المتجر"}</button>
         {live&&<><a target="_blank" rel="noreferrer" href={"/store/"+me!.shop.id}>افتح المتجر ↗</a><button onClick={()=>navigator.clipboard.writeText(link).then(()=>toast("تم نسخ الرابط")).catch(()=>prompt("انسخ الرابط",link))}>نسخ رابط المتجر</button></>}
       </div>}
+      <FindsBar finds={finds} onOpen={() => setAnswering(true)} />
       {chips("seen", "عند الزباين", SEEN)}
       {chips("state", "التوفر", STATES)}
       {!!twins.data?.length && chips("twin", "زيّه عند المورد", TWINS)}
@@ -336,10 +356,12 @@ export default function Inventory({ shop }: { shop?: boolean }) {
       <Pager page={page} pages={pages} turn={turn} />
       {edit && (
         <Modal title={edit === "new" ? "منتج جديد" : `تعديل: ${edit.name}`} onClose={() => setEdit(null)}>
-          <ProductForm shop={shop} product={edit === "new" ? undefined : edit} onDone={() => { setEdit(null); reload(); }} />
+          <ProductForm shop={shop} product={edit === "new" ? undefined : edit} find={!!finds.data?.able} onDone={(id, look) => void saved(id, look, edit === "new")} />
         </Modal>
       )}
       {adding && <KindsDialog product={adding} stock={data?.find((p) => p.id === (adding.parent_id ?? adding.id))?.quantity ?? 0} onClose={() => setAdding(null)} onDone={() => { setAdding(null); setOpened({ ...opened, [adding.card]: true }); reload(); }} />}
+      {answering && finds.data && <FindsDialog finds={finds.data.ready} onChange={() => { finds.reload(); reload(); }} onClose={() => setAnswering(false)} />}
+      {seeking && <FindOne productId={seeking} onChange={reload} onClose={() => { setSeeking(null); finds.reload(); }} />}
       {finding && <FindTwin product={finding} onClose={() => setFinding(null)} onDone={() => { setFinding(null); twins.reload(); }} />}
       {compare && <TwinDialog twins={twins.data ?? []} first={compare} onChange={twins.reload} onClose={() => setCompare(null)} />}
       {swap && <SwapDialog product={{ id: swap.id, name: swap.name, price: swap.sell_price, quantity: swap.quantity, image_url: swap.image_url }} onClose={() => setSwap(null)}

@@ -22,6 +22,10 @@ export const config = {
   matchKey: env("MATCH_GEMINI_KEY", ""),
   matchModels: env("MATCH_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(","),
   matchDaily: Number(env("MATCH_DAILY", 30)), // أكثر عدد طلبات باليوم
+  // صور وشرح للمنتجات (business/finds.js): بنفس مفتاح المقارنة. البحث بالنت بمفتاح Tavily، وبدونه بيدوّر بصورنا وصور الموردين بس
+  searchKey: env("PICTURE_SEARCH_KEY", ""),
+  findDaily: Number(env("FIND_DAILY", 100)), // طلبات الذكاء باليوم
+  findMonthly: Number(env("FIND_MONTHLY", 300)), // عمليات البحث بالشهر
 
   // Claude
   modelOwner: env("MODEL_OWNER", "claude-haiku-5-5"),
