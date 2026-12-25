@@ -45,12 +45,15 @@ export function Commerce({ id }: { id: number }) {
     [r, edit] = useState<Rules>(),
     [catalog, loaded] = useState<Catalog>(),
     [err, error] = useState(""),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(false),
+    // آخر تغيير كان شايفه لما فتح الصفحة، فالجديد بيضل قدامه لحد ما يطلع منها
+    [lastSeen, setLastSeen] = useState<number>();
   const load = () =>
     api
       .get<Stats>("/commerce")
       .then((s) => {
         set(s);
+        setLastSeen((old) => old ?? s.alerts[s.unseen_alerts]?.id ?? 0);
         edit((old) => old || s.rules);
       })
       .catch((e) => error(e.message));
@@ -67,7 +70,7 @@ export function Commerce({ id }: { id: number }) {
     const t = setInterval(load, stats?.running || stats?.ovi.running || stats?.logix.running ? 5000 : 60000);
     return () => clearInterval(t);
   }, [stats?.running, stats?.ovi.running, stats?.logix.running]);
-  if (!r || !stats) return <p>{err || "تحميل إعدادات المتجر…"}</p>;
+  if (!r || !stats || lastSeen === undefined) return <p>{err || "تحميل إعدادات المتجر…"}</p>;
   const post = async (path: string, body?: unknown) => {
     wait(true);
     error("");
@@ -92,6 +95,12 @@ export function Commerce({ id }: { id: number }) {
       wait(false);
     }
   };
+  const change = (a: Stats["alerts"][number]) => (
+    <p key={a.id}>
+      {a.name} · التكلفة كانت {a.previous} وصارت {a.current} ₪ · {when(a.changed)}
+    </p>
+  );
+  const fresh = stats.alerts.filter((a) => a.id > lastSeen);
   const cards = catalog?.cards || [],
     categories = [...new Set(cards.map((c) => c.category))];
   const number = (k: "sale" | "coupon" | "bundle" | "free" | "margin", label: string, factor = 1) => (
@@ -178,18 +187,23 @@ export function Commerce({ id }: { id: number }) {
               void api.post<Stats>("/commerce/alerts-seen", { last: stats.alerts[0].id }).then(set).catch(() => {});
           }}
         >
-          <summary>أسعار جملة تغيّرت وتحدّثت لحالها ({stats.alerts.length})</summary>
+          <summary>
+            أسعار جملة تغيّرت وتحدّثت لحالها{" "}
+            {fresh.length ? `(${fresh.length} جديد)` : "(ما في جديد)"}
+          </summary>
           {!!stats.alerts.length && (
             <p>
               <b>ما في إشي تعمله.</b> التكلفة الجديدة محفوظة عنا، وهاي القائمة للعلم بس. سعر البيع بيمشي مع سعر موقع
               التاجر، إلا السعر اللي غيّرته بإيدك بيضل زي ما هو.
             </p>
           )}
-          {stats.alerts.map((a, i) => (
-            <p key={i}>
-              {a.name} · التكلفة كانت {a.previous} وصارت {a.current} ₪ · {when(a.changed)}
-            </p>
-          ))}
+          {fresh.map(change)}
+          {stats.alerts.some((a) => a.id <= lastSeen) && (
+            <details>
+              <summary>شفتهم قبل</summary>
+              {stats.alerts.filter((a) => a.id <= lastSeen).map(change)}
+            </details>
+          )}
         </details>
         <details>
           <summary>منتجات تحت التكلفة ({stats.losses.length})</summary>

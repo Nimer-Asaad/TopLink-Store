@@ -106,6 +106,8 @@ test("cost notice leaves after it was opened and returns only for newer changes"
   assert.equal(dashboard(id).unseen_alerts, 0);
   assert.equal(dashboard(id).alerts.length, 3);
   assert.throws(() => seenAlerts(id, "x"));
+  for (let i = 0; i < 45; i++) add(id, "night " + i);
+  assert.deepEqual([dashboard(id).unseen_alerts, dashboard(id).alerts.length], [45, 48], "كل الجديد بيبين حتى لو كثير");
   run("DELETE FROM cost_alerts");
   run("DELETE FROM cost_alerts_seen");
 });

@@ -240,6 +240,11 @@ const running = new Set(),
   attempts = new Map();
 export function dashboard(id) {
   const status = one("SELECT synced,message FROM store_rules WHERE shop=?", id);
+  const unseen = one(
+    "SELECT COUNT(*) n FROM cost_alerts WHERE shop=? AND rowid>COALESCE((SELECT last FROM cost_alerts_seen WHERE shop=?),0)",
+    id,
+    id,
+  ).n;
   return {
     rules: rules(id),
     linked: fs.existsSync(tokenFile(id)),
@@ -256,12 +261,9 @@ export function dashboard(id) {
       "SELECT r.order_id,r.card,r.stars,r.body,r.approved,o.customer_name FROM store_reviews r LEFT JOIN customer_orders o ON o.id=r.order_id WHERE r.shop=? ORDER BY r.approved,r.rowid DESC LIMIT 100",
       id,
     ),
-    unseen_alerts: one(
-      "SELECT COUNT(*) n FROM cost_alerts WHERE shop=? AND rowid>COALESCE((SELECT last FROM cost_alerts_seen WHERE shop=?),0)",
-      id,
-      id,
-    ).n,
-    alerts: all("SELECT rowid AS id,* FROM cost_alerts WHERE shop=? ORDER BY rowid DESC LIMIT 30", id),
+    unseen_alerts: unseen,
+    // الجديد كله، ومعه من القديم لحد 30
+    alerts: all("SELECT rowid AS id,* FROM cost_alerts WHERE shop=? ORDER BY rowid DESC LIMIT ?", id, Math.min(500, unseen + 30)),
     losses: all(
       "SELECT name,cost_price,sell_price FROM products WHERE shop_id=? AND active=1 AND online=1 AND cost_price>sell_price ORDER BY cost_price-sell_price DESC LIMIT 30",
       id,
