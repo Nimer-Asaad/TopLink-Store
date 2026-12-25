@@ -35,21 +35,41 @@ export function getImage(url, left = 3) {
   });
 }
 
-/** [{url, title, from}] */
-export async function webPictures(name) {
-  if (!config.searchKey) return [];
+const ENGLISH = [[/قاعد[هة] شحن/g, "charging port board"], [/شاش[هة]/g, "lcd screen"], [/بطاري[هة]/g, "replacement battery"], [/[اآ]يفون/g, "iphone"], [/سامسونج/g, "samsung galaxy"], [/شا?ومي/g, "xiaomi"], [/ريدمي/g, "redmi"], [/تكنو/g, "tecno"], [/انفينكس/g, "infinix"], [/هونر/g, "honor"], [/هواوي/g, "huawei"], [/[اأ]وبو/g, "oppo"], [/ريلمي/g, "realme"],
+  [/برو/g, "pro"], [/ماكس/g, "max"], [/بلس/g, "plus"], [/سماع[هة]/g, "earphones"], [/شاحن سيار[هة]/g, "car charger"], [/شاحن/g, "charger"], [/كيبل|كابل|كبل/g, "cable"], [/كفر|جفر/g, "case"], [/بوربانك|بور بانك|باور بانك/g, "power bank"], [/سبيكر/g, "speaker"], [/ماوس/g, "mouse"], [/كيبورد/g, "keyboard"], [/بلوتوث/g, "bluetooth"]];
+/** الاسم بالإنجليزي إذا بنعرف كل كلماته، غير هيك null */
+export function english(name) {
+  const text = ENGLISH.reduce((s, [r, w]) => s.replace(r, ` ${w} `), name).replace(/\s+/g, " ").trim();
+  return /[\u0600-\u06ff]/.test(text) ? null : text;
+}
+
+async function search(query) {
   const res = await fetch("https://api.tavily.com/search", {
     method: "POST", signal: AbortSignal.timeout(20_000), headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.searchKey}` },
-    body: JSON.stringify({ query: name, search_depth: "basic", max_results: 8, include_images: true, include_image_descriptions: true }),
+    body: JSON.stringify({ query, search_depth: "basic", max_results: 5, include_images: true }),
   });
-  if (!res.ok) throw new Error(`البحث ما ردّ (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(`البحث ما ردّ (${res.status})`), { over: [429, 432, 433].includes(res.status) });
   const data = await res.json(), found = new Map();
   const add = (image, title, page) => {
     const url = typeof image === "string" ? image : image?.url;
-    if (typeof url !== "string" || !url.startsWith("https://") || /\.svg(\?|$)|logo|icon|sprite/i.test(url) || found.has(url)) return;
-    found.set(url, { url, title: [title, image?.description].filter(Boolean).join(" - ").slice(0, 200), from: page && URL.canParse(page) ? new URL(page).hostname.replace(/^www\./, "") : "من النت" });
+    if (typeof url !== "string" || !url.startsWith("https://") || /\.svg(\?|$)|logo|icon|sprite|banner/i.test(url) || found.has(url)) return;
+    found.set(url, { url, title, from: page && URL.canParse(page) ? new URL(page).hostname.replace(/^www\./, "") : "من النت" });
   };
-  for (const r of data.results ?? []) for (const i of (r.images ?? []).slice(0, 3)) add(i, r.title, r.url);
+  // الصور الرئيسية أدق بكثير من اللي جوّا الصفحات. وصف الصورة بيكرر كلمات البحث حتى لو الصورة غلط، فما بنوخذه
   for (const i of data.images ?? []) add(i, "", null);
-  return [...found.values()];
+  const main = found.size;
+  for (const r of data.results ?? []) for (const i of (r.images ?? []).slice(0, 2)) add(i, String(r.title ?? ""), r.url);
+  return { main, found: [...found.values()] };
+}
+/** [{url, title, from}]. الإنجليزي أول لأنه نتايجه أكثر، وإذا ما طلع صور بنجرب الاسم زي ما هو. count بتنادى قبل كل بحث */
+export async function webPictures(name, count) {
+  if (!config.searchKey) return [];
+  const all = new Map();
+  for (const query of new Set([english(name), name].filter(Boolean))) {
+    count();
+    const { main, found } = await search(query);
+    for (const f of found) if (!all.has(f.url)) all.set(f.url, f);
+    if (main >= 2) break;
+  }
+  return [...all.values()];
 }

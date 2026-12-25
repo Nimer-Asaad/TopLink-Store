@@ -167,10 +167,11 @@ const jpeg = (bytes, size, quality) => sharp(bytes, { limitInputPixels: 40e6 }).
 
 const RULES = `أنت بتساعد محل موبايلات بفلسطين يعبّي صور وشرح لمنتجاته. بيوصلك اسم المنتج (name) وصور مرقّمة، ومع كل صورة العنوان اللي كان معها.
 لكل صورة قرر fit:
-- exact: الصورة فعلاً لهاد المنتج: نفس النوع ونفس الماركة والموديل المكتوبين بالاسم، وباين هالإشي من الصورة أو من عنوانها.
+- exact: الصورة فعلاً لهاد المنتج: نفس النوع ونفس الماركة والموديل المكتوبين بالاسم، وباين هالإشي من الصورة نفسها أو من عنوان الصفحة اللي فيها. إذا شكيت، kind.
 - kind: مش أكيد إنها نفسه، بس نفس النوع بالزبط وبتنفع كصورة للتوضيح (مثلاً الاسم عام، أو شكل القطعة نفسه).
 - no: منتج ثاني، أو موديل ثاني، أو فيها كتابة دعاية كثيرة، أو سعر أو رقم تلفون أو اسم محل ثاني، أو كولاج، أو مش واضحة، أو فيها وجه شخص بشكل أساسي.
 لقطعة صيانة (شاشة، بطارية، قاعدة شحن...) exact إذا القطعة لنفس موديل الجوال، وصورة الجوال لحاله بدون القطعة no.
+إذا الاسم رقم موديل (مثل EP-139) وما شفت الرقم نفسه ع القطعة أو العلبة أو بالعنوان، مش exact. إذا بالصورة أو العنوان مكتوب 5G أو 4G والاسم ما بيحدد، kind.
 لا تختار exact إذا الاسم عام وما بيبيّن ماركة ولا موديل.
 واكتب about: شرح قصير للزبون بالعربي البسيط الواضح، من جملة لثلاث جمل: شو هو المنتج ولشو بينفع. بس معلومات مكتوبة بالاسم، أو باينة بصورة exact، أو مكتوبة بعنوان صورة exact. لا تخمّن قوة أو سعة أو مقاس أو توافق.
 لا تقول إنه أصلي أو من شركة معينة إلا إذا الاسم بيقول هيك. لقطعة الصيانة قول "بديلة لجوال ...". لا تذكر السعر ولا التوصيل ولا التركيب ولا الكفالة ولا كلمة "للتوضيح"، ولا تحط روابط أو إيموجي أو أسماء مواقع.
@@ -217,8 +218,8 @@ async function find(shopId, row) {
   const wants = asked || need.picture || need.weak, local = wants ? localPictures(shopId, p) : [];
   let web = [];
   if (wants && !local.some((c) => c.exact)) {
-    spend(shopId, "find_web", localDate(getShop(shopId).timezone).slice(0, 7), config.findMonthly, "month");
-    web = await webPictures(p.name);
+    const month = localDate(getShop(shopId).timezone).slice(0, 7);
+    web = await webPictures(p.name, () => spend(shopId, "find_web", month, config.findMonthly, "month")).catch((e) => { throw e.over ? new Limit("month") : e; });
   }
   const mine = p.image_url?.startsWith(MINE) ? [{ url: p.image_url, title: "", mine: true }] : [], got = [], seen = new Set();
   await Promise.all([...mine, ...local, ...web.slice(0, MAX_WEB * 2)].map(async (c, at) => {

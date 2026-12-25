@@ -14,7 +14,7 @@ const { all, one, run } = await import("../src/db.js");
 const { createShop } = await import("../src/business/shops.js");
 const { addProduct, getProduct, updateProduct } = await import("../src/business/inventory.js");
 const { approveFind, askFind, findOf, findsOf, noticeNew, polish, skipFind, startSweep, workFinds } = await import("../src/business/finds.js");
-const { isPublic, getImage } = await import("../src/business/web-pictures.js");
+const { english, isPublic, getImage, webPictures } = await import("../src/business/web-pictures.js");
 const { operations, recorded, undo } = await import("../src/business/undo.js");
 const { savePhoto } = await import("../src/storefront.js");
 
@@ -131,4 +131,24 @@ test("صور النت: ما بنوصل للشبكة الداخلية", async () 
   for (const ip of ["127.0.0.1", "10.1.2.3", "169.254.169.254", "192.168.1.1", "172.20.0.1", "::1", "::ffff:127.0.0.1", "fd00::1", "fe80::1", "0.0.0.0", "2002:7f00:1::"]) assert.equal(isPublic(ip), false, ip);
   for (const ip of ["8.8.8.8", "2606:4700::1111"]) assert.equal(isPublic(ip), true, ip);
   for (const url of ["http://example.com/a.jpg", "https://127.0.0.1/a.jpg", "https://[::1]/a.jpg", "https://localhost/a.jpg", "https://a:b@example.com/a.jpg", "https://example.com:3000/a.jpg", "file:///etc/passwd"]) await assert.rejects(getImage(url), url);
+});
+
+test("البحث بالنت: الإنجليزي أول، وإذا ما طلع صور بنجرب الاسم زي ما هو", async () => {
+  assert.equal(english("بطاريه ايفون 11"), "replacement battery iphone 11");
+  assert.equal(english("جفر جوكر"), null);
+  config.searchKey = "test";
+  const real = globalThis.fetch, queries = [];
+  globalThis.fetch = async (_url, { body }) => {
+    queries.push(JSON.parse(body).query);
+    return Response.json(queries.length === 1 ? { images: [], results: [{ title: "صفحة", url: "https://www.a.com/x", images: ["https://a.com/logo.png", "https://a.com/1.jpg"] }] } : { images: [{ url: "https://b.com/2.jpg" }, { url: "http://b.com/3.jpg" }], results: [] });
+  };
+  let n = 0;
+  const found = await webPictures("بطاريه ايفون 11", () => n++);
+  assert.deepEqual(queries, ["replacement battery iphone 11", "بطاريه ايفون 11"]);
+  assert.equal(n, 2);
+  assert.deepEqual(found.map((f) => [f.url, f.from]), [["https://a.com/1.jpg", "a.com"], ["https://b.com/2.jpg", "من النت"]]);
+  globalThis.fetch = async () => new Response("", { status: 432 });
+  await assert.rejects(webPictures("x9", () => {}), (e) => e.over);
+  globalThis.fetch = real;
+  config.searchKey = "";
 });
