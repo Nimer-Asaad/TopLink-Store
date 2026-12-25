@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { api } from "../api";
-import { ErrorBox, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
+import { ErrorBox, Table, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
 import { useAction } from "./shared";
 
 /** server/src/business/online-accounts.js. id = 0 المحل، وbalance بالسالب = إلنا عنده */
@@ -20,7 +20,7 @@ function EntryRow({ e, change }: { e: Entry; change: (work: () => Promise<unknow
     <tr>
       <td>{e.local_date}</td>
       <td><span className={`badge ${e.kind === "charge" ? "warn" : "good"}`}>{KINDS[e.kind]}</span></td>
-      <td>{e.name && <>{e.quantity! > 1 && `${e.quantity} × `}<bdi>{e.name}</bdi></>}{e.note}{e.order_id && <small className="muted from">طلب #{e.order_id}{e.customer_name && ` · ${e.customer_name}`}</small>}{!!e.off && <small className="untold from">مش محسوبة بالحساب</small>}</td>
+      <td className="wide">{e.name && <>{e.quantity! > 1 && `${e.quantity} × `}<bdi>{e.name}</bdi></>}{e.note}{e.order_id && <small className="muted from">طلب #{e.order_id}{e.customer_name && ` · ${e.customer_name}`}</small>}{!!e.off && <small className="untold from">مش محسوبة بالحساب</small>}</td>
       <td>{edit === null ? <span className={e.off ? "muted" : ""}>{e.kind === "charge" ? "" : "-"}{m(e.amount)}</span> : (
         <form className="toolbar" onSubmit={(x) => { x.preventDefault(); change(async () => { await api.patch("/pos/online-entries/" + e.id, { amount: edit }); setEdit(null); }); }}>
           <input autoFocus required type="number" min="0" step="0.01" aria-label="المبلغ الصحيح" value={edit} onChange={(x) => setEdit(x.target.value)} style={{ width: "6rem" }} /><button className="primary">احفظ</button></form>)}</td>
@@ -55,10 +55,7 @@ function AccountDialog({ id, onClose, onChange }: { id: number; onClose: () => v
           </form>
           {kind === "discount" && <p className="muted">الخصم بينقص من الباقي إله، وبيدخل ربح الأونلاين اليوم. إذا نزّلك سعر قطعة معينة عدّل مبلغها بالجدول بدل ما تسجّل خصم، مشان ما ينحسب مرتين.</p>}
           {id === 0 && <p className="muted">الدفعة هون ما بتدخل صندوق المحل لحالها.</p>}
-          {a.entries.length ? <div className="table-wrap"><table>
-            <thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>المبلغ</th><th></th></tr></thead>
-            <tbody>{a.entries.map((e) => <EntryRow key={e.id} e={e} change={change} />)}</tbody>
-          </table></div> : <p className="muted">لسا ما في حركات</p>}
+          {a.entries.length ? <Table head={["التاريخ", "النوع", "التفاصيل", "المبلغ", ""]}>{a.entries.map((e) => <EntryRow key={e.id} e={e} change={change} />)}</Table> : <p className="muted">لسا ما في حركات</p>}
         </div>
       )}
     </Modal>

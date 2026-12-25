@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { ErrorBox, Skeleton, toast, useLoad, useMoney } from "../ui";
+import { ErrorBox, Table, Skeleton, toast, useLoad, useMoney } from "../ui";
 import { useAction } from "./shared";
 import { SwapDialog, swapProduct, type Lookalike } from "./Swap";
 import type { MoveItem } from "./types";
@@ -47,18 +47,15 @@ export default function Move() {
         <button disabled={busy || picked.length === shown.length} onClick={() => send({ skip: shown.filter((p) => off.has(p.id)).map((p) => p.id) }, "انشالوا من القائمة")}>ما بدي الباقي ({shown.length - picked.length})</button>
         <button onClick={() => setOff((s) => new Set(picked.length ? [...s, ...shown.map((p) => p.id)] : [...s].filter((id) => !shown.some((p) => p.id === id))))}>{picked.length ? "شيل الصح عن الكل" : "علّم الكل"}</button>
       </div>}
-      {shown.length > 0 && <div className="table-wrap"><table>
-        <thead><tr>{state === "waiting" && <th></th>}<th>المنتج</th><th>التصنيف</th><th>الكمية</th><th>التكلفة</th><th>البيع</th><th></th></tr></thead>
-        <tbody>{shown.map((p) => (
+      {shown.length > 0 && <Table head={[...(state === "waiting" ? [""] : []), "المنتج", "التصنيف", "الكمية", "التكلفة", "البيع", ""]}>{shown.map((p) => (
           <tr key={p.id} className={state === "waiting" && off.has(p.id) ? "off" : ""}>
             {state === "waiting" && <td><input type="checkbox" aria-label={`ضيف ${p.name}`} checked={!off.has(p.id)} onChange={() => flip(p.id)} /></td>}
-            <td className="long">{p.name}{p.supplier && <small className="muted from">من: {p.supplier}</small>}
+            <td className="long wide">{p.name}{p.supplier && <small className="muted from">من: {p.supplier}</small>}
               {p.like && <label className="check like"><input type="checkbox" checked={joins(p)} onChange={(e) => setMerge({ ...merge, [p.id]: e.target.checked })} /> هو نفسه "{p.like.name}" ({p.like.site_price === null ? m(p.like.sell_price) : `بالموقع هسا ${m(p.like.site_price)}`})، زيد الكمية عليه{p.like.site_price !== null && p.price > 0 && " وبيضل سعرك"}</label>}</td>
             <td>{p.category ?? NONE}</td><td>{p.quantity}</td><td>{m(p.cost)}</td><td>{m(p.price)}</td>
-            <td>{(state === "waiting" || (state === "added" && !!p.own)) && <button disabled={busy} onClick={() => setSwap(p)}>بدّله</button>}{state === "skipped" && <button disabled={busy} onClick={() => send({ restore: [p.id] }, "رجع للقائمة")}>رجّعه</button>}</td>
+            <td className="acts">{(state === "waiting" || (state === "added" && !!p.own)) && <button disabled={busy} onClick={() => setSwap(p)}>بدّله</button>}{state === "skipped" && <button disabled={busy} onClick={() => send({ restore: [p.id] }, "رجع للقائمة")}>رجّعه</button>}</td>
           </tr>
-        ))}</tbody>
-      </table></div>}
+        ))}</Table>}
       {swap && <SwapDialog product={{ name: swap.name, price: swap.price, quantity: swap.quantity, id: swap.product_id ?? undefined }} onClose={() => setSwap(null)} onSwap={(into) => swapInto(swap, into)} />}
     </>
   );

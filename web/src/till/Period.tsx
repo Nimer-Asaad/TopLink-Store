@@ -10,8 +10,8 @@ export function Period({ r, onPick }: { r: Range & { today: string }; onPick: (r
   return (
     <div className="toolbar">
       {quick.map(([label, from]) => <button key={label} className={from === r.from && today === r.to ? "primary" : ""} onClick={() => onPick({ from, to: today })}>{label}</button>)}
-      <Field label="من"><input type="date" max={r.to} value={r.from} onChange={(e) => e.target.value && onPick({ from: e.target.value, to: r.to })} /></Field>
-      <Field label="إلى"><input type="date" min={r.from} max={today} value={r.to} onChange={(e) => e.target.value && onPick({ from: r.from, to: e.target.value })} /></Field>
+      <div className="from-to"><Field label="من"><input type="date" max={r.to} value={r.from} onChange={(e) => e.target.value && onPick({ from: e.target.value, to: r.to })} /></Field>
+      <Field label="إلى"><input type="date" min={r.from} max={today} value={r.to} onChange={(e) => e.target.value && onPick({ from: r.from, to: e.target.value })} /></Field></div>
     </div>
   );
 }

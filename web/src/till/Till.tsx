@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Picture } from "../Media";
 import { useShop } from "../shop";
-import { ErrorBox, Field, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
+import { ErrorBox, Field, Modal, Skeleton, toast, TOUCH, useLoad, useMoney } from "../ui";
 import { printSale } from "./print";
 import { CustomerFields, METHODS, round, useAction, useSites } from "./shared";
 import type { Receipt, SiteOp, TillHome, TillProduct } from "./types";
@@ -178,7 +178,7 @@ export default function Till() {
     if (r.low.length) toast(`قرّب يخلص: ${r.low.map((x) => x.name).join("، ")}`);
     reload();
   });
-  const next = () => { setDone(null); setTab("goods"); setTimeout(() => search.current?.focus()); };
+  const next = () => { setDone(null); setTab("goods"); if (TOUCH) window.scrollTo(0, 0); else setTimeout(() => search.current?.focus()); };
 
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
@@ -207,7 +207,7 @@ export default function Till() {
         {tab === "side" && <SideForm onAdd={(s) => setServices((l) => [...l, { ...s, key: ++count.current }])} />}
         {tab === "goods" && (
           <>
-            <input ref={search} autoFocus className="big-search" placeholder="اكتب اسم المنتج أو امسح الباركود" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enter()} />
+            <input ref={search} autoFocus={!TOUCH} className="big-search" placeholder="اكتب اسم المنتج أو امسح الباركود" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enter()} />
             <div className="chips"><button className={category ? "" : "primary"} onClick={() => setCategory("")}>الكل</button>{categories.map((c) => <button key={c} className={c === category ? "primary" : ""} onClick={() => setCategory(c)}>{c}</button>)}</div>
             <ErrorBox error={loadError} />
             {!data && !loadError && <Skeleton />}
@@ -281,7 +281,7 @@ export default function Till() {
       {kinds.length > 0 && (
         <Modal title={kinds.find((p) => p.family_name)?.family_name ?? kinds[0].name} onClose={() => setFamily(null)}>
           <div className="swap-list">{kinds.map((p) => (
-            <button key={p.id} onClick={() => { add(p); setFamily(null); setQ(""); search.current?.focus(); }}>
+            <button key={p.id} onClick={() => { add(p); setFamily(null); setQ(""); if (!TOUCH) search.current?.focus(); }}>
               <span className="mini"><Picture name={p.name} url={p.image_url} /></span>
               <span className="long"><b>{p.kind ?? "عادي"}</b><small className={p.quantity > 0 ? "muted" : "untold"}>{have(p)}</small></span>
               <span>{p.sell_price > 0 ? m(p.sell_price) : "بدون سعر"}</span>

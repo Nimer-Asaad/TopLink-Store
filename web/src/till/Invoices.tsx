@@ -3,7 +3,7 @@ import { Printer, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useShop } from "../shop";
-import { ErrorBox, Field, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
+import { ErrorBox, Table, Field, Modal, Skeleton, toast, useLoad, useMoney } from "../ui";
 import { backMessage } from "./Day";
 import { printSale, savedReceipt } from "./print";
 import { dayBefore, localPhone, METHODS, useAction, useSettled, when } from "./shared";
@@ -80,23 +80,20 @@ export default function Invoices() {
       <div className="toolbar"><h1>فواتير المبيعات</h1><span className="spacer" /><input placeholder="رقم الفاتورة، زبون، أو منتج" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="toolbar">
         {quick.map(([label, days]) => <button key={label} className={range.to === today && range.from === dayBefore(today, days) ? "primary" : ""} onClick={() => setRange({ from: dayBefore(today, days), to: today })}>{label}</button>)}
-        <Field label="من"><input type="date" max={range.to} value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></Field>
-        <Field label="إلى"><input type="date" min={range.from} value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></Field>
+        <div className="from-to"><Field label="من"><input type="date" max={range.to} value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></Field>
+        <Field label="إلى"><input type="date" min={range.from} value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></Field></div>
         <Field label="من وين"><select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">المحل والصيانة</option><option value="shop">المحل</option><option value="repair">صيانة</option><option value="online">أونلاين</option></select></Field>
       </div>
       <ErrorBox error={error} />
       {!data && !error && <Skeleton />}
       {data && <p className="muted">{data.length} فاتورة، مجموعها {m(data.reduce((n, s) => n + s.total, 0))}، وربحها {m(data.reduce((n, s) => n + s.profit, 0))}</p>}
       {!!data?.length && (
-        <div className="table-wrap"><table>
-          <thead><tr><th>رقم</th><th>الوقت</th><th>شو فيها</th><th>الزبون</th><th>المجموع</th><th>الربح</th></tr></thead>
-          <tbody>{data.map((s) => (
+        <Table head={["رقم", "الوقت", "شو فيها", "الزبون", "المجموع", "الربح"]}>{data.map((s) => (
             <tr key={s.id} className="clickable" onClick={() => setShow(s.id)}>
-              <td>#{s.id} {(s.online || s.repair_id) && <span className="badge">{from(s)}</span>}{s.old_id && <span className="badge">قديمة</span>}</td><td>{when(s.created_at)}</td><td className="long">{s.summary}</td><td>{s.customer_name}</td>
+              <td>#{s.id} {(s.online || s.repair_id) && <span className="badge">{from(s)}</span>}{s.old_id && <span className="badge">قديمة</span>}</td><td>{when(s.created_at)}</td><td className="long wide">{s.summary}</td><td>{s.customer_name}</td>
               <td>{m(s.total)}{s.total - s.paid > 0.001 && <> <span className="badge warn">فيها دين</span></>}</td><td>{m(s.profit)}</td>
             </tr>
-          ))}</tbody>
-        </table></div>
+          ))}</Table>
       )}
       {show && <SaleDialog id={show} onClose={() => setShow(null)} onChange={reload} />}
     </>

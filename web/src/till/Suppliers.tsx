@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pencil, Printer } from "lucide-react";
 import { api } from "../api";
 import { useShop } from "../shop";
-import { ErrorBox, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
+import { ErrorBox, Table, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
 import { KINDS, printSupplier } from "./print";
 import { NewPurchase, PurchaseDialog } from "./Purchases";
 import { localPhone, useAction } from "./shared";
@@ -59,15 +59,12 @@ function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose:
             <Field label="ملاحظة"><input value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} /></Field>
             <div className="actions"><button className="primary" disabled={busy}>سجّل الدفعة</button></div>
           </form>
-          {!!a.entries.length && <div className="table-wrap"><table>
-            <thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>المبلغ</th><th></th></tr></thead>
-            <tbody>{a.entries.map((e) => (
+          {!!a.entries.length && <Table head={["التاريخ", "النوع", "التفاصيل", "المبلغ", ""]}>{a.entries.map((e) => (
               <tr key={e.id}><td>{e.local_date}</td><td><span className={`badge ${e.kind === "purchase" || (e.kind === "adjust" && e.amount > 0) ? "warn" : "good"}`}>{KINDS[e.kind]}</span></td>
-                <td>{e.invoice_no && <b>{e.invoice_no} </b>}{e.note}</td><td>{e.kind === "adjust" && e.amount > 0 && "+"}{m(e.amount)}</td>
+                <td className="wide">{e.invoice_no && <b>{e.invoice_no} </b>}{e.note}</td><td>{e.kind === "adjust" && e.amount > 0 && "+"}{m(e.amount)}</td>
                 <td className="acts">{e.lines.length > 0 && <button onClick={() => setBill(e.id)}>افتحها</button>}
                   {["payment", "discount", "adjust"].includes(e.kind) && <button className="danger" disabled={busy} onClick={() => confirm(`حذف ${KINDS[e.kind]} ${m(e.amount)}؟ للي انكتب بالغلط بس.`) && act(async () => { await api.del("/pos/supplier-payments/" + e.id); refresh(); })}>حذف</button>}</td></tr>
-            ))}</tbody>
-          </table></div>}
+            ))}</Table>}
         </div>
       )}
       {bill && <PurchaseDialog id={bill} onClose={() => setBill(null)} onChange={refresh} />}

@@ -186,8 +186,8 @@ export default function Purchases() {
       <div className="chips"><button className={old ? "" : "primary"} aria-pressed={!old} onClick={() => setOld(false)}>الفواتير</button><button className={old ? "primary" : ""} aria-pressed={old} onClick={() => setOld(true)}>سجل البرنامج القديم</button></div>
       <div className="toolbar bill-filter">
         <input placeholder={old ? "اسم المورد أو المنتج" : "اسم المورد أو رقم الفاتورة"} value={q} onChange={(e) => setQ(e.target.value)} />
-        <Field label="من"><input type="date" max={range.to} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
-        <Field label="إلى"><input type="date" min={range.from} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
+        <div className="from-to"><Field label="من"><input type="date" max={range.to} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
+        <Field label="إلى"><input type="date" min={range.from} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field></div>
         {(q || range.from || range.to) && <button onClick={() => { setQ(""); setRange({ from: "", to: "" }); }}>مسح الفلتر</button>}
       </div>
       {old ? <OldPurchases q={q} {...range} /> : <>

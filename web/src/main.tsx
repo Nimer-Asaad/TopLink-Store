@@ -10,6 +10,8 @@ import "./design.css";
 import "./till/till.css";
 import { StorePage } from "./store/Store";
 import { CustomerAccount } from "./store/CustomerAccount";
+// آخر واحد مشان يغلب اللي قبله عالجوال
+import "./mobile.css";
 document.documentElement.dataset.theme="light";
 
 if("serviceWorker" in navigator && import.meta.env.PROD)void navigator.serviceWorker.register("/sw.js").catch(()=>{});

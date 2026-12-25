@@ -1,0 +1,306 @@
+/* الجوال: آخر ملف بينحمل، وما بيغيّر إشي بشاشة الكمبيوتر */
+.from-to {
+  display: contents;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* سفاري بيكبّر الصفحة لحاله لما تكبس على خانة خطها أصغر من 16 */
+@media (max-width: 860px), (pointer: coarse) {
+  :is(input, select, textarea) {
+    font-size: 16px !important;
+  }
+}
+
+/* الكبسة عالتلفون بتضل "تحت الماوس" بعد ما ترفع إصبعك */
+@media (hover: none) {
+  :is(button, .welcome a):enabled:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+/* خانة التاريخ بالآيفون بتطلع برّا البطاقة بدون هاد */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    min-height: 42px;
+  }
+}
+
+@media (max-width: 860px) {
+  /* الشريط اللي فوق بيضل ظاهر، والقائمة بتنفتح من أي مكان بالصفحة */
+  .layout main {
+    padding-top: 0;
+    padding-bottom: 96px;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    flex-wrap: nowrap;
+    margin: 0 -13px 10px;
+    padding: 8px 13px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .page :is([id], .cart) {
+    scroll-margin-top: 72px;
+  }
+  /* فوق شريط "تراجع"، مش عليه */
+  .toasts {
+    bottom: 78px;
+  }
+  .to-cart {
+    top: 66px;
+  }
+  .move-bar {
+    top: 58px;
+  }
+
+  .layout > aside {
+    height: 100dvh;
+    padding-bottom: 24px;
+    visibility: hidden;
+    backdrop-filter: none;
+    transition: transform 0.2s, visibility 0.2s;
+  }
+  .layout > aside.open {
+    visibility: visible;
+  }
+  .layout > aside nav {
+    overscroll-behavior: contain;
+  }
+  /* اللي ورا النافذة أو القائمة ما بيتحرك */
+  html:has(.modal-bg, aside.open) {
+    overflow: hidden;
+  }
+
+  .modal {
+    max-height: calc(100dvh - 24px);
+    overscroll-behavior: contain;
+  }
+  .modal > .modal-head {
+    position: sticky;
+    top: -18px;
+    z-index: 9;
+    margin: -18px -18px 12px;
+    padding: 10px 18px;
+    gap: 10px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .modal-head h3 {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .modal-head button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .modal.purchase > header {
+    position: sticky;
+    top: 0;
+    z-index: 9;
+  }
+
+  .chips {
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+  .chips > :is(b, select) {
+    flex: none;
+    white-space: nowrap;
+  }
+  .counts {
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  }
+  .table-wrap {
+    overscroll-behavior-x: contain;
+  }
+}
+
+@media (max-width: 620px) {
+  .modal > .modal-head {
+    top: -12px;
+    margin: -12px -12px 12px;
+    padding: 6px 12px;
+  }
+  .from-to {
+    display: flex;
+    gap: 8px;
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .from-to .field {
+    flex: 1;
+  }
+  .toolbar > .field {
+    flex: 1 1 130px;
+  }
+  .toolbar .field :is(input, select) {
+    width: 100%;
+  }
+}
+
+/* الجداول: كل سطر بطاقة، بدون سحب لليمين والشمال */
+@media (max-width: 860px) {
+  .table-wrap.stack {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .stack :is(table, tbody) {
+    display: block;
+  }
+  .stack thead {
+    display: none;
+  }
+  .stack tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin-bottom: 10px;
+    padding: 12px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+  }
+  .page .table-wrap.stack tbody tr:hover,
+  .stack tr.clickable:hover td {
+    background: var(--card);
+  }
+  .stack td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .stack td:empty {
+    display: none;
+  }
+  .stack td::before {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .stack td:nth-child(1)::before { content: var(--c1); }
+  .stack td:nth-child(2)::before { content: var(--c2); }
+  .stack td:nth-child(3)::before { content: var(--c3); }
+  .stack td:nth-child(4)::before { content: var(--c4); }
+  .stack td:nth-child(5)::before { content: var(--c5); }
+  .stack td:nth-child(6)::before { content: var(--c6); }
+  .stack td:nth-child(7)::before { content: var(--c7); }
+  .stack td.wide,
+  .stack td.acts {
+    grid-column: 1 / -1;
+  }
+  .stack td .badge {
+    white-space: normal;
+  }
+  .stack td.wide {
+    order: -1;
+  }
+  .two tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stack td.wide::before,
+  .stack td.acts::before {
+    display: none;
+  }
+  .stack td.wide {
+    font-weight: 600;
+  }
+  .stack td.wide small {
+    font-weight: 400;
+  }
+  .stack td.acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .stack .acts button {
+    flex: 1 1 auto;
+    margin: 0;
+    padding: 9px 10px;
+    font-size: 14px;
+  }
+  .stack .acts .danger {
+    flex-grow: 0;
+  }
+  .table-wrap:not(.stack) :is(th, td) {
+    padding-inline: 7px;
+  }
+
+  /* المنتجات */
+  .goods td.wide .badge {
+    margin-inline: 4px;
+  }
+  .goods tr {
+    grid-template-columns: 1.3fr repeat(3, minmax(0, 1fr));
+  }
+  .goods td:nth-child(2) {
+    display: none;
+  }
+  .goods td.wide::after {
+    content: "";
+    display: block;
+    clear: both;
+  }
+  .goods td.wide .mini {
+    float: right;
+    margin: 0 0 4px 12px;
+  }
+  .goods .mini .picture {
+    width: 56px;
+    height: 56px;
+  }
+  .goods .models {
+    margin: 4px 0 0 6px;
+  }
+  .goods .twin-line {
+    clear: both;
+  }
+  .goods .model {
+    margin-inline-start: 16px;
+    background: var(--tint) !important;
+  }
+  .goods .model > td,
+  .goods .model:hover > td {
+    padding: 0 !important;
+    background: transparent !important;
+  }
+}
+
+@media (max-width: 370px) {
+  .topbar {
+    gap: 4px;
+  }
+  .topbar .mode a {
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  .count-line {
+    gap: 7px;
+  }
+  .count-line > input {
+    width: 64px;
+  }
+}
