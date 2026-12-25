@@ -43,7 +43,7 @@ export function addProduct(shopId, p) {
     Math.trunc(Number(p.quantity || 0)), Math.trunc(Number(p.min_quantity || 0)), p.supplier_id || null, p.notes || null,
   );
   const id = Number(r.lastInsertRowid);
-  run("UPDATE products SET online=?, brand=? WHERE id=?", p.online === 0 ? 0 : 1, p.brand || null, id);
+  run("UPDATE products SET online=?, brand=?, about=? WHERE id=?", p.online === 0 ? 0 : 1, p.brand || null, p.about || null, id);
   if (p.tag) setTag(shopId, id, p.tag);
   if (p.photos) setPhotos(shopId, id, p.photos);
   if (p.video) updateCard(shopId, id, "video", checkVideo(shopId, p.video));
@@ -186,7 +186,7 @@ export function logMovement(shopId, productId, delta, reason, refId = null) {
 }
 
 const PRODUCT_FIELDS = ["name", "category", "cost_price", "sell_price", "quantity", "min_quantity", "supplier_id", "notes", "active",
-  "barcode", "track_imei", "image_url", "online", "brand"];
+  "barcode", "track_imei", "image_url", "online", "brand", "about"];
 
 export function updateProduct(shopId, id, patch) {
   const p = getProduct(shopId, id);
