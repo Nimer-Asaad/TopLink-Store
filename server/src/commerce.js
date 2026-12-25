@@ -13,6 +13,10 @@ import { tell } from "./supplier-sync.js";
 db.exec(`
 CREATE TABLE IF NOT EXISTS store_rules(shop INTEGER PRIMARY KEY, rules TEXT NOT NULL, synced INTEGER DEFAULT 0, message TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS store_metrics(shop INTEGER, kind TEXT, label TEXT, hits INTEGER, PRIMARY KEY(shop,kind,label));
+CREATE TABLE IF NOT EXISTS store_daily_metrics (
+  shop INTEGER NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, hits INTEGER NOT NULL,
+  PRIMARY KEY(shop, day, kind)
+);
 CREATE TABLE IF NOT EXISTS store_reviews(shop INTEGER, order_id INTEGER, card TEXT, stars INTEGER, body TEXT, PRIMARY KEY(shop,order_id,card));
 CREATE TABLE IF NOT EXISTS cost_alerts(shop INTEGER, name TEXT, previous REAL, current REAL, changed TEXT DEFAULT CURRENT_TIMESTAMP);
 `);
@@ -177,6 +181,10 @@ export function quote(shop, items, code, area) {
   return { priced, subtotal, net, fee, total: net + fee, discount: subtotal - net, offers: [...applied] };
 }
 export function record(id, kind, label) {
+  if (kind === "visit") {
+    recordDaily(id, kind);
+    return;
+  }
   if (!["view", "add", "miss"].includes(kind) || typeof label !== "string" || !label.trim() || label.length > 70)
     return;
   if (kind === "miss" ? /[\d٠-٩]{7}|[@/:]/.test(label) : !/^(atoz-|ovi-|logix-|p)\d+$/.test(label)) return;
@@ -186,6 +194,34 @@ export function record(id, kind, label) {
     kind,
     label.trim().toLowerCase(),
   );
+  recordDaily(id, kind);
+}
+
+function recordDaily(shop, kind) {
+  run(`INSERT INTO store_daily_metrics VALUES (?, date('now'), ?, 1)
+       ON CONFLICT(shop, day, kind) DO UPDATE SET hits = hits + 1`, shop, kind);
+}
+
+export function storefrontAnalytics(shop) {
+  const days = all(`
+    WITH RECURSIVE dates(day) AS (
+      SELECT date('now', '-29 days')
+      UNION ALL SELECT date(day, '+1 day') FROM dates WHERE day < date('now')
+    ), orders AS (
+      SELECT date(created_at) AS day, count(*) AS orders
+      FROM customer_orders WHERE shop_id = ? AND source = 'website'
+        AND created_at >= date('now', '-29 days') GROUP BY date(created_at)
+    )
+    SELECT dates.day,
+      COALESCE(sum(CASE WHEN kind = 'visit' THEN hits ELSE 0 END), 0) AS visits,
+      COALESCE(sum(CASE WHEN kind = 'view' THEN hits ELSE 0 END), 0) AS views,
+      COALESCE(sum(CASE WHEN kind = 'add' THEN hits ELSE 0 END), 0) AS adds,
+      COALESCE(sum(CASE WHEN kind = 'miss' THEN hits ELSE 0 END), 0) AS misses,
+      COALESCE(orders.orders, 0) AS orders
+    FROM dates LEFT JOIN store_daily_metrics m ON m.shop = ? AND m.day = dates.day
+    LEFT JOIN orders ON orders.day = dates.day GROUP BY dates.day ORDER BY dates.day DESC
+  `, shop, shop);
+  return { days };
 }
 export function review(shop, { card, key, stars, body }) {
   if (

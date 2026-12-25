@@ -11,6 +11,7 @@ import { appear, Banner, BannerProducts, Brands, flyToBasket, WhatsappButton } f
 import { call, canBuy, COPY, money, plain, priceRange, searchText, TAGS, useBasket, type Card, type Catalog, type StoreError } from "./catalog";
 import { Pager } from "./Pager";
 import { ProductDialog } from "./ProductDialog";
+import { CustomerAccount } from "./CustomerAccount";
 
 const PER_PAGE = 24;
 type Account = { to: string; label: string } | null;
@@ -46,6 +47,16 @@ const CardView = memo(function CardView({ card, currency, open }: { card: Card; 
 
 function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<void>; account: Account }) {
   const { shop, cards } = data;
+  useEffect(() => {
+    const key = `store-visit:${shop.id}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      return;
+    }
+    track(shop.id, "visit", "store");
+  }, [shop.id]);
   const basket = useBasket(shop.id);
   const [fav,favorite]=useIds("favorites:"+shop.id),[recent,remember]=useIds("recent:"+shop.id),[compare,versus]=useIds("compare:"+shop.id);
   const [panel,show]=useState("");
@@ -55,6 +66,7 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
   const wanted = useDeferredValue(q);
   // القسم والصفحة والمنتج المفتوح بالرابط: زر الرجوع بيرجّع خطوة، والرابط بينبعت لأي حدا
   const [params] = useSearchParams();
+  const [showAccount, setShowAccount] = useState(params.has("account"));
   const category = params.get("c") ?? "";
   const sub = params.get("s") ?? "";
   const code = params.get("p");
@@ -130,7 +142,8 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
     const card = cards.find((entry) => entry.id === id && entry.items.some(canBuy));
     return card ? [card] : [];
   }).slice(0, 4);
-  const heroProducts = categories.slice(0, 4).flatMap((name) => {
+  const selectedBanner = (shop.banner?.products ?? []).flatMap(id => cards.find(c => c.id === id && c.image && c.items.some(canBuy)) ?? []);
+  const heroProducts = selectedBanner.length ? selectedBanner : categories.slice(0, 4).flatMap((name) => {
     const card = cards.find((entry) => entry.category === name && entry.image && entry.items.some(canBuy));
     return card ? [card] : [];
   });
@@ -142,7 +155,9 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
           <img className="logo" src="/mark.png" alt="" /><b className="name">{shop.name}</b>
           <span className="spacer" />
           <div className="store-shortcuts">
-            {account && <Link to={account.to} aria-label={account.label} title={account.label}><UserRound size={22} /></Link>}
+            {account?.to === ADMIN.to
+              ? <Link to={account.to} aria-label={account.label} title={account.label}><UserRound size={22} /></Link>
+              : <button onClick={() => setShowAccount(true)} aria-label="حساب الزبون" title="حساب الزبون"><UserRound size={22} /></button>}
             <button type="button" aria-label={`المفضلة، ${fav.length} منتج`} title="المفضلة" onClick={() => show("المفضلة")}><Heart size={22} /></button>
             <button className="basket" aria-label={`السلة، ${pieces} قطعة`} title="السلة" onClick={() => setShowBasket(true)}>
               <ShoppingCart size={22} /><span className="count" aria-hidden="true">{pieces}</span>
@@ -261,6 +276,10 @@ function Shop({ data, reload, account }: { data: Catalog; reload: () => Promise<
       )}
       {shop.whatsapp && <WhatsappButton phone={shop.whatsapp} />}
       {showBasket && <BasketDialog shop={shop} lines={lines} basket={basket} reload={reload} onClose={() => setShowBasket(false)} />}
+      {showAccount && <CustomerAccount shop={shop.id} googleError={params.get("account") === "error"} close={() => {
+        setShowAccount(false);
+        if (params.has("account")) go({ account: "" }, true);
+      }} />}
     </div>
   );
 }

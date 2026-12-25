@@ -9,6 +9,9 @@ import Inventory from "./pages/Inventory";
 import Bot from "./pages/Bot";
 import Settings from "./pages/Settings";
 import Orders from "./pages/Orders";
+import StoreAnalytics from "./pages/StoreAnalytics";
+import StoreBanner from "./pages/StoreBanner";
+import StoreAccounts from "./pages/StoreAccounts";
 import { StoreFront } from "./store/Store";
 import Operations, { UndoBar } from "./pages/Operations";
 import { WaitingPayments } from "./WaitingPayments";
@@ -18,6 +21,7 @@ import { useWantedCount } from "./till/useWanted";
 const NAV = [
   ["/", Home, "الرئيسية"], ["/orders", ShoppingBag, "الطلبات"], ["/bot", Robot, "محادثات البوت"], ["/products", Package, "المنتجات"], ["/accounts", HandCoins, "حسابات الموردين"], ["/reports", BarChart3, "التقارير"], ["/history", History, "سجل العمليات"], ["/settings", Gear, "الإعدادات"],
 ] as const;
+const ANALYTICS = ["/store-analytics", BarChart3, "إحصائيات المتجر"] as const;
 // شاشات المحل بتنزل لحالها، مشان ما تثقّل المتجر على الزبون
 const Till = lazy(() => import("./till/Till"));
 const Repairs = lazy(() => import("./till/Repairs"));
@@ -98,7 +102,7 @@ export default function App() {
       <aside className={open ? "open" : ""}>
         <div className="brand"><img src="/mark.png" alt=""/> {me.shop.name}</div>
         <nav>
-          {(inShop ? SHOP_NAV : NAV).map(([to, Icon, label]) => (
+          {(inShop ? SHOP_NAV : [...NAV, ANALYTICS, ["/store-banner", Shop, "إدارة البانر"] as const, ["/store-accounts", Users, "حسابات الزبائن"] as const]).map(([to, Icon, label]) => (
             <NavLink key={to} to={to} end={to === "/" || to === "/shop"} onClick={() => setOpen(false)}>
               <Icon size={20}/> {label}{to==="/orders"&&pending>0&&<span className="count">{pending}</span>}{to==="/shop/wanted"&&missing>0&&<span className="count">{missing}</span>}
             </NavLink>
@@ -132,6 +136,9 @@ export default function App() {
           <Route path="/shop/wanted" element={<WantedPage />} />
           <Route path="/shop/history" element={<ShopHistory />} />
           <Route path="/reports" element={<OnlineReport />} />
+          <Route path="/store-analytics" element={<StoreAnalytics />} />
+          <Route path="/store-banner" element={<StoreBanner />} />
+          <Route path="/store-accounts" element={<StoreAccounts />} />
           <Route path="/accounts" element={<OnlineAccounts />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/shop" element={<Till />} />

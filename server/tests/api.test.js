@@ -31,6 +31,40 @@ test("بدون مفتاح: 401", async () => {
   assert.equal(res.status, 401);
 });
 
+test("حساب الزبون منفصل عن المالك، والإيقاف يلغي الجلسة", async () => {
+  await api("PATCH", "/shop", { catalog_enabled: 1 });
+  const prefix = "/public/customer/";
+  const body = { name: "متسوق", email: "customer@example.test", password: "test-password-123" };
+  const request = (action, values, headers = {}) => fetch(base + prefix + action + "/" + shop.id, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: new URL(base).origin, ...headers },
+    body: JSON.stringify(values),
+  });
+  const rejected = await request("register", body, { Origin: "https://other.example" });
+  assert.equal(rejected.status, 403);
+  const created = await request("register", body);
+  assert.equal(created.status, 200);
+  const cookie = created.headers.get("set-cookie").split(";")[0];
+  const status = async () => (await fetch(base + prefix + "status/" + shop.id, { headers: { cookie } })).json();
+  assert.equal((await status()).account.email, body.email);
+  assert.equal((await fetch(base + "/store-accounts", { headers: { cookie } })).status, 401);
+  const [account] = await api("GET", "/store-accounts");
+  assert.equal(account.email, body.email);
+  assert.equal(account.password, undefined);
+  await api("POST", "/store-accounts/" + account.id, { active: false });
+  assert.equal((await status()).account, null);
+  assert.equal((await request("login", body)).status, 401);
+  await api("POST", "/store-accounts/" + account.id, { active: true });
+  assert.equal((await request("login", body)).status, 200);
+  const stats = await api("GET", "/store-analytics");
+  assert.equal(stats.days.length, 30);
+  const banner = await api("POST", "/store-banner", { products: [], seconds: 8 });
+  assert.equal(banner.seconds, 8);
+  const catalog = await (await fetch(base + "/public/catalog/" + shop.id)).json();
+  assert.equal(catalog.shop.banner.seconds, 8);
+  await api("PATCH", "/shop", { catalog_enabled: 0 });
+});
+
 test("منتج بباركود → بيعة بدين → دفعة → تقرير", async () => {
   const p = await api("POST", "/products", { name: "سماعة", barcode: "6291234", cost_price: 30, sell_price: 60, quantity: 5, min_quantity: 1 });
   const byCode = await api("GET", "/products/barcode/6291234");

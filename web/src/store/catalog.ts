@@ -17,6 +17,7 @@ export const COPY = "كوبي ون، مش أصلي";
 export interface Offers {best:string[];free:number;category:string;sale:number;expires:number;pairA:string;pairB:string;bundle:number;coupon:boolean}
 export interface Shop {
   offers?: Offers;
+  banner?: { products: string[]; seconds: number };
   id: number; name: string; currency: string; whatsapp: string | null; contact: string | null; hours: string | null; areas: { name: string; fee: number; when: string | null }[];
 }
 export interface Catalog { shop: Shop; cards: Card[] }

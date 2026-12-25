@@ -1,9 +1,11 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
-import {connect,disconnect,dashboard as offersPage,moderate,saveRules,seenAlerts,sync} from "./commerce.js";
+import {connect,disconnect,dashboard as offersPage,moderate,saveRules,seenAlerts,storefrontAnalytics,sync} from "./commerce.js";
 import { connectLogix, decideLogix, disconnectLogix, logixStatus, refreshLogix } from "./logix-sync.js";
 import { connectOvi, decideOvi, disconnectOvi, oviStatus, refreshOvi } from "./ovi-sync.js";
 import { publicRoutes, savePhoto, saveProduct } from "./storefront.js";
+import { bannerSettings, openShop, readCatalog, saveBanner } from "./store.js";
+import { customerRoutes, listStorefrontAccounts, setStorefrontAccountActive } from "./customer-auth.js";
 import { priceHistory, savePrice } from "./business/prices.js";
 import { profitShare } from "./business/share.js";
 import express from "express";
@@ -86,6 +88,7 @@ function authorizeOwner(shop,req,next) {
 const today = (shop) => localDate(shop.timezone);
 export function apiRouter() {
   const r = express.Router();
+  customerRoutes(r, openShop);
   publicRoutes(r);
   r.use(express.json({ limit: "2mb" }), auth);
 
@@ -94,6 +97,14 @@ export function apiRouter() {
     shop: publicShop(req.shop), repair_statuses: REPAIR_STATUS, service_categories: SERVICE_CATEGORIES, service_plans:SERVICE_PLANS,
   })));
   r.get("/commerce",wrap(req=>dashboard(req.shop.id)));
+  r.get("/store-analytics", wrap(req => storefrontAnalytics(req.shop.id)));
+  r.get("/store-accounts", wrap(req => listStorefrontAccounts(req.shop.id)));
+  r.post("/store-accounts/:id", wrap(req => setStorefrontAccountActive(req.shop.id, Number(req.params.id), req.body.active)));
+  r.get("/store-banner", wrap(req => ({
+    ...bannerSettings(req.shop.id),
+    options: readCatalog(req.shop.id).filter(c => c.image).map(({ id, name }) => ({ id, name })),
+  })));
+  r.post("/store-banner", wrap(req => saveBanner(req.shop.id, req.body)));
   r.post("/commerce",wrap(req=>{saveRules(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.post("/commerce/reviews",wrap(req=>{moderate(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.post("/commerce/alerts-seen",wrap(req=>{seenAlerts(req.shop.id,req.body.last);return dashboard(req.shop.id)}));

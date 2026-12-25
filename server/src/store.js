@@ -26,6 +26,28 @@ const WINDOW = 15 * 60_000;
 const agorot = (price) => Math.round(price * 100);
 
 /** المحل المنشور: رقم محدد، أو محل السيرفر، أو أول محل ناشر متجره */
+export function bannerSettings(id) {
+  run(`CREATE TABLE IF NOT EXISTS store_banner (
+    shop_id INTEGER PRIMARY KEY REFERENCES shops(id), products TEXT NOT NULL, seconds INTEGER NOT NULL
+  )`);
+  const saved = one("SELECT products, seconds FROM store_banner WHERE shop_id = ?", id);
+  return saved ? { products: JSON.parse(saved.products), seconds: saved.seconds } : { products: [], seconds: 5 };
+}
+
+export function saveBanner(id, { products, seconds }) {
+  bannerSettings(id);
+  if (!Number.isInteger(seconds) || seconds < 3 || seconds > 20 ||
+      !Array.isArray(products) || products.length > 3 || new Set(products).size !== products.length) {
+    throw new Error("اختر حتى ٣ منتجات وسرعة من ٣ إلى ٢٠ ثانية");
+  }
+  const allowed = new Set(readCatalog(id).filter((card) => card.image).map((card) => card.id));
+  if (products.some((p) => !allowed.has(p))) throw new Error("اختَر منتجات ظاهرة إلها صور");
+  run(`INSERT INTO store_banner VALUES (?, ?, ?) ON CONFLICT(shop_id)
+    DO UPDATE SET products = excluded.products, seconds = excluded.seconds`,
+    id, JSON.stringify(products), seconds);
+  return bannerSettings(id);
+}
+
 export function openShop(id) {
   const shop = one(
     `SELECT id, name, currency, COALESCE(NULLIF(store_whatsapp,''), receipt_phone) AS whatsapp, store_contact AS contact,
@@ -180,7 +202,7 @@ export function storeRoutes(router) {
   const catalog = (req, res) => {
     const shop = openShop(req.params.id);
     if (!shop) return closed(res);
-    fresh(res).json({ shop:{...shop,offers:offers(shop.id)}, cards: readCatalog(shop.id) });
+    fresh(res).json({ shop:{...shop,offers:offers(shop.id),banner: bannerSettings(shop.id)}, cards: readCatalog(shop.id) });
   };
   router.get("/public/shop", (_req, res) => {
     const shop = openShop();

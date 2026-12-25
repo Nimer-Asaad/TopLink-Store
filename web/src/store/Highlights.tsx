@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight, MessageCircle } from "lucide-react";
 import { Picture } from "../Media";
 import { canBuy, money, priceRange, TAGS, type Card, type Shop } from "./catalog";
 
-const TURN = 5000;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Slide { key: string; image?: ReactNode; label?: string; title: string; text: string; fees?: Shop["areas"]; action: string; go: () => void }
@@ -54,11 +53,12 @@ export function Banner({ cards, categories, shop, open, choose, intro }: { cards
   ];
   const count = slides.length + 1;
   const now = at % count;
+  const cadence = (shop.banner?.seconds ?? 5) * 1000;
   useEffect(() => {
     if (held || count < 2 || calm()) return;
-    const timer = setInterval(() => { if (!document.hidden) setAt((n) => (n + 1) % count); }, TURN);
+    const timer = setInterval(() => { if (!document.hidden) setAt((n) => (n + 1) % count); }, cadence);
     return () => clearInterval(timer);
-  }, [held, count, at]);
+  }, [held, count, at, cadence]);
   const slide = slides[now - 1];
   const move = (by: number) => setAt((now + by + count) % count);
   return (
