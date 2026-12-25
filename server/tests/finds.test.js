@@ -20,7 +20,8 @@ const { savePhoto } = await import("../src/storefront.js");
 
 const shop = createShop({ name: "صور", owner_phone: "970599000020" }).id;
 fs.mkdirSync(config.imagesDir, { recursive: true });
-const color = async (file, background) => { fs.writeFileSync(path.join(config.imagesDir, file), await sharp({ create: { width: 300, height: 300, channels: 3, background } }).jpeg().toBuffer()); return "/api/images/" + file; };
+// شكل مختلف لكل لون، لأنه الصور المتشابهة بتنشال
+const color = async (file, fill) => { fs.writeFileSync(path.join(config.imagesDir, file), await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#fff"/><circle cx="${fill === "red" ? 60 : 220}" cy="150" r="60" fill="${fill}"/></svg>`)).jpeg().toBuffer()); return "/api/images/" + file; };
 const red = await color("red.jpg", "red"), blue = await color("blue.jpg", "blue");
 const add = (name, more) => addProduct(shop, { name, sell_price: 10, quantity: 1, online: 0, ...more }).id;
 
@@ -86,6 +87,19 @@ test("ما بيقترح يغيّر اللي حطه صاحب المحل، وصو�
   assert.equal(getProduct(shop, id).about, null);
   updateProduct(shop, id, { about: "شرحي" });
   assert.equal(startSweep(shop).queued, 0);
+});
+
+test("شاشة 5G لاسم ما بيحدد: للتوضيح بس، والصورة المكررة بتنشال", async () => {
+  const id = add("شاشه سامسونج a14"), copy = await sharp(path.join(config.imagesDir, "red.jpg")).resize(200).jpeg({ quality: 50 }).toBuffer();
+  fs.writeFileSync(path.join(config.imagesDir, "copy.jpg"), copy);
+  add("شاشه samsung a14 lcd", { image_url: red, about: "x" });
+  add("شاشه a14 سامسونج اصلي", { image_url: "/api/images/copy.jpg", about: "x" });
+  askFind(shop, id);
+  reply = (body) => ({ pictures: body.contents[0].parts.filter((p) => p.inlineData).map((_, n) => ({ n, seen: "A14 5G", fit: "exact" })), about: "شاشة بديلة." });
+  await work();
+  assert.deepEqual(findOf(shop, id).pictures.map((p) => p.fit), ["kind"]);
+  run("DELETE FROM product_finds WHERE product_id = ?", id);
+  updateProduct(shop, id, { active: 0 });
 });
 
 test("صورة للتوضيح: بينقترح بس لو لقينا المنتج نفسه", async () => {

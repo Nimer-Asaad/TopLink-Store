@@ -55,13 +55,16 @@ function FindCard({ find: f, last, onAnswer }: { find: Find; last: boolean; onAn
   const { busy, error, act } = useAction();
   // صورة صاحب المحل ما بتتبدّل إلا إذا هو اختار
   const [picked, setPicked] = useState<number[]>(() => (f.pictures.length && (!pictured(f) || (f.why !== "ask" && !f.image_url!.startsWith("/api/product-photo/"))) ? [0] : []));
-  const [about, setAbout] = useState(f.about ?? "");
+  // الشرح اللي عنده بضل، والمقترح بيبين جنبه. وإذا لقينا صورة المنتج نفسه، "الصورة للتوضيح" ما بقى إلها لزوم
+  const old = f.old_about ?? "";
+  const [about, setAbout] = useState(() => (!old ? f.about ?? "" : f.why !== "ask" && f.pictures[0]?.fit === "exact" ? old.replace(/ ?الصورة للتوضيح[^.]*\./, "").trim() : old));
+  const changed = !!about.trim() && about.trim() !== old;
   const main = f.pictures[picked[0]];
   const top = useRef<HTMLElement>(null);
   // المنتج اللي بعده بيبلّش من فوق
   useEffect(() => top.current?.closest(".modal")?.scrollTo(0, 0), []);
   const toggle = (i: number) => setPicked(picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i]);
-  const approve = () => act(async () => { await api.post(`/finds/${f.id}/approve`, { pictures: picked, about }); toast("✅ انحفظ"); onAnswer(true); });
+  const approve = () => act(async () => { await api.post(`/finds/${f.id}/approve`, { pictures: picked, about: changed ? about : "" }); toast("✅ انحفظ"); onAnswer(true); });
   const skip = () => act(async () => { await api.post(`/finds/${f.id}/skip`, {}); onAnswer(true); });
   return (
     <>
@@ -83,9 +86,10 @@ function FindCard({ find: f, last, onAnswer }: { find: Find; last: boolean; onAn
         </div>
       </>}
       <label className="field"><span>الشرح (بتقدر تعدّله، وإذا فضّيته بضل القديم)</span><textarea rows={4} value={about} onChange={(e) => setAbout(e.target.value)} /></label>
+      {old && f.about && f.about !== about && <p className="muted">شرح مقترح: <bdi>{f.about}</bdi> <button type="button" onClick={() => setAbout(f.about!)}>حطه بداله</button></p>}
       <ErrorBox error={error} />
       <div className="toolbar">
-        <button className="primary" disabled={busy || (!picked.length && !about.trim())} onClick={approve}>موافق، احفظ</button>
+        <button className="primary" disabled={busy || (!picked.length && !changed)} onClick={approve}>موافق، احفظ</button>
         <button className="danger" disabled={busy} onClick={skip}>ما بدي إياهم</button>
         <button className="ghost" disabled={busy} onClick={() => onAnswer(false)}>{last ? "بعدين" : "بعدين، اللي بعده"}</button>
       </div>

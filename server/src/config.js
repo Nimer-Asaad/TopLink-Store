@@ -24,7 +24,7 @@ export const config = {
   matchDaily: Number(env("MATCH_DAILY", 30)), // أكثر عدد طلبات باليوم
   // صور وشرح للمنتجات (business/finds.js): بنفس مفتاح المقارنة. البحث بالنت بمفتاح Tavily، وبدونه بيدوّر بصورنا وصور الموردين بس
   searchKey: env("PICTURE_SEARCH_KEY", ""),
-  findDaily: Number(env("FIND_DAILY", 60)), // طلبات الذكاء باليوم
+  findDaily: Number(env("FIND_DAILY", 100)), // طلبات الذكاء باليوم
   findMonthly: Number(env("FIND_MONTHLY", 300)), // عمليات البحث بالشهر
 
   // Claude
