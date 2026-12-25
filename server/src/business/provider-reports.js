@@ -17,8 +17,8 @@ const figure = (v) => {
 };
 const label = (v, max = 200) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
-/** قراءة كاملة لفترة، أو خبر إنه الموقع مسكّر أو طلّعنا. القراءة الغلط ما بتحفظ إشي. */
-export function saveProviderReport(shopId, { provider, from, to, balance, ops, problem }) {
+/** bills = القراءة فيها فواتير تيلي لينك كمان (ref بيبلّش بـ bill-). قراءة كاملة لفترة، أو خبر إنه الموقع مسكّر أو طلّعنا. القراءة الغلط ما بتحفظ إشي. */
+export function saveProviderReport(shopId, { provider, from, to, balance, ops, bills, problem }) {
   if (!PROVIDERS.has(provider)) throw new Error("موقع غير معروف");
   if (problem) {
     if (!PROBLEMS.has(problem)) throw new Error("حالة غير معروفة");
@@ -39,8 +39,8 @@ export function saveProviderReport(shopId, { provider, from, to, balance, ops, p
   const last = to < today ? to : today, seen = new Set(rows.map((r) => r[2]));
   return tx(() => {
     // عملية كانت بالتقرير لازم تضل فيه، حتى لو صارت ملغية
-    const missing = all("SELECT ref FROM provider_ops WHERE shop_id = ? AND provider = ? AND at >= ? AND at <= ?", shopId, provider, from, to + " 99").filter((o) => !seen.has(o.ref)).length;
-    for (let d = from; d <= last; d = new Date(Date.parse(d + "T12:00:00Z") + 86_400_000).toISOString().slice(0, 10)) run("INSERT OR IGNORE INTO provider_days (shop_id, provider, day) VALUES (?,?,?)", shopId, provider, d);
+    const missing = all("SELECT ref FROM provider_ops WHERE shop_id = ? AND provider = ? AND at >= ? AND at <= ?", shopId, provider, from, to + " 99").filter((o) => !seen.has(o.ref) && (bills || !o.ref.startsWith("bill-"))).length;
+    for (let d = from; d <= last; d = new Date(Date.parse(d + "T12:00:00Z") + 86_400_000).toISOString().slice(0, 10)) run("INSERT INTO provider_days (shop_id, provider, day, bills) VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET bills = MAX(bills, excluded.bills)", shopId, provider, d, Number(bills === true));
     for (const r of rows) {
       run(`INSERT INTO provider_ops (shop_id, provider, ref, at, name, amount, cost, profit, phone, status, balance_after, here) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT DO UPDATE SET at = excluded.at, name = excluded.name, amount = excluded.amount, cost = excluded.cost, profit = excluded.profit,
