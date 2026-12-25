@@ -62,7 +62,7 @@ function FindCard({ find: f, last, onAnswer }: { find: Find; last: boolean; onAn
   const main = f.pictures[picked[0]];
   const top = useRef<HTMLElement>(null);
   // المنتج اللي بعده بيبلّش من فوق
-  useEffect(() => top.current?.closest(".modal")?.scrollTo(0, 0), []);
+  useEffect(() => { top.current?.closest(".modal")?.scrollTo(0, 0); }, []);
   const toggle = (i: number) => setPicked(picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i]);
   const approve = () => act(async () => { await api.post(`/finds/${f.id}/approve`, { pictures: picked, about: changed ? about : "" }); toast("✅ انحفظ"); onAnswer(true); });
   const skip = () => act(async () => { await api.post(`/finds/${f.id}/skip`, {}); onAnswer(true); });
