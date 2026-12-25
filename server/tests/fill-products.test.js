@@ -25,7 +25,7 @@ const add = (name, more) => addProduct(shop.id, { name, sell_price: 10, quantity
 test("بيعبّي الفاضي بس، وبيرجع", () => {
   const a = add("كيبل"), b = add("سماعة", { image_url: "/api/images/mine.webp" }), c = add("شاشة"), d = add("حماية  شاشة");
   const list = [
-    { id: a, name: "كيبل", image: "atoz-1.webp", about: "كيبل شحن" }, { id: b, name: "سماعة", image: "shop-2.webp", about: "سماعة سلكية" },
+    { id: a, name: "كيبل", image: "atoz-1.webp", about: "كيبل شحن", notes: "للفرز" }, { id: b, name: "سماعة", image: "shop-2.webp", about: "سماعة سلكية" },
     { id: c, name: "اسم قديم", image: "shop-2.webp", about: "x" }, { id: d, name: "حماية شاشة", image: "shop-2.webp" }, { id: 9999, name: "راح", about: "x" },
   ];
   const want = { pictures: 2, texts: 2, gone: 1, renamed: 1, kept: 0 };
@@ -40,6 +40,7 @@ test("بيعبّي الفاضي بس، وبيرجع", () => {
   assert.equal(getProduct(shop.id, c).about, null);
   assert.equal(getProduct(shop.id, d).image_url, "/api/images/shop-2.webp");
   assert.ok(fs.existsSync(path.join(imagesDir, "shop-2.webp")));
+  assert.equal(getProduct(shop.id, a).notes, "للفرز");
   assert.equal(getProduct(shop.id, a).online, 0);
 
   undo(shop.id, operations(shop.id)[0].id);
