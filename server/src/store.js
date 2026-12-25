@@ -32,10 +32,12 @@ export function openShop(id) {
   return { ...rest, areas: parseAreas(delivery_areas).map((a) => ({ name: a.name, fee: agorot(a.fee), when: a.when })) };
 }
 
+const publicPhoto = (url) => url.replace("/api/product-photo/", "/api/public/photo/");
+
 /** كل كرت = منتج مع ألوانه وموديلاته. الأسعار بالأغورة مشان الجمع يطلع مزبوط. */
 export function readCatalog(shopId) {
   const rows = all(
-    `SELECT p.id, p.name, p.category, p.brand, p.sell_price, p.tag,
+    `SELECT p.id, p.name, p.category, p.brand, p.sell_price, p.tag, p.photos,
        CASE WHEN p.image_url LIKE '/api/product-photo/%' THEN replace(p.image_url, '/api/product-photo/', '/api/public/photo/')
          WHEN p.image_url LIKE 'https://%' OR p.image_url LIKE '/api/images/%' THEN p.image_url END AS image,
        (p.stopped = 0 AND (p.quantity > 0 OR IFNULL(s.listed AND s.available, 0))) AS available,
@@ -58,10 +60,16 @@ export function readCatalog(shopId) {
       cards.set(id, card);
     }
     card.tag ??= r.tag;
+    if (r.photos) card.photos ??= JSON.parse(r.photos).map(publicPhoto);
     card.items.push({
       id: r.code || `p${r.id}`, price: r.sell_price > 0 ? agorot(r.sell_price) : null, image: r.image,
       available: !!r.available, choice: r.choice ? JSON.parse(r.choice) : [],
     });
+  }
+  // صورة صاحب المتجر لكل الموديلات بتطلع كمان بالقائمة بدل صورة المورد
+  for (const c of cards.values()) {
+    const [first] = c.items;
+    if (first.image?.startsWith("/api/public/photo/") && c.items.every((i) => i.image === first.image)) c.image = first.image;
   }
   return [...cards.values()];
 }

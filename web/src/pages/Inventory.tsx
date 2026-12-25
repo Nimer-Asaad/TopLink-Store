@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft, Trash2 } from "lucide-react";
 import { Skeleton } from "../ui";
 import { CleanSwitch, Upload, Picture, useClean } from "../Media";
 import { useShop } from "../shop";
@@ -14,6 +14,8 @@ import { brandOf, kindOf, tally } from "../store/facets";
 import { ErrorBox, Field, Modal, num, toast, useForm, useLoad, useMoney } from "../ui";
 
 const PER_PAGE = 50;
+/** الرئيسية و10 زيادة، نفس حد السيرفر */
+const MAX_PHOTOS = 11;
 /** التوفر بالترتيب اللي بتظهر فيه الأزرار */
 const STATES = ["موجودة عندك", "خلصانة", "بمستودع الشركة", "إنت علّمتها غير متوفرة"];
 const ALL = { supplier: "", brand: "", category: "", kind: "", state: "" };
@@ -25,7 +27,10 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
     brand:product.brand||"", name: product.name, category: product.category || "",
     cost_price: String(product.cost_price), sell_price: String(product.sell_price), quantity: String(product.quantity), notes: product.notes || "", supplier: product.supplier || "", scan_code: product.scan_code || "",
   } : EMPTY);
-  const [image,setImage]=useState(product?.image_url||"");
+  // أول صورة هي الرئيسية
+  const [images,setImages]=useState<string[]>(()=>[...new Set([product?.image_url||"",...(product?.photos??[])])].filter(Boolean));
+  const [everyModel,setEveryModel]=useState(false);
+  const models=product?.choices??1;
   const [online,setOnline]=useState(product?product.online!==0:!shop);
   const [tag,setTag]=useState(product?.tag||"");
   const [uploading,setUploading]=useState(false);
@@ -36,7 +41,7 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
   const suppliers = useLoad(() => api.get<{ id: number; name: string }[]>("/suppliers"), []);
   const save = async () => {
     const body = {
-      image_url:image||null, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
+      image_url:images[0]||null, photos:images.slice(1), image_for_all:everyModel, online:Number(online), tag:tag||null, brand:v.brand||null, name: v.name, category: v.category || null, cost_price: num(v.cost_price) ?? 0,
       sell_price: num(v.sell_price) ?? 0, quantity: num(v.quantity) ?? 0, notes: v.notes || null, scan_code: v.scan_code,
       ...(imported ? {} : { supplier: v.supplier }),
     };
@@ -50,10 +55,19 @@ function ProductForm({ product, shop, onDone }: { product?: Product; shop?: bool
       <div className="form">
         <Field label="الاسم *"><input {...bind("name")} autoFocus /></Field>
         <Field label="الماركة"><input {...bind("brand")}/></Field>
-        <Field label="صورة المنتج"><Upload clean={clean.on} onBusy={setUploading} onPhoto={setImage}/></Field>
+        <Field label={`صور المنتج (${images.length} من ${MAX_PHOTOS})`}>
+          {images.length<MAX_PHOTOS?<Upload many={MAX_PHOTOS-images.length} clean={clean.on} onBusy={setUploading} onPhoto={async(photo)=>{const {url}=await api.post<{url:string}>("/photos",{photo});setImages((old)=>[...old,url]);}}/>:<span className="muted">وصلت أكثر إشي. احذف صورة مشان تضيف غيرها.</span>}
+        </Field>
         <CleanSwitch {...clean} />
         {uploading&&<p className="muted">بجهّز الصورة...</p>}
-        {image&&<div><Picture url={image}/><button onClick={()=>setImage("")}>إزالة الصورة</button></div>}
+        {!!images.length&&<div className="my-photos">
+          {images.map((url,i)=><div key={url} className={i?"":"main"}>
+            <Picture url={url}/>
+            {i?<button type="button" onClick={()=>setImages([url,...images.filter((x)=>x!==url)])}>خليها الرئيسية</button>:<b>الرئيسية</b>}
+            <button type="button" className="ghost" aria-label={`حذف صورة ${i+1}`} disabled={uploading} onClick={()=>setImages(images.filter((x)=>x!==url))}><Trash2 size={16}/></button>
+          </div>)}
+        </div>}
+        {models>1&&!!images.length&&<label><input type="checkbox" checked={everyModel} onChange={e=>setEveryModel(e.target.checked)}/> الصورة الرئيسية لكل الموديلات الـ{models} <small className="muted">الصور الزيادة بتبين مع كل الموديلات.</small></label>}
         <label><input type="checkbox" checked={online} onChange={e=>setOnline(e.target.checked)}/> اعرضه بالمتجر</label>
         <Field label="شارة بالمتجر (بتنحط على كل ألوان وموديلات المنتج)"><select value={tag} onChange={e=>setTag(e.target.value as typeof tag)}>
           <option value="">بدون</option>{Object.entries(TAGS).map(([k,label])=><option key={k} value={k}>{label}</option>)}

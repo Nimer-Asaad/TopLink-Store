@@ -26,6 +26,8 @@ type Rules = {
 };
 type Stats = {
   linked: boolean;
+  /** الحساب محفوظ، فبندخل لحالنا كل ليلة */
+  saved: boolean;
   running: boolean;
   synced: number;
   message: string;
@@ -75,7 +77,9 @@ export function Commerce({ id }: { id: number }) {
       if (!path) edit(s.rules);
       toast(
         path === "/connect"
-          ? "تم تجديد جلسة AtoZ"
+          ? "انحفظ حساب AtoZ"
+          : path === "/disconnect"
+            ? "انحذف حساب AtoZ وتوقف تحديثه"
           : path === "/reviews"
             ? "تم"
             : path
@@ -112,7 +116,7 @@ export function Commerce({ id }: { id: number }) {
       <div className="card">
         <h2>مزامنة AtoZ</h2>
         <p>
-          {stats.linked ? "جلسة محفوظة" : "الحساب غير مربوط"} ·{" "}
+          {stats.saved ? "الحساب محفوظ" : stats.linked ? "دخول مؤقت بيخلص بعد 24 ساعة" : "الحساب غير مربوط"} ·{" "}
           {stats.running ? "المزامنة جارية…" : stats.rules.sync ? "تحديث تلقائي كل يوم الساعة 12 بالليل" : "المزامنة متوقفة"}
         </p>
         <p>آخر نجاح {stats.synced ? new Date(stats.synced).toLocaleString("ar-EG") : "—"}</p>
@@ -123,8 +127,11 @@ export function Commerce({ id }: { id: number }) {
           تتحدث الأسعار والتوفر والمنتجات الجديدة تلقائياً. الأسعار المعدّلة يدوياً محفوظة. لتحديثها قبل
           الليل اضغط «مزامنة الآن».
         </p>
-        <details key={String(stats.message?.includes("جدّد"))} open={!!stats.message?.includes("جدّد")}>
-          <summary>{stats.linked ? "تجديد جلسة AtoZ" : "ربط حساب الجملة"}</summary>
+        {stats.linked && !stats.saved && (
+          <p className="notice">اكتب رقم حساب الجملة وكلمة السر تحت مرة وحدة، وبعدها المتجر بيدخل ويتحدّث لحاله كل ليلة.</p>
+        )}
+        <details key={String(!stats.saved || stats.message?.includes("جدّد"))} open={!stats.saved || !!stats.message?.includes("جدّد")}>
+          <summary>{stats.saved ? "تغيير حساب AtoZ" : "ربط حساب الجملة"}</summary>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -142,8 +149,8 @@ export function Commerce({ id }: { id: number }) {
                 <input required type="password" name="password" autoComplete="off" />
               </Field>
             </div>
-            <p>بنحفظ رمز الجلسة فقط. بعد نجاح الدخول، تبدأ المزامنة إذا كانت مفعّلة.</p>
-            <button disabled={busy || stats.running}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول وتجديد الجلسة"}</button>
+            <p>الرقم وكلمة السر بينحفظوا على سيرفر المتجر بس، مشان يدخل لحاله كل ليلة. بعد نجاح الدخول بتبدأ المزامنة إذا كانت مفعّلة.</p>
+            <button disabled={busy || stats.running}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول وحفظ الحساب"}</button>
           </form>
         </details>
         <label>
@@ -154,6 +161,11 @@ export function Commerce({ id }: { id: number }) {
           <button disabled={!stats.rules.sync || stats.running || busy} onClick={() => post("/sync")}>
             مزامنة الآن
           </button>
+          {stats.saved && (
+            <button disabled={stats.running || busy} onClick={() => confirm("إيقاف تحديث AtoZ وحذف الحساب المحفوظ؟ المنتجات تبقى في المتجر.") && post("/disconnect", {})}>
+              فك الحساب
+            </button>
+          )}
           {save}
         </div>
         {err && <p className="error">{err}</p>}

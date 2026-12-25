@@ -13,6 +13,8 @@ export interface Me {
 export interface Product {
   /** card = المنتج اللي الصنف منه، وchoices كم صنف فيه، وmodel اللون أو الموديل */
   card: string; card_name: string; model: string;
+  /** صور زيادة، نفسها لكل الموديلات */
+  photos: string[];
   supplier: string | null; choices: number; stopped: number; supplied: number | null; site_price: number | null; image_url: string | null; online: number; tag: "new" | "sale" | null; brand: string | null;
   /** scan_code = باركود السكانر، وheld = محجوز لطلبات أونلاين (مش محسوب بالكمية) */
   scan_code: string | null; held: number;

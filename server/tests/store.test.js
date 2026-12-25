@@ -519,3 +519,36 @@ test("تاريخ الطلبات بتوقيت المحل، والمفتوح بي�
   assert.equal((await fetch(base + "/customer-orders?board=1&from=x", { headers: H })).status, 400);
   for (const o of old) set(o.id, o.status, o.updated_at);
 });
+
+test("صور زيادة من صاحب المتجر: للمنتج كله، وتحديث المورد ما بيلمسها", async () => {
+  const jpeg = (n) => "data:image/jpeg;base64," + Buffer.from([255, 216, n]).toString("base64");
+  const up = async (n) => (await owner("POST", "/photos", { photo: jpeg(n) })).url;
+  const [one1, two] = [await up(1), await up(2)];
+  const pub = (url) => fetch(base + url.replace("/api/product-photo/", "/public/photo/"));
+  assert.equal((await pub(one1)).status, 404, "قبل ما تنحط على منتج");
+  await assert.rejects(owner("POST", "/photos", { photo: "data:image/png;base64,AAAA" }));
+
+  const rows = all("SELECT product_id AS id, card_id FROM store_items WHERE card_id = (SELECT card_id FROM store_items WHERE listed = 1 GROUP BY card_id HAVING COUNT(*) > 1 LIMIT 1)");
+  assert.ok(rows.length > 1);
+  await owner("PATCH", "/products/" + rows[0].id, { photos: [one1, two] });
+  const seen = async (id) => (await owner("GET", "/products?limit=-1")).find((p) => p.id === id);
+  assert.deepEqual((await seen(rows[1].id)).photos, [one1, two], "كل الموديلات");
+  // موديل جديد من تحديث الليل ما إله صور، فبياخد صور إخوته
+  run("UPDATE products SET photos = NULL WHERE id = ?", rows[1].id);
+  assert.deepEqual((await seen(rows[1].id)).photos, [one1, two]);
+  const card = (await (await fetch(base + "/public/catalog")).json()).cards.find((c) => c.id === rows[0].card_id);
+  assert.deepEqual(card.photos, [one1, two].map((u) => u.replace("product-photo", "public/photo")));
+  assert.equal((await pub(two)).status, 200);
+
+  await owner("PATCH", "/products/" + rows[0].id, { image_url: two, photos: [one1], image_for_all: true });
+  assert.deepEqual([(await seen(rows[1].id)).image_url, (await seen(rows[1].id)).photos], [two, [one1]]);
+  const again = (await (await fetch(base + "/public/catalog")).json()).cards.find((c) => c.id === rows[0].card_id);
+  assert.equal(again.image, two.replace("product-photo", "public/photo"));
+
+  await assert.rejects(owner("PATCH", "/products/" + rows[0].id, { photos: Array(11).fill(one1) }));
+  await assert.rejects(owner("PATCH", "/products/" + rows[0].id, { photos: ["/api/product-photo/00000000-0000-0000-0000-000000000000"] }));
+  await assert.rejects(owner("PATCH", "/products/" + rows[0].id, { photos: ["javascript:alert(1)"] }));
+  await owner("PATCH", "/products/" + rows[0].id, { photos: [] });
+  assert.deepEqual((await seen(rows[1].id)).photos, []);
+  assert.equal((await pub(one1)).status, 404);
+});

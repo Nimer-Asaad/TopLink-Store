@@ -51,7 +51,7 @@ export function Gallery({ card, item, info }: { card: Card; item: Item; info?: P
   const start=useRef(0);
   const zoom = useRef<HTMLDialogElement>(null);
   const original = item.image || card.image;
-  const photos = [...new Set([original, ...(info?.images ?? [])].filter((s): s is string => !!s))];
+  const photos = [...new Set([original, ...(card.photos ?? []), ...(info?.images ?? [])].filter((s): s is string => !!s))];
   const preferred = card.id === "atoz-31846" && original === info?.images[0] ? photos[1] : original;
   const current = selected || preferred || photos[0];
   return (

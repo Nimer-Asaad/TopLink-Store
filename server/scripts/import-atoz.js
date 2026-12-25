@@ -27,7 +27,7 @@ const QUERY = `query($page:Int!){products(filter:{},pageSize:${PAGE},currentPage
 const clean = (s) => s.replace(/\s+/g, " ").trim();
 
 /** الموقع فهم الطلب ورفضه؛ الإعادة ما بتفيد */
-class Refused extends Error {}
+export class Refused extends Error {}
 
 async function retry(job) {
   for (let i = 1; ; i++) {
@@ -57,7 +57,7 @@ export async function signIn(mobile, password) {
   const { customLoginCustomer: made } = await retry(() => ask(
     "mutation($input:CustomerLoginInput!){customLoginCustomer(input:$input){customer_token}}",
     { input: { mobile_number: number, password, provider: "Mobile" } }));
-  if (!made?.customer_token) throw new Error("A to Z ما قبل الرقم وكلمة السر");
+  if (!made?.customer_token) throw new Refused("A to Z ما قبل الرقم وكلمة السر");
   return made.customer_token;
 }
 

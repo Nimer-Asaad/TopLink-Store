@@ -4,7 +4,7 @@ import { config } from "./config.js";
 import { localDate } from "./util.js";
 import fs from "node:fs";
 import path from "node:path";
-import { signIn, downloadCatalog, checkWholesale } from "../scripts/import-atoz.js";
+import { Refused, signIn, downloadCatalog, checkWholesale } from "../scripts/import-atoz.js";
 import { saveSupplierCatalog } from "./business/supplier-catalog.js";
 import { tell } from "./supplier-sync.js";
 
@@ -40,6 +40,14 @@ export function rules(id) {
   return { ...defaults, ...JSON.parse(one("SELECT rules FROM store_rules WHERE shop=?", id)?.rules || "{}") };
 }
 const tokenFile = (id) => path.join(path.dirname(config.imagesDir), ".atoz-" + id);
+// جلسة A to Z بتخلص بعد 24 ساعة، فبطلب صاحب المتجر بنحفظ حسابه وبندخل من جديد مع كل تحديث، زي Ovi وLogix
+const loginFile = (id) => tokenFile(id) + "-login";
+function keepPrivate(file, text) {
+  fs.writeFileSync(file + ".tmp", text, { mode: 0o600 });
+  fs.renameSync(file + ".tmp", file);
+}
+/** اليوم اللي انرفض فيه الدخول: ما بنعيد كلمة سر غلط كل ربع ساعة */
+const refused = new Map();
 export function saveRules(id, b) {
   const next = { ...defaults };
   for (const k of ["free", "coupon", "sale", "expires", "bundle"]) {
@@ -235,6 +243,7 @@ export function dashboard(id) {
   return {
     rules: rules(id),
     linked: fs.existsSync(tokenFile(id)),
+    saved: fs.existsSync(loginFile(id)),
     running: running.has(id),
     ...status,
     metrics: Object.fromEntries(
@@ -271,10 +280,17 @@ export async function connect(id, mobile, password) {
     throw Error("تعذّر الدخول. تحقق من بيانات الحساب والاتصال بـ AtoZ");
   }
   if (running.has(id)) throw Error("انتظر اكتمال المزامنة");
-  const tmp = tokenFile(id) + ".tmp";
-  fs.writeFileSync(tmp, token, { mode: 0o600 });
-  fs.renameSync(tmp, tokenFile(id));
+  keepPrivate(tokenFile(id), token);
+  keepPrivate(loginFile(id), JSON.stringify({ mobile, password }));
+  refused.delete(id);
   if (rules(id).sync) void sync(id);
+}
+/** بيحذف الحساب المحفوظ وبيوقف التحديث. المنتجات بتضل. */
+export function disconnect(id) {
+  if (running.has(id)) throw Error("انتظر اكتمال المزامنة");
+  saveRules(id, { ...rules(id), sync: false });
+  for (const file of [loginFile(id), tokenFile(id)]) fs.rmSync(file, { force: true });
+  run("UPDATE store_rules SET message='' WHERE shop=?", id);
 }
 const failures = new Map();
 /** خبر واتساب لصاحب المتجر، مرة باليوم: انتهاء الجلسة دغري، والباقي بعد 3 محاولات */
@@ -291,6 +307,13 @@ export async function sync(id) {
   running.add(id);
   attempts.set(id, Date.now());
   try {
+    if (fs.existsSync(loginFile(id))) {
+      const { mobile, password } = JSON.parse(fs.readFileSync(loginFile(id), "utf8"));
+      keepPrivate(tokenFile(id), await signIn(mobile, password).catch((e) => {
+        if (e instanceof Refused) refused.set(id, localDate(one("SELECT timezone FROM shops WHERE id=?", id).timezone, new Date(Date.now())));
+        throw e;
+      }));
+    }
     const token = fs.readFileSync(tokenFile(id), "utf8");
     const data = await downloadCatalog(config.imagesDir, token);
     const cfg = rules(id);
@@ -340,7 +363,7 @@ export async function sync(id) {
     run("UPDATE owner_notices SET sent=1 WHERE shop=? AND sent=0 AND text LIKE 'A to Z ما تحدّث%'", id);
     void refreshGallery();
   } catch (e) {
-    const auth = /جملة|authoriz|token|sign.in|authenticat|401|403|الجلسة|تسجيل الدخول/i.test(e.message);
+    const auth = e instanceof Refused || /جملة|authoriz|token|sign.in|authenticat|401|403|الجلسة|تسجيل الدخول/i.test(e.message);
     console.error("A to Z:", auth ? "sign-in expired" : e.message);
     tellFailure(id, auth);
     run(
@@ -358,6 +381,7 @@ export async function sync(id) {
 export function scheduledSync(now = Date.now()) {
   for (const { shop, synced, timezone } of all("SELECT r.shop,r.synced,s.timezone FROM store_rules r JOIN shops s ON s.id=r.shop")) {
     const done = localDate(timezone, new Date(synced)) === localDate(timezone, new Date(now));
+    if (refused.get(shop) === localDate(timezone, new Date(now))) continue;
     if (!done && rules(shop).sync && now - (attempts.get(shop) || 0) >= 900000) void sync(shop);
   }
 }

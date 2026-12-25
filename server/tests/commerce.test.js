@@ -10,7 +10,7 @@ process.env.IMAGES_DIR = path.join(dir, "images");
 process.env.SIMULATE = "true";
 const { createShop } = await import("../src/business/shops.js");
 const { run, one, all } = await import("../src/db.js");
-const { connect, quote, rules, saveRules, review, offers, sync, dashboard, moderate, seenAlerts, publicReviews, withSale } = await import("../src/commerce.js");
+const { connect, disconnect, quote, rules, saveRules, review, offers, sync, dashboard, moderate, seenAlerts, publicReviews, withSale } = await import("../src/commerce.js");
 const { placeWebOrder } = await import("../src/store.js");
 const { id } = createShop({ name: "Test", owner_phone: "970599000009" });
 const shop = { id, areas: [{ name: "A", fee: 2000 }] };
@@ -136,9 +136,13 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
   fs.mkdirSync(path.join(dir, "gallery"), { recursive: true });
   fs.writeFileSync(path.join(dir, "gallery/0.json"), "{}");
   let change = false,
-    valid = false;
+    valid = false,
+    signIns = 0,
+    wrongPassword = false;
   global.fetch = async (_url, opts) => {
     if (JSON.parse(opts.body).query.includes("customLoginCustomer")) {
+      signIns++;
+      if (wrongPassword) return Response.json({ errors: [{ message: "Incorrect mobile" }] });
       return Response.json({ data: { customLoginCustomer: { customer_token: "renewed" } } });
     }
     const wholesale = valid && opts.headers.authorization === "Bearer renewed";
@@ -201,6 +205,28 @@ test("renewal checks wholesale, scheduled refresh respects overrides, missing st
     Date.now = () => Date.parse("2030-01-11T15:00:00Z");
     scheduledSync();
     assert.equal(dashboard(id).running, false);
+    // الحساب محفوظ: دخول جديد كل ليلة، وكلمة سر مرفوضة بتنجرب مرة وحدة باليوم
+    assert.equal(dashboard(id).saved, true);
+    assert.equal(fs.statSync(file + "-login").mode & 0o777, 0o600);
+    fs.writeFileSync(file, "expired");
+    const before = signIns, cost = item(1).cost_price;
+    Date.now = () => Date.parse("2030-01-11T22:00:00Z");
+    fs.utimesSync(path.join(dir, "gallery/0.json"), new Date("2031-01-01"), new Date("2031-01-01"));
+    scheduledSync();
+    await wait();
+    assert.equal(signIns, before + 1);
+    assert.match(dashboard(id).message, /^جديد/);
+    wrongPassword = true;
+    for (const time of ["22:00", "22:20", "23:00"]) {
+      Date.now = () => Date.parse(`2030-01-12T${time}:00Z`);
+      scheduledSync();
+      await wait();
+    }
+    assert.equal(signIns, before + 2);
+    assert.match(dashboard(id).message, /جدّد/);
+    assert.equal(item(1).cost_price, cost);
+    disconnect(id);
+    assert.deepEqual([dashboard(id).saved, dashboard(id).linked, rules(id).sync, fs.existsSync(file + "-login")], [false, false, false, false]);
   } finally {
     Date.now = beforeTime;
     global.fetch = beforeFetch;

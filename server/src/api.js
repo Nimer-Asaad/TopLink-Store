@@ -1,9 +1,9 @@
 // REST API لواجهة نقطة البيع (React). كل طلب لازم يحمل مفتاح المحل: Authorization: Bearer shk_...
 // العمليات اللي إلها آثار (رسايل للزباين/التجار) بتمر من نفس أدوات البوت (runAction) مشان يكون في منطق واحد.
-import {connect,dashboard as offersPage,moderate,saveRules,seenAlerts,sync} from "./commerce.js";
+import {connect,disconnect,dashboard as offersPage,moderate,saveRules,seenAlerts,sync} from "./commerce.js";
 import { connectLogix, decideLogix, disconnectLogix, logixStatus, refreshLogix } from "./logix-sync.js";
 import { connectOvi, decideOvi, disconnectOvi, oviStatus, refreshOvi } from "./ovi-sync.js";
-import { publicRoutes, saveProduct } from "./storefront.js";
+import { publicRoutes, savePhoto, saveProduct } from "./storefront.js";
 import { priceHistory, savePrice } from "./business/prices.js";
 import { profitShare } from "./business/share.js";
 import express from "express";
@@ -96,6 +96,7 @@ export function apiRouter() {
   r.post("/commerce/reviews",wrap(req=>{moderate(req.shop.id,req.body);return dashboard(req.shop.id)}));
   r.post("/commerce/alerts-seen",wrap(req=>{seenAlerts(req.shop.id,req.body.last);return dashboard(req.shop.id)}));
   r.post("/commerce/connect",wrap(async req=>{await connect(req.shop.id,req.body.mobile,req.body.password);return dashboard(req.shop.id)}));
+  r.post("/commerce/disconnect",wrap(req=>{disconnect(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/sync",wrap(req=>{if(!dashboard(req.shop.id).rules.sync)throw Error("فعّل المزامنة أولاً");void sync(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/ovi/connect",wrap(async req=>{await connectOvi(req.shop.id,req.body.email,req.body.password);return dashboard(req.shop.id)}));
   r.post("/commerce/ovi/disconnect",wrap(req=>{disconnectOvi(req.shop.id);return dashboard(req.shop.id)}));
@@ -154,6 +155,7 @@ export function apiRouter() {
   });
   r.get("/photos/clean", wrap(() => ({ ready: canClean() })));
   r.post("/photos/clean", wrap(async (req) => ({ photo: await cleanPhoto(req.body.photo) })));
+  r.post("/photos", wrap((req) => ({ url: savePhoto(req.shop.id, req.body.photo) })));
   r.get("/best-sellers", wrap(req => all(`SELECT product_id, SUM(quantity) AS sold FROM sale_items
     JOIN sales ON sales.id=sale_items.sale_id WHERE sales.shop_id=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY sold DESC LIMIT 30`, req.shop.id)));
   // صاحب المتجر بيكتب اسم التاجر، وإذا جديد بينضاف

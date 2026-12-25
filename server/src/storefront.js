@@ -4,15 +4,19 @@ import { REPAIR_STATUS } from "./business/repairs.js";
 import { randomUUID } from "node:crypto";
 import { storeRoutes } from "./store.js";
 
+const PHOTO = "data:image/jpeg;base64,";
+/** بيحفظ صورة وبيرجّع رابطها لصفحة الإدارة. للزباين بتظهر بس لما تنحط على منتج معروض. */
+export function savePhoto(shopId, photo) {
+  const bytes = typeof photo === "string" && photo.startsWith(PHOTO) ? Buffer.from(photo.slice(PHOTO.length), "base64") : [];
+  if (bytes.length > 350000 || bytes[0] !== 255 || bytes[1] !== 216) throw new Error("صورة غير صالحة");
+  const key = randomUUID();
+  run("INSERT INTO product_images VALUES(?,?,?)", key, shopId, bytes);
+  return "/api/product-photo/" + key;
+}
+
 export function saveProduct(shopId, data, save) {
   return tx(() => {
-    if (data.image_url?.startsWith("data:image/jpeg;base64,")) {
-      const bytes = Buffer.from(data.image_url.split(",")[1], "base64");
-      if (bytes.length > 350000 || bytes[0] !== 255 || bytes[1] !== 216) throw new Error("صورة غير صالحة");
-      const key = randomUUID();
-      run("INSERT INTO product_images VALUES(?,?,?)", key, shopId, bytes);
-      data.image_url = "/api/product-photo/" + key;
-    }
+    if (data.image_url?.startsWith(PHOTO)) data.image_url = savePhoto(shopId, data.image_url);
     return save(data);
   });
 }
@@ -26,7 +30,7 @@ export function publicRoutes(router) {
   router.get("/public/photo/:key", (req, res) => {
     const image = one(
       `SELECT i.bytes FROM product_images i JOIN shops s ON s.id=i.shop_id
-      JOIN products p ON p.shop_id=s.id AND p.image_url='/api/product-photo/'||i.key
+      JOIN products p ON p.shop_id=s.id AND (p.image_url='/api/product-photo/'||i.key OR instr(p.photos,i.key))
       WHERE i.key=? AND p.online=1 AND p.active=1 AND s.catalog_enabled=1`,
       req.params.key,
     );
