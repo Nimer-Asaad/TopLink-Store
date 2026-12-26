@@ -157,10 +157,17 @@ test("السندات: رقم واحد لكل عملية بين البوت وال
   assert.equal(ledgerVoucher(shop, next).number, 4);
   const product = one("SELECT id FROM products WHERE shop_id = ?", shop).id, back = { supplier_id: id, product_id: product, quantity: 2, price: 500 };
   assert.deepEqual([enterReturn(shop, { ...back, key: "r1", way: "money" }).receipt, enterReturn(shop, { ...back, key: "r2", way: "swap", reason: "خربانة" }).receipt], [5, 6]);
-  assert.deepEqual([ledgerVoucher(shop, entry("return")).number, ledgerVoucher(shop, entry("return")).lines], [5, [{ text: "2× كيبل", sum: 10 }]]);
+  assert.deepEqual([ledgerVoucher(shop, entry("return")).number, ledgerVoucher(shop, entry("return")).lines], [5, [{ name: "كيبل", quantity: 2, price: 5, sum: 10 }]]);
   assert.deepEqual(supplierAccount(shop, id).swaps.map((s) => [s.name, s.quantity, s.left, s.reason]), [["كيبل", 2, 2, "خربانة"]]);
+  // فاتورة شراء مع دفعة وخصم، ومرتجع مش من فاتورة
+  const { purchasePaper } = await import("../src/business/vouchers.js"), was = supplierDebt(shop, id);
+  const bought = savePurchase(shop, { supplier: "أبو أحمد", invoice_no: "77", items: [{ product_id: null, name: "شاحن", quantity: 2, unit_cost: 30 }], paid: 20, discount: 5 }).invoice_id;
+  recordSupplierPayment(shop, id, 7, "بعدها", 0);
+  assert.deepEqual({ ...purchasePaper(shop, bought), date: 0 }, { number: "77", kind: "purchase", name: "أبو أحمد", amount: 60, discount: 5, paid: 20, debt: was + 35, lines: [{ name: "شاحن", quantity: 2, price: 30, sum: 60 }], date: 0 });
+  assert.equal(enterReturn(shop, { ...back, key: "r3", way: "money", price: 450 }).receipt, 7);
+  assert.deepEqual(ledgerVoucher(shop, entry("return")).lines, [{ name: "كيبل", quantity: 2, price: 4.5, sum: 9 }]);
   // التراجع بيشيل الدفعة، والرقم بيضل محجوز
   undoBill(shop, "v2");
-  assert.equal(payPerson(shop, { key: "v3", kind: "customer", ref: "970599111222", amount: 2000 }).receipt, 7);
+  assert.equal(payPerson(shop, { key: "v3", kind: "customer", ref: "970599111222", amount: 2000 }).receipt, 8);
   assert.throws(() => ledgerVoucher(newShop(), first), /ما لقيت/);
 });

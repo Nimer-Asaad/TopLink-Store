@@ -1,6 +1,6 @@
-// سندات المحل: صرف (دفعنا لمورد)، قبض (قبضنا من زبون)، ومرتجع لمورد. سلسلة أرقام وحدة للمحل، والبوت بيستعمل نفس الرقم.
+// أوراق المحل (الشكل بـ web/src/till/Voucher.tsx). سندات: صرف (دفعنا لمورد)، قبض (قبضنا من زبون)، ومرتجع لمورد. سلسلة أرقام وحدة للمحل، والبوت بيستعمل نفس الرقم.
 // السند بينعمل من البوت مع العملية، ولعمليات الموقع أول مرة بينفتح فيها. بيضل زي ما كان وقتها، ورقمه ما بينعطى مرة ثانية حتى لو انحذفت العملية،
-// فعشان هيك vouchers مش من جداول التراجع (undo.js).
+// فعشان هيك vouchers مش من جداول التراجع (undo.js). فاتورة الشراء برقم المورد، فما بتنحفظ هون.
 import { all, one, run, tx } from "../db.js";
 import { localDate, round2 } from "../util.js";
 import { getShop } from "./shops.js";
@@ -23,6 +23,12 @@ function voucher(shopId, [source, row], read) {
   });
 }
 
+const line = ({ name, quantity, price }) => ({ name, quantity, price, sum: round2(quantity * price) });
+/** مرتجع مش من فاتورة: القطعة مكتوبة بالملاحظة "2× كيبل" (bot-returns.js) */
+function noted({ note, amount }) {
+  const text = (note || "بضاعة").replace(/[\u2068\u2069]/g, ""), [, quantity, name] = /^(\d+)× (.+)$/.exec(text) ?? [];
+  return quantity ? { name, quantity: Number(quantity), price: round2(amount / quantity), sum: amount } : { name: text, quantity: null, price: null, sum: amount };
+}
 const missing = () => Object.assign(new Error("ما لقيت العملية"), { status: 404 });
 
 /** قبضنا من زبون */
@@ -40,9 +46,20 @@ export function ledgerVoucher(shopId, id) {
       const off = one("SELECT amount FROM supplier_ledger WHERE id = ? AND supplier_id = ? AND kind = 'discount' AND note = 'خصم دفعة' AND created_at >= datetime(?, '-2 seconds')", l.id - 1, l.supplier_id, l.created_at);
       return { ...base, kind: "out", discount: off?.amount ?? 0 };
     }
-    const items = all("SELECT r.quantity, p.name, l.unit_cost FROM purchase_returns r JOIN supplier_prices l ON l.id = r.line_id JOIN products p ON p.id = l.product_id WHERE r.ledger_id = ? ORDER BY r.rowid", l.id);
-    return { ...base, kind: "return", lines: items.length ? items.map((i) => ({ text: `${i.quantity}× ${i.name}`, sum: round2(i.quantity * i.unit_cost) })) : [{ text: (l.note || "بضاعة").replace(/[\u2068\u2069]/g, ""), sum: l.amount }] };
+    const items = all("SELECT p.name, r.quantity, l.unit_cost AS price FROM purchase_returns r JOIN supplier_prices l ON l.id = r.line_id JOIN products p ON p.id = l.product_id WHERE r.ledger_id = ? ORDER BY r.rowid", l.id);
+    return { ...base, kind: "return", lines: items.length ? items.map(line) : [noted(l)] };
   });
+}
+
+/** فاتورة شراء زي ما دخلت، مع اللي اندفع وانخصم معها وقتها. رقمها من المورد. */
+export function purchasePaper(shopId, id) {
+  const l = one("SELECT l.*, s.name AS supplier FROM supplier_ledger l JOIN suppliers s ON s.id = l.supplier_id WHERE l.shop_id = ? AND l.id = ? AND l.kind = 'purchase'", shopId, id);
+  if (!l) throw missing();
+  const withIt = (kind) => one("SELECT IFNULL(SUM(amount),0) AS n FROM supplier_ledger WHERE invoice_id = ? AND kind = ? AND created_at <= datetime(?, '+2 seconds')", id, kind, l.created_at).n;
+  const { before } = one("SELECT IFNULL(SUM(CASE WHEN kind IN ('purchase','adjust') THEN amount ELSE -amount END),0) AS before FROM supplier_ledger WHERE shop_id = ? AND supplier_id = ? AND id < ?", shopId, l.supplier_id, id);
+  const paid = withIt("payment"), discount = withIt("discount");
+  const lines = all("SELECT p.name, l.quantity, l.unit_cost AS price FROM supplier_prices l JOIN products p ON p.id = l.product_id WHERE l.ledger_id = ? AND l.kind = 'purchase' ORDER BY l.id", id).map(line);
+  return { number: l.invoice_no, kind: "purchase", name: l.supplier, amount: l.amount, discount, paid, debt: round2(before + l.amount - paid - discount), lines, date: l.local_date };
 }
 
 /** مرتجع بيستنى بداله: الحساب ما بيتغيّر */
@@ -50,7 +67,7 @@ export function swapVoucher(shopId, id) {
   const r = one("SELECT r.*, s.name AS supplier, p.name AS product FROM supplier_returns r JOIN suppliers s ON s.id = r.supplier_id JOIN products p ON p.id = r.product_id WHERE r.shop_id = ? AND r.id = ? AND r.way = 'swap'", shopId, id);
   if (!r) throw missing();
   const sum = round2(r.quantity * r.unit_cost);
-  return voucher(shopId, ["supplier_returns", r], () => ({ kind: "swap", name: r.supplier, amount: sum, lines: [{ text: `${r.quantity}× ${r.product}`, sum }] }));
+  return voucher(shopId, ["supplier_returns", r], () => ({ kind: "swap", name: r.supplier, amount: sum, lines: [line({ name: r.product, quantity: r.quantity, price: r.unit_cost })] }));
 }
 
 /** المرتجعات اللي بدالها قطع. left = اللي لسا ما وصل بداله. */

@@ -3,10 +3,10 @@ import { Pencil, Printer } from "lucide-react";
 import { api } from "../api";
 import { useShop } from "../shop";
 import { ErrorBox, Table, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } from "../ui";
-import { KINDS, printPurchase, printSupplier } from "./print";
+import { KINDS, printSupplier } from "./print";
 import { NewPurchase, PurchaseDialog } from "./Purchases";
 import { localPhone, useAction } from "./shared";
-import type { Account, PurchaseBill, Supplier } from "./types";
+import type { Account, Supplier } from "./types";
 import { VoucherDialog } from "./Voucher";
 
 function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose: () => void; onChange: () => void; onBuy: (name: string) => void }) {
@@ -64,8 +64,7 @@ function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose:
           {!!a.entries.length && <Table head={["التاريخ", "النوع", "التفاصيل", "المبلغ", ""]}>{a.entries.map((e) => (
               <tr key={e.id}><td style={{ whiteSpace: "nowrap" }}>{e.local_date}</td><td><span className={`badge ${e.kind === "purchase" || (e.kind === "adjust" && e.amount > 0) ? "warn" : "good"}`}>{KINDS[e.kind]}</span></td>
                 <td className="wide">{e.invoice_no && <b>{e.invoice_no} </b>}{e.note}</td><td>{e.kind === "adjust" && e.amount > 0 && "+"}{m(e.amount)}</td>
-                <td className="acts">{e.lines.length > 0 && <><button onClick={() => setBill(e.id)}>افتحها</button>
-                  <button disabled={busy} onClick={() => act(async () => printPurchase(me!.shop, await api.get<PurchaseBill>("/pos/purchases/" + e.id)))}>اطبع</button></>}
+                <td className="acts">{e.lines.length > 0 && <><button onClick={() => setBill(e.id)}>افتحها</button><button onClick={() => setVoucher(`/pos/purchases/${e.id}/paper`)}>اطبع</button></>}
                   {["payment", "return"].includes(e.kind) && <button onClick={() => setVoucher(`/pos/supplier-entries/${e.id}/voucher`)}>السند</button>}
                   {["payment", "discount", "adjust"].includes(e.kind) && <button className="danger" disabled={busy} onClick={() => confirm(`حذف ${KINDS[e.kind]} ${m(e.amount)}؟ للي انكتب بالغلط بس.`) && act(async () => { await api.del("/pos/supplier-payments/" + e.id); refresh(); })}>حذف</button>}</td></tr>
             ))}</Table>}
