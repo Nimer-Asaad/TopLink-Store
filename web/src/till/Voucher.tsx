@@ -4,12 +4,9 @@ import { api } from "../api";
 import { useShop } from "../shop";
 import type { Shop } from "../types";
 import { ErrorBox, Modal, Skeleton } from "../ui";
-import { printPicture } from "./print";
-import { localPhone } from "./shared";
+import { contactOf, plain, printVoucher, voucherText } from "./print";
 import type { Voucher } from "./types";
 
-const TITLES: Record<Voucher["kind"], string> = { out: "سند صرف", in: "سند قبض", return: "سند مرتجع", swap: "سند مرتجع", purchase: "فاتورة شراء" };
-const titleOf = (v: Voucher) => TITLES[v.kind] + (v.number ? ` رقم ${v.number}` : "");
 const FONT = '"IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif';
 const WIDTH = 1080, RIGHT = 1040, LEFT = 40;
 const BLUE = "#1559df", INK = "#172441", MUTED = "#4c556c", GREEN = "#087553", TINT = "#eaf0ff", STRIPE = "#f7f9ff";
@@ -20,9 +17,7 @@ const loaded = (src: string) => new Promise<HTMLImageElement | null>((done) => {
 
 /** ورقة المحل: الشعار ونوعها، مين ومتى، الأصناف، وكيف تغيّر الحساب. البوت بيبعث نفس الشكل عالواتساب. */
 async function draw(shop: Shop, v: Voucher): Promise<string> {
-  const unit = shop.currency === "شيكل" ? "₪" : shop.currency;
-  const plain = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-  const money = (n: number, sign = "") => `${sign && sign + " "}\u2066${plain(n)}\u2069 ${unit}`;
+  const t = voucherText(shop, v);
   const [logo] = await Promise.all([loaded("/logo.webp"), ...[400, 700].map((w) => document.fonts.load(`${w} 30px ${FONT}`, "سند 1").catch(() => []))]);
   const canvas = document.createElement("canvas"), c = canvas.getContext("2d")!;
   const paint: (() => void)[] = [];
@@ -51,11 +46,10 @@ async function draw(shop: Shop, v: Voucher): Promise<string> {
   box(BLUE, 0, 0, WIDTH, 130);
   if (logo) paint.push(() => { c.save(); c.beginPath(); c.arc(RIGHT - 52, 65, 52, 0, Math.PI * 2); c.clip(); c.drawImage(logo, RIGHT - 104, 13, 104, 104); c.restore(); });
   text(shop.name, RIGHT - 124, 79, { size: 40, bold: true, color: "#fff", width: 520 });
-  text(TITLES[v.kind], LEFT, 77, { size: 32, color: "#fff", align: "left", width: 300 });
+  text(t.kind, LEFT, 77, { size: 32, color: "#fff", align: "left", width: 300 });
   text(v.name, RIGHT, 192, { size: 36, bold: true });
-  text(v.date.split("-").reverse().join("/"), RIGHT, 240, { color: MUTED });
-  const color = v.kind === "purchase" ? INK : GREEN;
-  text(titleOf(v) + (v.amount ? ` — ${money(v.amount)}` : ""), RIGHT, 296, { size: 30, bold: true, color });
+  text(t.date, RIGHT, 240, { color: MUTED });
+  text(t.heading, RIGHT, 296, { size: 30, bold: true, color: v.kind === "purchase" ? INK : GREEN });
   y = 322;
   if (v.lines.length) {
     box(TINT, 30, y, 1020, 48);
@@ -77,20 +71,9 @@ async function draw(shop: Shop, v: Voucher): Promise<string> {
   y += 14;
   const row = (label: string, value: string, tone = INK) => { text(label, RIGHT, y + 40, { color: tone, width: 640 }); text(value, 50, y + 40, { color: tone, align: "left", width: 320 }); y += 54; };
   const final = (label: string, value: string) => { box(TINT, 30, y + 8, 1020, 70); text(label, RIGHT - 10, y + 55, { size: 33, bold: true, color: BLUE, width: 620 }); text(value, 50, y + 55, { size: 35, bold: true, color: BLUE, align: "left", width: 340 }); y += 78; };
-  if (v.debt === null) final("المطلوب", "قطع بدالها");
-  else {
-    // المورد: الرصيد إله عنا. الزبون: الرصيد عليه.
-    const customer = v.kind === "in", paid = v.paid ?? 0;
-    const balance = (n: number, when: string) => [customer ? (n < 0 ? `رصيدكم ${when} عنا` : `الحساب ${when} عليكم`) : n < 0 ? `رصيدنا ${when} عندكم` : `رصيدكم ${when} عنا`, money(Math.abs(n))] as const;
-    const before = v.kind === "purchase" ? v.debt - v.amount + paid + v.discount : v.debt + v.amount + v.discount;
-    row(...balance(Math.round(before * 100) / 100, "السابق"));
-    row(titleOf(v), money(v.amount, v.kind === "purchase" ? "+" : "−"), color);
-    if (v.discount) row("خصم", money(v.discount, "−"), GREEN);
-    if (paid) row("دفعة مع الفاتورة", money(paid, "−"), GREEN);
-    final(...balance(v.debt, "الحالي"));
-  }
-  const phone = shop.receipt_phone || shop.store_contact;
-  const contact = [phone && `لأي ملاحظة: \u2066${localPhone(phone)}\u2069`, shop.receipt_address].filter(Boolean).join(" · ");
+  for (const r of t.rows) row(r.label, r.value, r.good ? GREEN : INK);
+  final(t.final.label, t.final.value);
+  const contact = contactOf(shop);
   if (contact) { text(contact, RIGHT, y + 42, { size: 22, color: MUTED }); y += 46; }
   canvas.width = WIDTH; canvas.height = y + 26;
   c.fillStyle = "#fff"; c.fillRect(0, 0, WIDTH, canvas.height);
@@ -101,12 +84,12 @@ async function draw(shop: Shop, v: Voucher): Promise<string> {
 /** url بيرجّع الورقة. السند أول مرة بياخد رقمه. */
 export function VoucherDialog({ url, onClose }: { url: string; onClose: () => void }) {
   const { me } = useShop();
-  const [made, setMade] = useState<{ title: string; src: string } | null>(null);
+  const [made, setMade] = useState<{ v: Voucher; title: string; src: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shop = me!.shop;
   useEffect(() => {
     let live = true;
-    api.post<Voucher>(url, {}).then(async (v) => { const src = await draw(shop, v); if (live) setMade({ title: titleOf(v), src }); }).catch((e: Error) => { if (live) setError(e.message); });
+    api.post<Voucher>(url, {}).then(async (v) => { const src = await draw(shop, v); if (live) setMade({ v, title: voucherText(shop, v).title.replace(/[\u2068\u2069]/g, ""), src }); }).catch((e: Error) => { if (live) setError(e.message); });
     return () => { live = false; };
   }, [url, shop]);
   return (
@@ -115,7 +98,7 @@ export function VoucherDialog({ url, onClose }: { url: string; onClose: () => vo
       {!made && !error && <Skeleton />}
       {made && <>
         <img className="voucher-picture" src={made.src} alt={made.title} />
-        <div className="toolbar"><button className="primary" onClick={() => printPicture(shop, made.src)}><Printer size={18} /> اطبع</button>
+        <div className="toolbar"><button className="primary" onClick={() => printVoucher(shop, made.v)}><Printer size={18} /> اطبع</button>
           <button onClick={() => Object.assign(document.createElement("a"), { href: made.src, download: `${made.title}.png` }).click()}><Download size={18} /> نزّل الصورة</button></div>
       </>}
     </Modal>

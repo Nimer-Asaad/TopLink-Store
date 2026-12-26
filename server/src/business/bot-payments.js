@@ -94,8 +94,8 @@ function pay(shopId, key, { kind, ref, amount, discount, again, by }) {
     const since = localDate(getShop(shopId).timezone, new Date(Date.now() - 86400_000));
     const same = one(`SELECT local_date FROM debt_payments WHERE shop_id = ? AND ${where} AND ABS(amount - ?) < 0.01 AND local_date >= ? ORDER BY id DESC`, shopId, value, amount / 100, since);
     if (same && again !== true) throw fail(409, "في دفعة بنفس المبلغ", { before: { where: "here", date: same.local_date, total: amount, exact: false } });
-    payDebt(shopId, { ...(named ? { customer_name: ref.slice(5) } : { customer_phone: ref }), amount: amount / 100 });
-    const voucher = customerVoucher(shopId, { name: person.name, amount: amount / 100, debt: (person.debt - amount) / 100 });
+    const paid = payDebt(shopId, { ...(named ? { customer_name: ref.slice(5) } : { customer_phone: ref }), amount: amount / 100 });
+    const voucher = customerVoucher(shopId, paid.id);
     return { kind, name: person.name, amount, discount: 0, debt: person.debt - amount, receipt: voucher.number };
   });
 }

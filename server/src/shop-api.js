@@ -21,7 +21,7 @@ import { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } from ".
 import { sendPaymentNews } from "./payment-news.js";
 import { sendRepairsSoon } from "./repair-news.js";
 import { localDate, localToWa } from "./util.js";
-import { ledgerVoucher, purchasePaper, swapVoucher } from "./business/vouchers.js";
+import { customerVoucher, ledgerVoucher, purchasePaper, swapVoucher } from "./business/vouchers.js";
 
 export function shopRoutes(wrap) {
   const r = express.Router();
@@ -59,6 +59,7 @@ export function shopRoutes(wrap) {
   r.patch("/customer", wrap((req) => renameCustomer(req.shop.id, req.body)));
   r.post("/debts", wrap((req) => addDebt(req.shop.id, req.body)));
   r.post("/debts/pay", wrap((req) => payDebt(req.shop.id, req.body)));
+  r.post("/debt-payments/:id/voucher", wrap((req) => customerVoucher(req.shop.id, id(req))));
   r.delete("/debts/:id", wrap((req) => removeDebt(req.shop.id, id(req))));
 
   // دفعات العمال من الواتساب، ومين العمال

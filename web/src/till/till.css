@@ -322,6 +322,7 @@ td.long {
   white-space: normal;
 }
 .r-qr {
+  text-align: center;
   font-size: 9pt;
 }
 .r-qr svg {
@@ -402,6 +403,19 @@ td.long {
   width: 100%;
   text-align: right;
   font-weight: 400;
+}
+.bill .open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: right;
 }
 .bill .mark {
   flex: none;

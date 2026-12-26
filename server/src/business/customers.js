@@ -40,7 +40,7 @@ export function listCustomers(shopId, { q = "", withDebtOnly = false, limit = 20
 }
 
 /** الزبون برقمه، أو باسمه إذا ما إله رقم */
-const mineOf = (phone, name) => {
+export const mineOf = (phone, name) => {
   const p = normPhone(phone);
   return p ? ["customer_phone = ?", p] : ["IFNULL(customer_phone,'') = '' AND customer_name = ?", String(name ?? "")];
 };
@@ -138,8 +138,8 @@ export function payDebt(shopId, { debt_id, customer_phone, customer_name, amount
     }
     const total = round2(applied.reduce((a, x) => a + x.paid, 0));
     const first = debts[0];
-    run("INSERT INTO debt_payments (shop_id, customer_name, customer_phone, amount, method, local_date) VALUES (?,?,?,?,?,?)",
+    const { lastInsertRowid } = run("INSERT INTO debt_payments (shop_id, customer_name, customer_phone, amount, method, local_date) VALUES (?,?,?,?,?,?)",
       shopId, first.customer_name, first.customer_phone, total, method || "cash", localDate(getShop(shopId).timezone));
-    return { applied, change: left > 0 ? left : 0 };
+    return { id: Number(lastInsertRowid), applied, change: left > 0 ? left : 0 };
   });
 }

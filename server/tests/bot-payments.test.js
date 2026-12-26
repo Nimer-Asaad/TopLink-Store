@@ -168,6 +168,25 @@ test("السندات: رقم واحد لكل عملية بين البوت وال
   assert.deepEqual(ledgerVoucher(shop, entry("return")).lines, [{ name: "كيبل", quantity: 2, price: 4.5, sum: 9 }]);
   // التراجع بيشيل الدفعة، والرقم بيضل محجوز
   undoBill(shop, "v2");
+  run("UPDATE vouchers SET source_at = '2026-01-01 00:00:00' WHERE shop_id = ? AND source = 'debt_payments'", shop);
   assert.equal(payPerson(shop, { key: "v3", kind: "customer", ref: "970599111222", amount: 2000 }).receipt, 8);
   assert.throws(() => ledgerVoucher(newShop(), first), /ما لقيت/);
+});
+
+test("سند قبض لدفعة زبون من الموقع: الباقي زي ما كان وقتها، ونفس رقم البوت", async () => {
+  const { customerVoucher } = await import("../src/business/vouchers.js"), { addDebt, customerProfile, payDebt } = await import("../src/business/customers.js");
+  const shop = newShop(), who = { customer_name: "سامر", customer_phone: "970598000111" };
+  addDebt(shop, { ...who, amount: 100 });
+  run("UPDATE customer_debts SET created_at = '2026-01-01 00:00:00' WHERE shop_id = ?", shop);
+  const first = payDebt(shop, { ...who, amount: 30 }).id;
+  run("UPDATE debt_payments SET created_at = '2026-01-02 00:00:00' WHERE id = ?", first);
+  addDebt(shop, { ...who, amount: 50 });
+  const second = payDebt(shop, { ...who, amount: 20 }).id;
+  const seen = customerVoucher(shop, first);
+  assert.deepEqual({ ...seen, date: 0 }, { number: 1, kind: "in", name: "سامر", amount: 30, discount: 0, debt: 70, lines: [], date: 0 });
+  assert.deepEqual([customerVoucher(shop, second).debt, customerVoucher(shop, second).number, customerVoucher(shop, first).number], [100, 2, 1]);
+  assert.equal(payPerson(shop, { key: "w1", kind: "customer", ref: "970598000111", amount: 1000 }).receipt, 3);
+  const [last] = customerProfile(shop, "970598000111").payments;
+  assert.deepEqual([customerVoucher(shop, last.id).number, customerVoucher(shop, last.id).debt], [3, 90]);
+  assert.throws(() => customerVoucher(newShop(), first), /ما لقيت/);
 });

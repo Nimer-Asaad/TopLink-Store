@@ -3,6 +3,7 @@
 // فعشان هيك vouchers مش من جداول التراجع (undo.js). فاتورة الشراء برقم المورد، فما بتنحفظ هون.
 import { all, one, run, tx } from "../db.js";
 import { localDate, round2 } from "../util.js";
+import { mineOf } from "./customers.js";
 import { getShop } from "./shops.js";
 
 const view = (v) => ({ number: v.number, kind: v.kind, name: v.name, amount: v.amount, discount: v.discount, debt: v.debt, lines: JSON.parse(v.lines), date: v.local_date });
@@ -31,8 +32,19 @@ function noted({ note, amount }) {
 }
 const missing = () => Object.assign(new Error("ما لقيت العملية"), { status: 404 });
 
-/** قبضنا من زبون */
-export const customerVoucher = (shopId, { name, amount, debt }) => voucher(shopId, ["customer"], () => ({ kind: "in", name, amount, debt }));
+/** قبضنا من زبون. الباقي عليه وقتها = اللي عليه هلا، بدون الديون اللي انكتبت بعدها، ومع الدفعات اللي بعدها. */
+export function customerVoucher(shopId, id) {
+  const p = one("SELECT * FROM debt_payments WHERE shop_id = ? AND id = ?", shopId, id);
+  if (!p) throw missing();
+  return voucher(shopId, ["debt_payments", p], () => {
+    const [where, who] = mineOf(p.customer_phone, p.customer_name);
+    const { owes } = one(`SELECT IFNULL(SUM(amount - paid),0) AS owes FROM customer_debts WHERE shop_id = ? AND ${where}`, shopId, who);
+    const { later } = one(`SELECT IFNULL(SUM(amount),0) AS later FROM customer_debts WHERE shop_id = ? AND ${where} AND created_at > ?`, shopId, who, p.created_at);
+    const { paid } = one(`SELECT IFNULL(SUM(amount),0) AS paid FROM debt_payments WHERE shop_id = ? AND ${where} AND id > ?`, shopId, who, id);
+    const contact = one("SELECT name FROM contacts WHERE shop_id = ? AND phone = ?", shopId, p.customer_phone);
+    return { kind: "in", name: contact?.name || p.customer_name || p.customer_phone, amount: p.amount, debt: Math.max(0, round2(owes - later + paid)) };
+  });
+}
 
 /** دفعة لمورد، أو مرتجع نزل حقه من حسابه */
 export function ledgerVoucher(shopId, id) {

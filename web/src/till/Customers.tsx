@@ -7,6 +7,7 @@ import { SaleDialog } from "./Invoices";
 import { printCustomer } from "./print";
 import { localPhone, useAction, useSettled, when } from "./shared";
 import type { Person, Profile } from "./types";
+import { VoucherDialog } from "./Voucher";
 
 const FROM = { sale: "فاتورة", repair: "صيانة", service: "خدمة", manual: "دين" };
 
@@ -17,6 +18,7 @@ function CustomerDialog({ who, onClose, onChange }: { who: Person; onClose: () =
   const { data: p, error, reload } = useLoad(() => api.get<Profile>(`/pos/customer?phone=${now.phone}&name=${encodeURIComponent(now.name ?? "")}`), [now]);
   const [amount, setAmount] = useState("");
   const [sale, setSale] = useState<number | null>(null);
+  const [voucher, setVoucher] = useState<number | null>(null);
   const [edit, setEdit] = useState<{ name: string; phone: string } | null>(null);
   const { busy, error: failed, act } = useAction();
   const refresh = () => { reload(); onChange(); };
@@ -64,11 +66,12 @@ function CustomerDialog({ who, onClose, onChange }: { who: Person; onClose: () =
                     {d.source_type === "manual" && !d.paid && <button className="danger" disabled={busy} onClick={() => confirm("حذف هاد الدين؟ للي انكتب بالغلط بس.") && act(async () => { await api.del("/pos/debts/" + d.id); refresh(); })}>حذف</button>}</td></tr>
               ))}</Table>
           )}
-          {!!p.payments.length && <p className="muted">آخر الدفعات: {p.payments.slice(0, 5).map((x) => `${m(x.amount)} (${x.created_at.slice(0, 10)})`).join("، ")}</p>}
+          {!!p.payments.length && <><h3>دفعاته</h3><div className="table-wrap"><table><tbody>{p.payments.map((x) => <tr key={x.id}><td>{when(x.created_at)}</td><td>{m(x.amount)}</td><td className="acts"><button onClick={() => setVoucher(x.id)}>السند</button></td></tr>)}</tbody></table></div></>}
           {!!p.sales.length && <><h3>مشترياته</h3><div className="table-wrap"><table><tbody>{p.sales.map((s) => <tr key={s.id} className="clickable" onClick={() => setSale(s.id)}><td>#{s.id}</td><td>{when(s.created_at)}</td><td>{m(s.total)}</td></tr>)}</tbody></table></div></>}
           {!!p.repairs.length && <><h3>تصليحاته</h3><div className="table-wrap"><table><tbody>{p.repairs.map((r) => <tr key={r.id}><td>#{r.id}</td><td>{r.device} {r.model} · {r.issue}</td><td>{m(r.price)}</td></tr>)}</tbody></table></div></>}
         </div>
       )}
+      {voucher && <VoucherDialog url={`/pos/debt-payments/${voucher}/voucher`} onClose={() => setVoucher(null)} />}
     </Modal>
   );
 }
