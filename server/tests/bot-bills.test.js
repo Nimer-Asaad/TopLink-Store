@@ -116,7 +116,7 @@ test("فاتورة من البرنامج القديم: بضاعتها محسوب
 
 test("سند قبض: دفعة وخصم على الفاتورة، والمكرر بينسأل عنه", () => {
   const shop = newShop(), r = enterBill(shop, bill()), pay = { key: "P", supplier_id: r.supplier_id, amount: 6900, discount: 100, bill_id: r.id };
-  assert.deepEqual(payBill(shop, pay), { supplier: "الأمل", amount: 6900, discount: 100, debt: 0 });
+  assert.deepEqual(payBill(shop, pay), { supplier: "الأمل", supplier_id: r.supplier_id, amount: 6900, discount: 100, debt: 0 });
   assert.equal(purchaseDetails(shop, r.id).left, 0);
   payBill(shop, pay);
   assert.equal(supplierDebt(shop, r.supplier_id), 0);
@@ -124,6 +124,27 @@ test("سند قبض: دفعة وخصم على الفاتورة، والمكرر 
   refused(() => payBill(shop, { ...pay, key: "R", amount: 100, discount: 500 }), 400);
   undoBill(shop, "P");
   assert.equal(supplierDebt(shop, r.supplier_id), 70);
+});
+
+test("دفعة لمورد جديد: بينضاف معها مرة وحدة، والتراجع بيشيله", () => {
+  const shop = newShop(), pay = { key: "N", supplier: "غنيم", amount: 135000 }, count = () => one("SELECT COUNT(*) AS n FROM suppliers WHERE shop_id = ? AND active = 1", shop).n;
+  const first = payBill(shop, pay);
+  assert.deepEqual([first.supplier, first.debt, count()], ["غنيم", -135000, 1]);
+  assert.deepEqual(payBill(shop, pay), first);
+  refused(() => payBill(shop, { ...pay, key: "N2" }), 409, { exact: false });
+  assert.equal(payBill(shop, { ...pay, key: "N3", amount: 100 }).supplier_id, first.supplier_id);
+  undoBill(shop, "N3");
+  undoBill(shop, "N");
+  assert.equal(count(), 0);
+  for (const supplier of ["", "  ", "بدون مورد", undefined]) refused(() => payBill(shop, { key: "E", supplier, amount: 100 }), 400);
+  refused(() => payBill(shop, { key: "E", supplier_id: 999, supplier: "غنيم", amount: 100 }), 400);
+  assert.equal(count(), 0);
+});
+
+test("المورد بيتعرّف بدون ال التعريف وبأي ترتيب، وبدون تخمين", () => {
+  const shop = newShop(), ghnaim = addSupplier(shop, { name: "غنيم مضافي" }), hope = addSupplier(shop, { name: "الأمل" });
+  const who = (supplier) => checkBill(shop, { supplier, lines: [] }).supplier?.id ?? null;
+  assert.deepEqual(["المضافي غنيم", "غنيم", "أمل", "محمد", "ال"].map(who), [ghnaim.id, ghnaim.id, hope.id, null, null]);
 });
 
 test("التراجع بيرجّع كل إشي، وبيبان بسجل العمليات", () => {
