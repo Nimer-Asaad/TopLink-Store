@@ -7,7 +7,7 @@ import { nameKey, traits } from "./matches.js";
 import { pricesOf } from "./offers.js";
 import { words } from "./shop-move.js";
 import { getShop } from "./shops.js";
-import { purchaseDetails, savePurchase } from "./shop-suppliers.js";
+import { purchaseDetails, savePurchase, supplierNamed } from "./shop-suppliers.js";
 import { getSupplier, listSuppliers, recordSupplierPayment, supplierDebt } from "./suppliers.js";
 import { recorded, undo } from "./undo.js";
 
@@ -83,9 +83,11 @@ function matchLines(shopId, lines, supplier) {
 
 /** المورد من الاسم المكتوب: نفسه، أو الوحيد اللي بيحتوي كلماته */
 export function findSupplier(suppliers, name) {
-  const mine = words(name), has = (a, b) => [...b].every((w) => a.has(w));
+  // "المضافي غنيم" هو "غنيم مضافي"
+  const bare = (v) => new Set([...words(v)].map((w) => w.replace(/^ال(?=..)/, "")));
+  const mine = bare(name), has = (a, b) => [...b].every((w) => a.has(w));
   if (!mine.size) return null;
-  const sets = suppliers.map((s) => ({ s, w: words(s.name) }));
+  const sets = suppliers.map((s) => ({ s, w: bare(s.name) }));
   const only = (list) => (list.length === 1 ? list[0].s : null);
   return sets.find(({ w }) => w.size === mine.size && has(w, mine))?.s ?? only(sets.filter(({ w }) => has(w, mine))) ?? only(sets.filter(({ w }) => w.size && has(mine, w)));
 }
@@ -171,12 +173,13 @@ function remember(shopId, supplierId, productId, { written, code }) {
     run("UPDATE products SET scan_code = ? WHERE id = ? AND scan_code IS NULL", code, productId);
 }
 
-/** سند قبض من المورد: دفعة، ومعها خصم إذا مكتوب. bill_id = الفاتورة اللي اندفعت، إذا المبلغ بيوسعها */
+/** سند قبض من المورد: دفعة، ومعها خصم إذا مكتوب. bill_id = الفاتورة اللي اندفعت، إذا المبلغ بيوسعها. supplier بدل supplier_id = مورد جديد، بعد ما صاحب المحل يوافق */
 export function payBill(shopId, body, title = "دفعة لمورد من الواتساب") {
-  const { amount, discount = 0 } = body ?? {}, supplier = getSupplier(shopId, body?.supplier_id);
-  if (!supplier?.active) throw fail(400, "المورد");
+  const { amount, discount = 0 } = body ?? {}, chosen = body?.supplier_id ? getSupplier(shopId, body.supplier_id) : null, name = body?.supplier_id ? "" : text(body?.supplier, 100);
+  if (!chosen?.active && (!name || name === NOBODY)) throw fail(400, "المورد");
   if (!whole(amount, 1) || !whole(discount, 0)) throw fail(400, "المبلغ");
   return once(shopId, body.key, title, () => {
+    const supplier = chosen ?? getSupplier(shopId, supplierNamed(shopId, name));
     const since = localDate(getShop(shopId).timezone, new Date(Date.now() - 3 * 86400_000));
     const same = one("SELECT local_date FROM supplier_ledger WHERE shop_id = ? AND supplier_id = ? AND kind = 'payment' AND ABS(amount - ?) < 0.01 AND local_date >= ? ORDER BY id DESC", shopId, supplier.id, amount / 100, since);
     if (same && body.again !== true) throw fail(409, "في دفعة بنفس المبلغ", { before: { where: "here", date: same.local_date, total: amount, exact: false } });
@@ -185,7 +188,7 @@ export function payBill(shopId, body, title = "دفعة لمورد من الوا
     const owed = supplierDebt(shopId, supplier.id);
     if (discount && round2(owed - amount / 100) < discount / 100) throw fail(400, `عنا إله ${owed} بس، فما بينحسب خصم زيادة عن الدين`);
     const r = recordSupplierPayment(shopId, supplier.id, amount / 100, text(body.note, 200) || "سند قبض من الواتساب", discount / 100, fits ? bill.id : null);
-    return { supplier: supplier.name, amount, discount, debt: agorot(r.debt_now) };
+    return { supplier: supplier.name, supplier_id: supplier.id, amount, discount, debt: agorot(r.debt_now) };
   });
 }
 
