@@ -798,3 +798,17 @@ db.exec(`
       WHERE o.status = 'done' AND y.counts = 1
         AND NOT EXISTS (SELECT 1 FROM service_transactions t WHERE t.shop_id = o.shop_id AND t.balance = o.provider AND t.op_ref = o.ref AND t.status = 'done');
 `);
+// سندات المحل (business/vouchers.js). source = الجدول اللي العملية فيه
+db.exec(`
+  CREATE TABLE IF NOT EXISTS vouchers (
+    id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), number INTEGER NOT NULL,
+    kind TEXT NOT NULL,              -- out = صرف، in = قبض، return = مرتجع نزل حقه، swap = مرتجع بداله قطع
+    name TEXT NOT NULL, amount REAL NOT NULL, discount REAL NOT NULL DEFAULT 0,
+    debt REAL,                       -- الباقي بعدها. سالب = زيادة، وفاضي = الحساب ما تغيّر
+    lines TEXT NOT NULL DEFAULT '[]', local_date TEXT NOT NULL,
+    source TEXT NOT NULL, source_id INTEGER, source_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (shop_id, number)
+  );
+  CREATE INDEX IF NOT EXISTS vouchers_of ON vouchers(source, source_id);
+`);

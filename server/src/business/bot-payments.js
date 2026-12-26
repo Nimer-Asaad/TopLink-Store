@@ -6,6 +6,7 @@ import { agorot, brief, fail, once, payBill, realSuppliers, text, whole } from "
 import { listCustomers, payDebt } from "./customers.js";
 import { words } from "./shop-move.js";
 import { getShop } from "./shops.js";
+import { customerVoucher } from "./vouchers.js";
 
 const MOST = 8;
 /** الواتساب ممكن يكون 972 والمحل كاتب 970 */
@@ -84,7 +85,7 @@ function pay(shopId, key, { kind, ref, amount, discount, again, by }) {
   const from = by ? `، بلّغ عنها ${by}` : " من الواتساب";
   if (kind === "supplier") {
     const r = payBill(shopId, { key, supplier_id: Number(ref), amount, discount, again, note: by ? `دفعة من الواتساب${from}` : "" }, "دفعة لمورد" + from);
-    return { kind, name: r.supplier, amount, discount, debt: r.debt };
+    return { kind, name: r.supplier, amount, discount, debt: r.debt, receipt: r.receipt };
   }
   return once(shopId, key, "دفعة من زبون" + from, () => {
     const person = personOf(shopId, "customer", ref), named = ref.startsWith("name:");
@@ -94,7 +95,8 @@ function pay(shopId, key, { kind, ref, amount, discount, again, by }) {
     const same = one(`SELECT local_date FROM debt_payments WHERE shop_id = ? AND ${where} AND ABS(amount - ?) < 0.01 AND local_date >= ? ORDER BY id DESC`, shopId, value, amount / 100, since);
     if (same && again !== true) throw fail(409, "في دفعة بنفس المبلغ", { before: { where: "here", date: same.local_date, total: amount, exact: false } });
     payDebt(shopId, { ...(named ? { customer_name: ref.slice(5) } : { customer_phone: ref }), amount: amount / 100 });
-    return { kind, name: person.name, amount, discount: 0, debt: person.debt - amount };
+    const voucher = customerVoucher(shopId, { name: person.name, amount: amount / 100, debt: (person.debt - amount) / 100 });
+    return { kind, name: person.name, amount, discount: 0, debt: person.debt - amount, receipt: voucher.number };
   });
 }
 
@@ -130,7 +132,7 @@ export function decidePayment(shopId, { id, yes, again } = {}, told = false) {
     if (r.state !== "waiting") return { ...view(shopId, r), ...more, fresh: false };
     const done = yes ? pay(shopId, `report:${r.id}`, { kind: r.kind, ref: r.ref, amount: r.amount, discount: r.discount, again, by: r.worker }) : null;
     run("UPDATE payment_reports SET state = ?, decided_at = datetime('now'), worker_told = ? WHERE id = ?", yes ? "approved" : "refused", told ? 1 : 0, r.id);
-    return { ...view(shopId, reportOf(shopId, id)), ...(done ? { debt: done.debt } : {}), ...more, fresh: true };
+    return { ...view(shopId, reportOf(shopId, id)), ...(done ? { debt: done.debt, receipt: done.receipt } : {}), ...more, fresh: true };
   });
 }
 

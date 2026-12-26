@@ -59,7 +59,7 @@ test("دفعة زبون من صاحب المحل: مرة وحدة، مش أكث�
   const shop = newShop(), pay = { key: "wamid.1", kind: "customer", ref: "970599111222", amount: 10000 };
   status(() => payPerson(shop, { ...pay, amount: 12001 }), 400, /عليه 120 بس/);
   status(() => payPerson(shop, { ...pay, discount: 100 }), 400);
-  assert.deepEqual(payPerson(shop, pay), { kind: "customer", name: "أحمد خالد", amount: 10000, discount: 0, debt: 2000 });
+  assert.deepEqual(payPerson(shop, pay), { kind: "customer", name: "أحمد خالد", amount: 10000, discount: 0, debt: 2000, receipt: 1 });
   payPerson(shop, pay);
   assert.equal(debtOf(shop, "أحمد خالد"), 20);
   status(() => payPerson(shop, { ...pay, key: "wamid.2", amount: 100, ref: "970590000000" }), 400, /دين/);
@@ -135,4 +135,32 @@ test("مسارات البوت بالمفتاح بس، والقرار من الم
   assert.deepEqual(got.filter((x) => x.name === "سامي"), [{ id: b.id, phone: WORKER, kind: "customer", name: "سامي", amount: 500, discount: 0, state: "approved" }]);
   config.storeOrdersUrl = "";
   server.close();
+});
+
+test("السندات: رقم واحد لكل عملية بين البوت والموقع، وما بيرجع ينعطى", async () => {
+  const { ledgerVoucher } = await import("../src/business/vouchers.js"), { recordSupplierPayment } = await import("../src/business/suppliers.js"), { removePayment, supplierAccount } = await import("../src/business/shop-suppliers.js"), { enterReturn } = await import("../src/business/bot-returns.js");
+  const shop = newShop(), id = one("SELECT id FROM suppliers WHERE shop_id = ?", shop).id, pay = { key: "v1", kind: "supplier", ref: String(id), amount: 10000, discount: 1000 };
+  assert.equal(payPerson(shop, pay).receipt, 1);
+  assert.equal(payPerson(shop, pay).receipt, 1);
+  assert.equal(payPerson(shop, { key: "v2", kind: "customer", ref: "970599111222", amount: 2000 }).receipt, 2);
+  const entry = (kind) => supplierAccount(shop, id).entries.find((e) => e.kind === kind).id, first = entry("payment");
+  const seen = ledgerVoucher(shop, first);
+  assert.deepEqual({ ...seen, date: 0 }, { number: 1, kind: "out", name: "أبو أحمد", amount: 100, discount: 10, debt: 390, lines: [], date: 0 });
+  // دفعة من الموقع، والسند القديم بيضل زي ما كان
+  const typed = recordSupplierPayment(shop, id, 40, "كاش").id;
+  assert.deepEqual([ledgerVoucher(shop, typed).number, ledgerVoucher(shop, typed).debt, ledgerVoucher(shop, first).debt], [3, 350, 390]);
+  // انحذفت، والسطر الجديد أخذ رقمها: سند جديد برقم جديد
+  removePayment(shop, typed);
+  run("UPDATE vouchers SET source_at = '2026-01-01 00:00:00' WHERE shop_id = ? AND source_id = ?", shop, typed);
+  const next = recordSupplierPayment(shop, id, 40, "كاش").id;
+  assert.equal(next, typed);
+  assert.equal(ledgerVoucher(shop, next).number, 4);
+  const product = one("SELECT id FROM products WHERE shop_id = ?", shop).id, back = { supplier_id: id, product_id: product, quantity: 2, price: 500 };
+  assert.deepEqual([enterReturn(shop, { ...back, key: "r1", way: "money" }).receipt, enterReturn(shop, { ...back, key: "r2", way: "swap", reason: "خربانة" }).receipt], [5, 6]);
+  assert.deepEqual([ledgerVoucher(shop, entry("return")).number, ledgerVoucher(shop, entry("return")).lines], [5, [{ text: "2× كيبل", sum: 10 }]]);
+  assert.deepEqual(supplierAccount(shop, id).swaps.map((s) => [s.name, s.quantity, s.left, s.reason]), [["كيبل", 2, 2, "خربانة"]]);
+  // التراجع بيشيل الدفعة، والرقم بيضل محجوز
+  undoBill(shop, "v2");
+  assert.equal(payPerson(shop, { key: "v3", kind: "customer", ref: "970599111222", amount: 2000 }).receipt, 7);
+  assert.throws(() => ledgerVoucher(newShop(), first), /ما لقيت/);
 });

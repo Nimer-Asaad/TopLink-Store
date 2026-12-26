@@ -116,7 +116,7 @@ test("فاتورة من البرنامج القديم: بضاعتها محسوب
 
 test("سند قبض: دفعة وخصم على الفاتورة، والمكرر بينسأل عنه", () => {
   const shop = newShop(), r = enterBill(shop, bill()), pay = { key: "P", supplier_id: r.supplier_id, amount: 6900, discount: 100, bill_id: r.id };
-  assert.deepEqual(payBill(shop, pay), { supplier: "الأمل", supplier_id: r.supplier_id, amount: 6900, discount: 100, debt: 0 });
+  assert.deepEqual(payBill(shop, pay), { supplier: "الأمل", supplier_id: r.supplier_id, amount: 6900, discount: 100, debt: 0, receipt: 1 });
   assert.equal(purchaseDetails(shop, r.id).left, 0);
   payBill(shop, pay);
   assert.equal(supplierDebt(shop, r.supplier_id), 0);
