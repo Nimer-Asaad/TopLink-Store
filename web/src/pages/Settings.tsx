@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {Commerce} from "./Commerce";
 import { api } from "../api";
+import { BotReplies } from "./BotReplies";
 import { Workers } from "./Workers";
 import { useShop } from "../shop";
 import { ErrorBox, Field, toast, useForm } from "../ui";
@@ -22,7 +23,8 @@ export default function Settings() {
   return (
     <>
       <h1>⚙️ الإعدادات</h1>
-      <div className="card">
+      <BotReplies />
+      <div className="card" style={{ marginTop: 12 }}>
         <h3>المتجر</h3>
         <div className="form">
           <Field label="اسم المتجر"><input {...bind("name")} /></Field>
