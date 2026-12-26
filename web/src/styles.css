@@ -94,6 +94,8 @@ td.good { color: #15803d; } td.bad { color: #b91c1c; }
 
 /* ---------- الفاتورة المطبوعة ---------- */
 #print-root { display: none; }
+.r-picture { display: block; width: 100%; margin: 0 auto; }
+.fmt-a4 .r-picture { width: auto; max-width: 150mm; max-height: 260mm; }
 .receipt { direction: rtl; color: #000; background: #fff; font-family: Tahoma, Arial, sans-serif; }
 .fmt-80 .receipt { width: 72mm; font-size: 12px; }
 .fmt-a4 .receipt { width: 100%; max-width: 180mm; font-size: 14px; }

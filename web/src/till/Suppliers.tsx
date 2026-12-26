@@ -7,6 +7,7 @@ import { KINDS, printSupplier } from "./print";
 import { NewPurchase, PurchaseDialog } from "./Purchases";
 import { localPhone, useAction } from "./shared";
 import type { Account, Supplier } from "./types";
+import { VoucherDialog } from "./Voucher";
 
 function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose: () => void; onChange: () => void; onBuy: (name: string) => void }) {
   const m = useMoney();
@@ -14,6 +15,7 @@ function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose:
   const { data: a, error, reload } = useLoad(() => api.get<Account>("/pos/suppliers/" + id), [id]);
   const [pay, setPay] = useState({ amount: "", discount: "", note: "" });
   const [bill, setBill] = useState<number | null>(null);
+  const [voucher, setVoucher] = useState<string | null>(null);
   const [fix, setFix] = useState<{ how: "set" | "credit" | "add" | "cut"; amount: string; note: string } | null>(null);
   const [edit, setEdit] = useState<{ name: string; phone: string; address: string } | null>(null);
   const { busy, error: failed, act } = useAction();
@@ -60,13 +62,20 @@ function SupplierDialog({ id, onClose, onChange, onBuy }: { id: number; onClose:
             <div className="actions"><button className="primary" disabled={busy}>سجّل الدفعة</button></div>
           </form>
           {!!a.entries.length && <Table head={["التاريخ", "النوع", "التفاصيل", "المبلغ", ""]}>{a.entries.map((e) => (
-              <tr key={e.id}><td>{e.local_date}</td><td><span className={`badge ${e.kind === "purchase" || (e.kind === "adjust" && e.amount > 0) ? "warn" : "good"}`}>{KINDS[e.kind]}</span></td>
+              <tr key={e.id}><td style={{ whiteSpace: "nowrap" }}>{e.local_date}</td><td><span className={`badge ${e.kind === "purchase" || (e.kind === "adjust" && e.amount > 0) ? "warn" : "good"}`}>{KINDS[e.kind]}</span></td>
                 <td className="wide">{e.invoice_no && <b>{e.invoice_no} </b>}{e.note}</td><td>{e.kind === "adjust" && e.amount > 0 && "+"}{m(e.amount)}</td>
-                <td className="acts">{e.lines.length > 0 && <button onClick={() => setBill(e.id)}>افتحها</button>}
+                <td className="acts">{e.lines.length > 0 && <><button onClick={() => setBill(e.id)}>افتحها</button><button onClick={() => setVoucher(`/pos/purchases/${e.id}/paper`)}>اطبع</button></>}
+                  {["payment", "return"].includes(e.kind) && <button onClick={() => setVoucher(`/pos/supplier-entries/${e.id}/voucher`)}>السند</button>}
                   {["payment", "discount", "adjust"].includes(e.kind) && <button className="danger" disabled={busy} onClick={() => confirm(`حذف ${KINDS[e.kind]} ${m(e.amount)}؟ للي انكتب بالغلط بس.`) && act(async () => { await api.del("/pos/supplier-payments/" + e.id); refresh(); })}>حذف</button>}</td></tr>
             ))}</Table>}
+          {!!a.swaps.length && <><h3>مرتجعات بدالها قطع</h3><Table head={["التاريخ", "القطعة", "البدل", ""]}>{a.swaps.map((s) => (
+              <tr key={s.id}><td>{s.local_date}</td><td className="wide">{s.quantity}× {s.name}{s.reason && <small className="muted"> {s.reason}</small>}</td>
+                <td><span className={`badge ${s.left ? "warn" : "good"}`}>{!s.left ? "خلص" : s.left < s.quantity ? `ضايل ${s.left}` : "بيستنى"}</span></td>
+                <td className="acts"><button onClick={() => setVoucher(`/pos/supplier-returns/${s.id}/voucher`)}>السند</button></td></tr>
+            ))}</Table></>}
         </div>
       )}
+      {voucher && <VoucherDialog url={voucher} onClose={() => setVoucher(null)} />}
       {bill && <PurchaseDialog id={bill} onClose={() => setBill(null)} onChange={refresh} />}
     </Modal>
   );

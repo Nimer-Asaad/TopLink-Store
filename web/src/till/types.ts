@@ -43,7 +43,14 @@ export interface PurchaseRow {
   supplier_id: number; supplier: string; paid: number; discount: number; returned: number; left: number;
 }
 export interface PurchaseBill extends PurchaseRow { lines: PurchaseLine[] }
-export interface Account { supplier: Supplier; debt: number; entries: Entry[] }
+/** مرتجع بداله قطع. left = لسا ما وصل بداله */
+export interface SwapReturn { id: number; name: string; quantity: number; left: number; reason: string | null; local_date: string }
+export interface Account { supplier: Supplier; debt: number; swaps: SwapReturn[]; entries: Entry[] }
+/** out = دفعنا، in = قبضنا، return = مرتجع نزل حقه، swap = مرتجع بداله قطع. debt = بعد العملية، وفاضي = الحساب ما تغيّر. paid = اللي اندفع مع الفاتورة */
+export interface Voucher {
+  number: number | string | null; kind: "out" | "in" | "return" | "swap" | "purchase"; name: string; amount: number; discount: number; paid?: number; debt: number | null; date: string;
+  lines: { name: string; quantity: number | null; price: number | null; sum: number }[];
+}
 /** left = الموجود منه هسا، وauto = دخل لحاله لما خلص. best = أرخص سعر لنفس المنتج */
 export interface Wanted {
   id: number; name: string; quantity: number; note: string | null; status: "wanted" | "ordered"; created_at: string; product_id: number | null; auto: 0 | 1;

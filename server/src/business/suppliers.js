@@ -117,9 +117,9 @@ export function recordSupplierPayment(shopId, supplierId, amount, note, discount
   if (!Number.isFinite(Number(amount))||!(Number(amount) > 0)) throw new Error("المبلغ لازم يكون أكبر من صفر");
   return tx(()=>{
   saveDiscount(shopId,supplierId,discount,Math.max(0,round2(supplierDebt(shopId,supplierId)-Number(amount))),localDate(shop.timezone),"خصم دفعة",invoiceId);
-  run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date, invoice_id) VALUES (?,?,?,?,?,?,?)",
+  const { lastInsertRowid } = run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date, invoice_id) VALUES (?,?,?,?,?,?,?)",
     shopId, supplierId, "payment", Number(amount), note || "دفعة", localDate(shop.timezone), invoiceId);
-  return { paid: Number(amount), debt_now: supplierDebt(shopId, supplierId) };
+  return { id: Number(lastInsertRowid), paid: Number(amount), debt_now: supplierDebt(shopId, supplierId) };
   });
 }
 

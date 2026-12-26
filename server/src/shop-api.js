@@ -21,6 +21,7 @@ import { removeWanted, saveWanted, skipWanted, wantedCount, wantedList } from ".
 import { sendPaymentNews } from "./payment-news.js";
 import { sendRepairsSoon } from "./repair-news.js";
 import { localDate, localToWa } from "./util.js";
+import { ledgerVoucher, purchasePaper, swapVoucher } from "./business/vouchers.js";
 
 export function shopRoutes(wrap) {
   const r = express.Router();
@@ -88,6 +89,9 @@ export function shopRoutes(wrap) {
   r.post("/purchases/:id/return", wrap((req) => returnPurchase(req.shop.id, id(req), req.body)));
   r.post("/suppliers/:id/payment", wrap((req) => recordSupplierPayment(req.shop.id, id(req), req.body.amount, req.body.note, req.body.discount || 0)));
   r.post("/suppliers/:id/adjust", wrap((req) => adjustSupplier(req.shop.id, id(req), req.body)));
+  r.post("/purchases/:id/paper", wrap((req) => purchasePaper(req.shop.id, id(req))));
+  r.post("/supplier-entries/:id/voucher", wrap((req) => ledgerVoucher(req.shop.id, id(req))));
+  r.post("/supplier-returns/:id/voucher", wrap((req) => swapVoucher(req.shop.id, id(req))));
   r.delete("/supplier-payments/:id", wrap((req) => removePayment(req.shop.id, id(req))));
   r.get("/wanted", wrap((req) => wantedList(req.shop.id)));
   r.get("/wanted/count", wrap((req) => ({ count: wantedCount(req.shop.id) })));

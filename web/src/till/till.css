@@ -1047,3 +1047,4 @@ td.long {
 .account td {
   padding-inline: 8px;
 }
+.voucher-picture { display: block; width: 100%; max-width: 460px; margin: 0 auto 14px; border: 1px solid var(--line); border-radius: 8px; }

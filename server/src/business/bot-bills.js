@@ -10,6 +10,7 @@ import { getShop } from "./shops.js";
 import { purchaseDetails, savePurchase, supplierNamed } from "./shop-suppliers.js";
 import { getSupplier, listSuppliers, recordSupplierPayment, supplierDebt } from "./suppliers.js";
 import { recorded, undo } from "./undo.js";
+import { ledgerVoucher } from "./vouchers.js";
 
 export const fail = (status, message, more = {}) => Object.assign(new Error(message), { status, ...more });
 export const agorot = (n) => Math.round(n * 100);
@@ -187,8 +188,8 @@ export function payBill(shopId, body, title = "دفعة لمورد من الوا
     const fits = bill && bill.supplier_id === supplier.id && agorot(bill.left) >= amount + discount;
     const owed = supplierDebt(shopId, supplier.id);
     if (discount && round2(owed - amount / 100) < discount / 100) throw fail(400, `عنا إله ${owed} بس، فما بينحسب خصم زيادة عن الدين`);
-    const r = recordSupplierPayment(shopId, supplier.id, amount / 100, text(body.note, 200) || "سند قبض من الواتساب", discount / 100, fits ? bill.id : null);
-    return { supplier: supplier.name, supplier_id: supplier.id, amount, discount, debt: agorot(r.debt_now) };
+    const r = recordSupplierPayment(shopId, supplier.id, amount / 100, text(body.note, 200) || "دفعة من الواتساب", discount / 100, fits ? bill.id : null);
+    return { supplier: supplier.name, supplier_id: supplier.id, amount, discount, debt: agorot(r.debt_now), receipt: ledgerVoucher(shopId, r.id).number };
   });
 }
 

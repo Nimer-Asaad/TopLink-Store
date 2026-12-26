@@ -6,6 +6,7 @@ import { getProduct, logMovement } from "./inventory.js";
 import { getShop } from "./shops.js";
 import { returnPurchase } from "./shop-suppliers.js";
 import { getSupplier, supplierDebt } from "./suppliers.js";
+import { ledgerVoucher, swapVoucher } from "./vouchers.js";
 
 const today = (shopId) => localDate(getShop(shopId).timezone);
 const LEFT = "(r.quantity - r.settled)";
@@ -21,14 +22,14 @@ export function openReturns(shopId, body) {
   return { supplier: brief(supplier) ?? null, items: items.map(({ unit_cost, ...i }) => ({ ...i, price: agorot(unit_cost) })) };
 }
 
-/** حق قطع رجعت: من فاتورة شرائها إذا لسا فيها، وإلا على الحساب لحاله. بيرجّع إذا المخزون نقص معها. */
+/** حق قطع رجعت: من فاتورة شرائها إذا لسا فيها، وإلا على الحساب لحاله. taken = المخزون نقص معها. */
 function credit(shopId, supplierId, p, quantity, price, { stock }) {
   const line = stock && p.quantity >= quantity && one(`SELECT l.id, l.ledger_id FROM supplier_prices l JOIN supplier_ledger b ON b.id = l.ledger_id
     WHERE b.shop_id = ? AND b.supplier_id = ? AND b.kind = 'purchase' AND l.kind = 'purchase' AND l.product_id = ? AND ABS(l.unit_cost - ?) < 0.005
       AND l.quantity - (SELECT IFNULL(SUM(quantity),0) FROM purchase_returns WHERE line_id = l.id) >= ? ORDER BY l.id DESC`, shopId, supplierId, p.id, price / 100, quantity);
-  if (line) return returnPurchase(shopId, line.ledger_id, { items: [{ line_id: line.id, quantity }] }), true;
-  run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,'return',?,?,?)", shopId, supplierId, round2(quantity * price / 100), `\u2068${quantity}× ${p.name}\u2069`, today(shopId));
-  return false;
+  if (line) return { id: returnPurchase(shopId, line.ledger_id, { items: [{ line_id: line.id, quantity }] }).id, taken: true };
+  const { lastInsertRowid } = run("INSERT INTO supplier_ledger (shop_id, supplier_id, kind, amount, note, local_date) VALUES (?,?,'return',?,?,?)", shopId, supplierId, round2(quantity * price / 100), `\u2068${quantity}× ${p.name}\u2069`, today(shopId));
+  return { id: Number(lastInsertRowid), taken: false };
 }
 
 /** way: "swap" بيستنى بدالها، "money" خصم من حسابه. إذا المكتوب بالمخزون أقل، بينقص الموجود بس. */
@@ -39,14 +40,15 @@ export function enterReturn(shopId, body) {
   if (!whole(quantity, 1, 10000) || !whole(price, 0) || !["swap", "money"].includes(way) || (way === "money" && !price)) throw fail(400, "الكمية أو السعر مش مزبوطين");
   return once(shopId, body.key, "مرتجع لمورد من الواتساب", () => {
     const taken = Math.max(0, Math.min(p.quantity, quantity));
-    const counted = way === "money" && credit(shopId, supplier.id, p, quantity, price, { stock: true });
+    const counted = way === "money" ? credit(shopId, supplier.id, p, quantity, price, { stock: true }) : null;
     const id = Number(run("INSERT INTO supplier_returns (shop_id, supplier_id, product_id, quantity, settled, unit_cost, reason, way, local_date) VALUES (?,?,?,?,?,?,?,?,?)",
       shopId, supplier.id, p.id, quantity, way === "money" ? quantity : 0, price / 100, text(body.reason, 200) || null, way, today(shopId)).lastInsertRowid);
-    if (taken && !counted) {
+    if (taken && !counted?.taken) {
       run("UPDATE products SET quantity = quantity - ? WHERE id = ?", taken, p.id);
       logMovement(shopId, p.id, -taken, "supplier_return", id);
     }
-    return { id, supplier: supplier.name, name: p.name, quantity, taken, stock: getProduct(shopId, p.id).quantity, debt: agorot(supplierDebt(shopId, supplier.id)) };
+    const receipt = (counted ? ledgerVoucher(shopId, counted.id) : swapVoucher(shopId, id)).number;
+    return { id, receipt, supplier: supplier.name, name: p.name, quantity, taken, stock: getProduct(shopId, p.id).quantity, debt: agorot(supplierDebt(shopId, supplier.id)) };
   });
 }
 

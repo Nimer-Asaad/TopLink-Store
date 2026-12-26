@@ -4,6 +4,7 @@ import { localDate, round2 } from "../util.js";
 import { getProduct, logMovement } from "./inventory.js";
 import { getShop } from "./shops.js";
 import { addSupplier, getSupplier, recordPurchase, recordSupplierPayment, supplierDebt } from "./suppliers.js";
+import { swapsOf } from "./vouchers.js";
 
 /** سطور فاتورة شراء، وكم رجع من كل سطر */
 const linesOf = (invoiceId) => all(
@@ -14,7 +15,7 @@ export function supplierAccount(shopId, id) {
   const supplier = getSupplier(shopId, id);
   if (!supplier) throw Object.assign(new Error("ما في مورد"), { status: 404 });
   const rows = all("SELECT * FROM supplier_ledger WHERE shop_id = ? AND supplier_id = ? ORDER BY id DESC LIMIT 300", shopId, id);
-  return { supplier, debt: supplierDebt(shopId, id), entries: rows.map((e) => ({ ...e, lines: e.kind === "purchase" ? linesOf(e.id) : [] })) };
+  return { supplier, debt: supplierDebt(shopId, id), swaps: swapsOf(shopId, id), entries: rows.map((e) => ({ ...e, lines: e.kind === "purchase" ? linesOf(e.id) : [] })) };
 }
 
 const NOBODY = "بدون مورد", OLD = "رصيد من البرنامج القديم";
@@ -91,7 +92,7 @@ export function returnPurchase(shopId, invoiceId, { items, note }) {
       logMovement(shopId, b.product_id, -b.quantity, "purchase_return", ledgerId);
       run("INSERT INTO purchase_returns (line_id, ledger_id, quantity) VALUES (?,?,?)", b.id, ledgerId, b.quantity);
     }
-    return { total: round2(total), debt_now: supplierDebt(shopId, invoice.supplier_id) };
+    return { id: ledgerId, total: round2(total), debt_now: supplierDebt(shopId, invoice.supplier_id) };
   });
 }
 

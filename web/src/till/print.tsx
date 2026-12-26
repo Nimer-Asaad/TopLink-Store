@@ -109,6 +109,9 @@ export function printRepair(shop: Shop, r: Repair) {
     </Paper>, shop.receipt_format === "a4" ? "a4" : "80mm");
 }
 
+/** سند مرسوم صورة (Voucher.tsx) */
+export const printPicture = (shop: Shop, src: string) => print(<img className="r-picture" src={src} alt="" />, shop.receipt_format === "a4" ? "a4" : "80mm");
+
 /** لزقة على الجهاز 7.2 × 5.1 سم */
 export function printSticker(r: Repair) {
   print(
