@@ -13,7 +13,7 @@ export function shopDay(shopId, date) {
   if (!/^\d{4}-\d\d-\d\d$/.test(date ?? "")) throw new Error("التاريخ غلط");
   const r = shopReport(shopId, date, date), removed = removedOn(shopId, date);
   const sale = (s, detail, redo = null) => ({ kind: "sale", id: s.id, at: s.created_at, title: `فاتورة #${s.id}`, detail, customer: s.customer_name, amount: s.total, profit: s.profit, discount: s.discount, debt: s.total - s.paid > 0.001, old: !!s.old_id, reversed: redo !== null, redo });
-  const service = (s, reversed, redo = null) => ({ kind: s.category === "side" ? "side" : "service", id: s.id, at: s.created_at, title: s.provider ?? "خدمة", detail: s.note, customer: s.customer_name, amount: s.amount, profit: s.profit, discount: 0, debt: false, old: !!s.old_id, reversed, redo });
+  const service = (s, reversed, redo = null) => ({ kind: s.category === "side" ? "side" : "service", id: s.id, at: s.created_at, title: s.provider ?? "خدمة", detail: s.note, customer: s.customer_name, amount: s.amount, profit: s.profit, discount: 0, debt: s.owed > 0.001, old: !!s.old_id, reversed, redo });
   const redo = new Map(removed.filter((x) => x.tbl === "service_transactions").map((x) => [x.row.id, x]));
   const services = servicesOn(shopId, date), listed = new Set(services.map((s) => s.id));
   // يوم انحسب من تقرير الموقع: عمليات الموقع بتطلع بالسجل، والمكتوب بالإيد بيضل بدون ما ينحسب

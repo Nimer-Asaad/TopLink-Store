@@ -207,7 +207,7 @@ const TITLES = {
   "POST /pos/wanted": ["النواقص", SHOP], "DELETE /pos/wanted/:id": ["حذف من النواقص", SHOP], "POST /pos/wanted/skip": ["حذف من النواقص", SHOP],
   "POST /pos/repairs": ["استلام صيانة", SHOP], "PATCH /pos/repairs/:id": ["تعديل صيانة", SHOP], "POST /pos/repairs/:id/stage": ["حالة صيانة", SHOP], "POST /pos/repairs/:id/parts": ["قطعة لصيانة", SHOP],
   "DELETE /pos/repairs/:id/parts/:part": ["حذف قطعة من صيانة", SHOP], "POST /pos/repairs/:id/deliver": ["تسليم صيانة", SHOP], "POST /pos/repairs/:id/undo": ["إلغاء تسليم صيانة", SHOP], "POST /pos/repairs/:id/cancel": ["إلغاء صيانة", SHOP],
-  "POST /pos/services/count": ["جرد الخدمات", SHOP], "POST /pos/services/mark": ["عمليات برا المحل", SHOP], "POST /pos/services/:id/reverse": ["إلغاء خدمة", SHOP],
+  "POST /pos/services/count": ["جرد الخدمات", SHOP], "POST /pos/services/mark": ["عمليات برا المحل", SHOP], "POST /pos/services/:id/debt": ["خدمة بالدين", SHOP], "POST /pos/services/:id/reverse": ["إلغاء خدمة", SHOP],
   "POST /pos/partners": ["أسماء أصحاب الحسابات", SHOP], "POST /pos/partners/:id": ["حساب مع المحل", SHOP], "DELETE /pos/partner-entries/:id": ["حذف من حساب مع المحل", SHOP],
   "POST /pos/expenses": ["مصروف للمحل", SHOP], "DELETE /pos/expenses/:id": ["حذف مصروف للمحل", SHOP],
   "POST /pos/move": ["منتجات البرنامج القديم", SHOP], "POST /pos/products/:id/join": ["تبديل منتج", ""],

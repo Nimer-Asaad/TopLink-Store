@@ -1,7 +1,7 @@
 // الخدمات: شحن رصيد، كهربا، محافظ إلكترونية، إنترنت... (بدل شاشات البرامج بتطبيق Flutter)
 import { one, all, run, tx } from "../db.js";
 import { forgiveDebt } from "./customers.js";
-import { localDate, round2 } from "../util.js";
+import { localDate, normPhone, round2 } from "../util.js";
 import { getShop } from "./shops.js";
 
 export const SERVICE_CATEGORIES = {
@@ -91,6 +91,24 @@ export function addService(shopId, s) {
   return one("SELECT * FROM service_transactions WHERE id = ?", Number(r.lastInsertRowid));
 }
 
+/** اللي ضل على الزبون من خدمة. اللي اندفع وقتها دخل الجارور، والدين بيدخله لما يندفع */
+export function oweService(shopId, service, owed, { customer_name, customer_phone, due_date } = {}) {
+  const name = String(customer_name ?? "").trim() || null, phone = normPhone(customer_phone) || null;
+  if (!name && !phone) throw new Error("اكتب اسم الزبون مشان نسجّل الدين");
+  run(`INSERT INTO customer_debts (shop_id, customer_name, customer_phone, source_type, source_id, amount, note, due_date) VALUES (?,?,?,'service',?,?,?,?)`,
+    shopId, name, phone, service.id, owed, [service.provider, service.note].filter(Boolean).join(" · "), due_date || null);
+  run("UPDATE service_transactions SET customer_name = ? WHERE id = ?", name, service.id);
+}
+
+/** خدمة انسجلت مدفوعة وطلعت بالدين: كل مبلغها بيصير على الزبون */
+export function serviceToDebt(shopId, id, customer) {
+  const t = one("SELECT * FROM service_transactions WHERE shop_id = ? AND id = ?", shopId, id);
+  if (!t) throw new Error(`ما في عملية رقم ${id}`);
+  if (t.status !== "done") throw new Error("العملية ملغاة من قبل");
+  if (one("SELECT 1 AS x FROM customer_debts WHERE shop_id = ? AND source_type = 'service' AND source_id = ?", shopId, id)) throw new Error("هاي الخدمة مسجلة دين من قبل");
+  return tx(() => { oweService(shopId, t, t.amount, customer); return { ok: true }; });
+}
+
 export function reverseService(shopId, id) {
   const t = one("SELECT * FROM service_transactions WHERE shop_id = ? AND id = ?", shopId, id);
   if (!t) throw new Error(`ما في عملية رقم ${id}`);
@@ -104,7 +122,9 @@ export function reverseService(shopId, id) {
 }
 
 export function servicesOn(shopId, date) {
-  return all("SELECT * FROM service_transactions WHERE shop_id = ? AND local_date = ? ORDER BY id DESC", shopId, date);
+  // owed = قديش ضل على الزبون منها، وفاضي = ما كانت دين
+  return all(`SELECT t.*, (SELECT ROUND(SUM(d.amount - d.paid), 2) FROM customer_debts d WHERE d.shop_id = t.shop_id AND d.source_type = 'service' AND d.source_id = t.id) AS owed
+    FROM service_transactions t WHERE t.shop_id = ? AND t.local_date = ? ORDER BY t.id DESC`, shopId, date);
 }
 
 /** اللي بينحسب بأرباح اليوم، كل عملية مرة وحدة. id فاضي = من تقرير الموقع */

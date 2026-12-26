@@ -6,7 +6,7 @@ import { addDebt, customerProfile, listCustomers, payDebt, removeDebt, renameCus
 import { shopDay } from "./business/shop-day.js";
 import { joinProducts } from "./business/inventory.js";
 import { markOps, opsToSell, saveProviderReport, setSiteProfit } from "./business/provider-reports.js";
-import { reverseService } from "./business/services.js";
+import { reverseService, serviceToDebt } from "./business/services.js";
 import { judgeNow } from "./business/matches.js";
 import { offers, oldPurchases } from "./business/offers.js";
 import { addPartnerEntry, addShopExpense, namePartners, partnerAccount, partners, removePartnerEntry, removeShopExpense, shopExpenses } from "./business/partners.js";
@@ -128,6 +128,7 @@ export function shopRoutes(wrap) {
   r.delete("/expenses/:id", wrap((req) => removeShopExpense(req.shop.id, id(req))));
   r.post("/services/site-profit", wrap((req) => { setSiteProfit(req.shop.id, req.body.provider, req.body.on); return { ok: true }; }));
   r.post("/provider-sync", wrap((req) => saveProviderReport(req.shop.id, req.body)));
+  r.post("/services/:id/debt", wrap((req) => serviceToDebt(req.shop.id, id(req), req.body)));
   r.post("/services/:id/reverse", wrap((req) => reverseService(req.shop.id, id(req))));
 
   r.post("/online-expenses", wrap((req) => addOnlineExpense(req.shop.id, req.body)));
