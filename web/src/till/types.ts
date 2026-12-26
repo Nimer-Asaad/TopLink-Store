@@ -69,7 +69,7 @@ interface SiteSums { count: number; amount: number; cost: number; profit: number
 /** من تقرير الموقع نفسه (تيلي لينك، المنصة، فرح نت). read = انقرأ هاد اليوم، counts = ربحه محسوب من الموقع. */
 export interface SiteDay extends SiteSums { month: SiteSums; balance: number | null; synced_at: string | null; problem: "" | "signed_out" | "closed" | "error"; read: boolean; since: string | null; gaps: number; counts: boolean; missing: number }
 export interface SiteOp { provider: string; ref: string; at: string; name: string; amount: number; cost: number; profit: number; phone: string; status: "done" | "pending" | "cancelled" | "failed";
-  /** 1 = من كروم المحل، 0 = لأ */ here: 0 | 1 | null; /** marked بدون partner = تأكد إنها من المحل */ marked: 0 | 1; partner_id: number | null; partner: string | null; owes: number | null; /** لمين انشحنت */ note: string | null; /** بقديش انباعت من نقطة البيع */ sold: number | null }
+  /** 1 = من كروم المحل، 0 = لأ */ here: 0 | 1 | null; /** marked بدون partner = تأكد إنها من المحل */ marked: 0 | 1; partner_id: number | null; partner: string | null; owes: number | null; /** لمين انشحنت */ note: string | null; /** بقديش انباعت أو نزلت دين */ sold: number | null; sold_id: number | null; customer: string | null; /** قديش ضل دين على الزبون، وفاضي = ما كانت دين */ owed: number | null }
 /** server/src/business/partners.js. balance = اللي عليه للمحل، وبالسالب إله */
 export interface Partner { id: number; name: string; role: "owner" | "worker"; balance: number }
 export interface PartnerEntry {
@@ -77,7 +77,7 @@ export interface PartnerEntry {
 }
 export interface Expense { id: number; name: string | null; amount: number; local_date: string }
 export interface Split { owner: string; worker: string; third: number; two_thirds: number; expenses: Expense[]; spent: number; left: number }
-export interface ServicesDay { today: string; date: string; balances: Balance[]; services: (Service & { counted: boolean; op_ref: string | null })[]; site_ops: SiteOp[]; partners: Partner[] }
+export interface ServicesDay { today: string; date: string; balances: Balance[]; services: (Service & { counted: boolean; op_ref: string | null; /** قديش ضل دين منها، وفاضي = ما كانت دين */ owed: number | null })[]; site_ops: SiteOp[]; partners: Partner[] }
 interface Totals { count: number; total: number; profit: number; discount: number; unpaid: number }
 export interface Report {
   today: string; from: string; to: string; shop: Totals;

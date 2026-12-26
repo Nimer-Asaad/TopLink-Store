@@ -4,7 +4,7 @@ import { localDate, normPhone, round2 } from "../util.js";
 import { forgive, forgiveDebt } from "./customers.js";
 import { getProduct, getSale, logMovement, recordSale } from "./inventory.js";
 import { ONLINE } from "./reports.js";
-import { addService } from "./services.js";
+import { addService, oweService } from "./services.js";
 import { getShop } from "./shops.js";
 import { oldDebts, oldProduct } from "./shop-history.js";
 
@@ -82,8 +82,7 @@ export function checkout(shopId, { items = [], services = [], discount, paid, pa
       const now = Math.min(left, cents);
       left -= now;
       if (now < cents)
-        run(`INSERT INTO customer_debts (shop_id, customer_name, customer_phone, source_type, source_id, amount, note, due_date) VALUES (?,?,?,'service',?,?,?,?)`,
-          shopId, customer.customer_name, customer.customer_phone, saved.id, (cents - now) / 100, [saved.provider, saved.note].filter(Boolean).join(" · "), due_date || null);
+        oweService(shopId, saved, (cents - now) / 100, { ...customer, due_date });
       done.services.push(saved);
     }
     return {

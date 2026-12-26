@@ -144,3 +144,48 @@ test("قسمة الربح: المصاريف من حصة صاحب المحل بس
   assert.equal((await report()).split.left, 66.67);
   await assert.rejects(call("POST", "/pos/expenses", { name: "", amount: 5 }), /عن شو/);
 });
+
+test("شحنة برا المحل أو خدمة دين على أي زبون: الربح مرة وحدة، والجارور بس لما يدفع", async () => {
+  const { shop, call, owner, balance, undo, report, op, sync } = await start();
+  sync([op("1", { here: false }), op("2")]);
+  openShift(shop, { opening_cash: 100 });
+  const drawer = () => shiftSummary(shop, currentShift(shop)).expected_cash, day = () => call("GET", "/pos/services"), site = async (ref) => (await day()).site_ops.find((o) => o.ref === ref);
+  const mark = (refs, x) => call("POST", "/pos/services/mark", { ops: refs.map((ref) => ({ provider: "telelink", ref })), partner: "customer", ...x });
+  const who = { customer_name: "سامر", customer_phone: "0590000019" };
+  await assert.rejects(mark(["1"], {}), /اسم الزبون/);
+  assert.equal((await site("1")).sold, null);
+  await mark(["1"], { ...who, note: "رصيد" });
+  let r = await report(), o = await site("1");
+  assert.deepEqual([r.total, r.services.count, r.customers_owe, drawer(), o.owed, o.customer], [1, 2, 10, 100, 10, "سامر"]);
+  assert.match((await call("GET", "/pos/customer?phone=970590000019")).debts[0].note, /رصيد · 0560000001/);
+  await assert.rejects(mark(["1"], who), /انباعت/);
+  // التقرير انقرأ كمان مرة: ما بتنحسب مرتين
+  sync([op("1", { here: false }), op("2")]);
+  assert.equal((await report()).total, 1);
+  await undo();
+  assert.deepEqual([(await report()).customers_owe, (await site("1")).sold], [0, null]);
+  // من حساب شريك لزبون، وبمبلغ أكثر
+  await mark(["1"], { partner: owner.id });
+  await mark(["1"], { ...who, amount: 12 });
+  assert.deepEqual([await balance(owner), (await report()).customers_owe, (await report()).total], [0, 12, 3]);
+  await call("POST", "/pos/debts/pay", { customer_phone: who.customer_phone, amount: 5 });
+  assert.deepEqual([drawer(), (await site("1")).owed, (await report()).total], [105, 7, 3]);
+  assert.equal((await call("POST", `/pos/services/${(await site("1")).sold_id}/reverse`)).cash_back, 5);
+  assert.deepEqual([(await report()).customers_owe, (await report()).total], [0, 1]);
+
+  // خدمة انكتبت مدفوعة، وهي بالدين
+  await call("POST", "/pos/checkout", { services: [{ plan: "electricity", amount: 100 }] });
+  const paid = drawer(), total = (await report()).total, s = (await day()).services.find((x) => x.balance === "palpay");
+  assert.equal(s.owed, null);
+  await assert.rejects(call("POST", `/pos/services/${s.id}/debt`, {}), /اسم الزبون/);
+  await call("POST", `/pos/services/${s.id}/debt`, { customer_name: "ليث" });
+  assert.deepEqual([drawer(), (await report()).total, (await report()).customers_owe], [paid - 100, total, 100]);
+  await assert.rejects(call("POST", `/pos/services/${s.id}/debt`, { customer_name: "ليث" }), /من قبل/);
+  await undo();
+  assert.deepEqual([drawer(), (await report()).customers_owe], [paid, 0]);
+  await call("POST", `/pos/services/${s.id}/debt`, { customer_name: "ليث" });
+  await call("POST", "/pos/debts/pay", { customer_name: "ليث", amount: 100 });
+  assert.deepEqual([drawer(), (await day()).services.find((x) => x.id === s.id).owed], [paid, 0]);
+  await mark(["1", "2"], who);
+  assert.equal((await report()).customers_owe, 20);
+});

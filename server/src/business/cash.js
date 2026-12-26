@@ -56,7 +56,9 @@ export function shiftSummary(shopId, shift) {
      WHERE s.shop_id = ? AND s.payment_method = 'cash' AND ${sw}`, shopId, sa, sb);
   const deposits = q("repairs", "SELECT SUM(deposit) AS t FROM repairs WHERE shop_id = ? AND deposit > 0", shopId);
   const debtPayments = q("debt_payments", "SELECT SUM(amount) AS t FROM debt_payments WHERE shop_id = ? AND method = 'cash'", shopId);
-  const services = q("service_transactions", "SELECT SUM(amount) AS t FROM service_transactions WHERE shop_id = ? AND status != 'reversed'", shopId);
+  // اللي طلع منها دين بيدخل لما الزبون يدفع (debt_payments)
+  const services = q("service_transactions", `SELECT SUM(amount - IFNULL((SELECT SUM(d.amount) FROM customer_debts d WHERE d.source_type = 'service' AND d.source_id = service_transactions.id), 0)) AS t
+    FROM service_transactions WHERE shop_id = ? AND status != 'reversed'`, shopId);
   const supplierPayments = q("supplier_ledger", "SELECT SUM(amount) AS t FROM supplier_ledger WHERE shop_id = ? AND kind = 'payment'", shopId);
   const expenses = q("expenses", "SELECT SUM(amount) AS t FROM expenses WHERE shop_id = ?", shopId);
   const partner = (is) => q("partner_entries", `SELECT SUM(amount) AS t FROM partner_entries WHERE shop_id = ? AND kind = '${is}'`, shopId);
