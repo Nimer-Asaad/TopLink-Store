@@ -2000,3 +2000,13 @@ td .badge {
 .reported-row > div { flex: 1 1 160px; min-width: 0; }
 .reported-row small { display: block; }
 @media (max-width: 860px) { .reported { margin-top: 0; } }
+
+/* عدّاد ردود البوت */
+.usage-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.usage-head > .muted { margin-inline-start: auto; }
+.usage-count { color: var(--primary); }
+.usage-bar { position: relative; height: 6px; margin-block: 8px 10px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.usage-bar span { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+.usage-bar i { position: absolute; inset-block: 0; width: 2px; background: var(--card); }
+.usage-bar.near span { background: var(--warn); }
+.usage-bar.full span { background: var(--bad); }

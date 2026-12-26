@@ -347,7 +347,7 @@ test("لوحة الطلبات: المرحلة والملاحظة بتوصل لل
 test("صفحة الإدارة: التقرير لصاحب المحل، ومحادثات البوت بتمر من السيرفر بالسر", async () => {
   const { createServer } = await import("node:http");
   const { config } = await import("../src/config.js");
-  for (const url of ["/admin/report", "/admin/bot/conversations"]) assert.equal((await fetch(base + url)).status, 401);
+  for (const url of ["/admin/report", "/admin/bot/conversations", "/admin/bot/replies"]) assert.equal((await fetch(base + url)).status, 401);
   const report = await owner("GET", "/admin/report");
   assert.equal(report.sales.count, (await owner("GET", "/sales")).length);
   assert.equal(report.sales.without_cost, 1, "المنتج اللي راح ما إله تكلفة");
@@ -366,7 +366,8 @@ test("صفحة الإدارة: التقرير لصاحب المحل، ومحاد
   try {
     assert.deepEqual(await owner("GET", "/admin/bot/conversations"), [{ id: 7 }]);
     await owner("GET", "/admin/bot/conversations/a%2Fb");
-    assert.deepEqual(asked, [["/store-admin/conversations?limit=100", "Bearer bot-secret"], ["/store-admin/conversations/a%2Fb", "Bearer bot-secret"]]);
+    await owner("GET", "/admin/bot/replies");
+    assert.deepEqual(asked, ["conversations?limit=100", "conversations/a%2Fb", "replies"].map((path) => ["/store-admin/" + path, "Bearer bot-secret"]));
     assert.equal((await fetch(base + "/admin/bot/conversations/broken", { headers: H })).status, 503);
   } finally {
     config.storeOrdersUrl = "";

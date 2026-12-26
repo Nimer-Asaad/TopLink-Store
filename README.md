@@ -132,7 +132,7 @@ npm run fill-products -- --from list.json --photos photos --shop 1 --dry-run
 
 روابط البوت بدها `Authorization: Bearer STORE_BOT_KEY`. بدون هالسر بالسيرفر كلها مسكّرة.
 
-بالعكس، المتجر بيبعث كل طلب من الموقع لـ `STORE_ORDERS_URL` موقّع بـ `X-Signature-256` (HMAC-SHA256 بنفس السر)، وبيعيده كل دقيقة لمدة يوم لحد ما يوصل. ومن نفس السيرفر بيقرأ `/store-admin/summary` و`/store-admin/conversations` لصفحة الإدارة.
+بالعكس، المتجر بيبعث كل طلب من الموقع لـ `STORE_ORDERS_URL` موقّع بـ `X-Signature-256` (HMAC-SHA256 بنفس السر)، وبيعيده كل دقيقة لمدة يوم لحد ما يوصل. ومن نفس السيرفر بيقرأ `/store-admin/summary` و`/store-admin/conversations` لصفحة الإدارة، و`/store-admin/replies` لعدّاد ردود الشهر بالإعدادات.
 
 ## قص خلفية الصور
 

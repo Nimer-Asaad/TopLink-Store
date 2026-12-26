@@ -52,5 +52,7 @@ export interface StoreReport {
 export interface BotSummary {
   conversations: number; customers: number; messages_in: number; messages_out: number; orders: number; products: { id: string; name: string; count: number }[];
 }
+/** ردود الشهر من الألف اللي ببلاش. month زي "2026-12" */
+export interface BotReplies { month: string; count: number; free: number; warn_at: number[]; paid_news: boolean }
 export interface BotConversation { id: string; name: string | null; phone: string; last_at: string; last_text: string; messages: number; order_id: number | null }
 export interface BotMessage { from: "customer" | "bot" | "owner"; text: string; at: string }

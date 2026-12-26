@@ -156,6 +156,7 @@ export function apiRouter() {
     const today = localDate(req.shop.timezone);
     return askBot("summary", { from: req.query.from || today, to: req.query.to || today });
   }));
+  r.get("/admin/bot/replies", wrap(() => askBot("replies")));
   r.get("/admin/bot/conversations", wrap(() => askBot("conversations", { limit: 100 })));
   r.get("/admin/bot/conversations/:id", wrap((req) => askBot("conversations/" + encodeURIComponent(req.params.id))));
 
