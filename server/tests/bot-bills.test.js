@@ -43,6 +43,15 @@ test("المطابقة: الباركود والاسم أكيد، والقريب 
   assert.ok(r.lines.every((l) => l.maybe.every((p) => p.id !== site.id && !p.name.includes("C139"))), "موديل ثاني، أو منتج مورد ما عنا منه");
 });
 
+test("نفس رقم الموديل بيطلع أول واحد، حتى لو النوع أو الشرطة مكتوبين غير", () => {
+  const shop = newShop(), add = (name) => addProduct(shop, { name, cost_price: 10, sell_price: 20, quantity: 0 });
+  const speaker = add("سبيكر Sing-e بلوتوث ZQS-1372"); add("سبيكر Sing-e ZQS-6141 بلوتوث"); add("سماعة لاسلكية اسود"); add("كيبل USB 100W");
+  const ids = (name) => checkBill(shop, { lines: [{ name, code: "" }] }).lines[0].maybe.map((p) => p.id);
+  for (const name of ["سماعة لاسلكية اسود Sing-e ZQS1372", "Speaker zqs 1372"]) assert.equal(ids(name)[0], speaker.id, name);
+  assert.equal(ids("سماعة ZQS1373").includes(speaker.id), false);
+  assert.equal(ids("شاحن USB 100W").length, 0, "القوة مش موديل");
+});
+
 test("منتج إله أصناف: بنعرض أصنافه، واللي اختاره المرة الماضية أول واحد", () => {
   const shop = newShop(), glass = addProduct(shop, { name: "لزقة شاشة", cost_price: 2, sell_price: 10, quantity: 1 });
   addKinds(shop, glass.id, { kinds: [{ name: "A15", quantity: 0 }, { name: "A25", quantity: 0 }] });

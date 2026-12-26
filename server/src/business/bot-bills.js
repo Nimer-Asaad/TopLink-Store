@@ -26,20 +26,25 @@ const apart = (a, b) => a && b && ![...a].some((x) => b.has(x));
 /** رقم موديل: حرف ورقم مع بعض (C136، S01T). القوة والسعة مش موديل */
 const models = (set) => [...set].filter((w) => /\d/.test(w) && /[a-z]/.test(w) && !/^\d+(w|mah|gb|a|k|m|cm|mm)$/.test(w));
 
+/** أرقام الموديل الطويلة (حرفين وفوق و3 أرقام وفوق)، مكتوبة بنفس الشكل: "ZQS-1372" و"zqs 1372" هي "zqs1372". القوة والسعة مش موديل */
+const CODES = /(?<![a-z\d])(?:([a-z]{2,})[-_]?(?=\d)|([a-z]{2,4}) (?=\d{4}))(\d{3,})(?!\d)(?! ?(?:w|mah|gb|mm|cm)\b)([a-z]?)(?![a-z\d])/g;
+const codes = (name) => new Set([...String(name).toLowerCase().matchAll(CODES)].map(([, joined, spaced, digits, end]) => (joined ?? spaced) + digits + end));
+
 /** بيرجّع دالة: اسم ← منتجات المحل اللي ممكن تكون هو، الأقرب أول. اللي موديله أو قوته غير ما بيطلع. */
 function likely(products) {
-  const list = products.map((p) => { const name = inOneWay(p.name); return { p, words: words(name), traits: traits(name) }; });
+  const list = products.map((p) => { const name = inOneWay(p.name); return { p, words: words(name), traits: traits(name), codes: codes(p.name) }; });
   const often = new Map();
   for (const { words: w } of list) for (const x of w) often.set(x, (often.get(x) ?? 0) + 1);
   const weight = (w) => Math.log(1 + (list.length + 1) / ((often.get(w) ?? 0) + 1));
   return (name) => {
-    const mine = words(inOneWay(name)), facts = traits(inOneWay(name)), model = models(mine), sum = (set) => [...set].reduce((n, w) => n + weight(w), 0);
+    const mine = words(inOneWay(name)), facts = traits(inOneWay(name)), code = codes(name), model = models(mine), sum = (set) => [...set].reduce((n, w) => n + weight(w), 0);
     return list.map((x) => {
-      const theirs = models(x.words), both = [...mine].filter((w) => x.words.has(w));
-      if (!both.length || (facts.kind && x.traits.kind && facts.kind !== x.traits.kind) || ["watts", "mah", "gb"].some((k) => apart(facts[k], x.traits[k]))) return null;
-      if (model.length && theirs.length && !model.some((m) => theirs.includes(m))) return null;
+      const theirs = models(x.words), same = [...code].some((c) => x.codes.has(c)), both = [...mine].filter((w) => x.words.has(w));
+      // نفس الموديل بالزبط هو هو، حتى لو الصورة سمّته "سماعة" وعنا "سبيكر"
+      if (!(both.length || same) || (!same && facts.kind && x.traits.kind && facts.kind !== x.traits.kind) || ["watts", "mah", "gb"].some((k) => apart(facts[k], x.traits[k]))) return null;
+      if (!same && model.length && theirs.length && !model.some((m) => theirs.includes(m))) return null;
       const all = new Set([...mine, ...x.words]);
-      return { p: x.p, score: sum(both) / sum(all) + (model.some((m) => theirs.includes(m)) ? 0.3 : 0) };
+      return { p: x.p, score: sum(both) / sum(all) + (same ? 1 : model.some((m) => theirs.includes(m)) ? 0.3 : 0) };
     }).filter((x) => x && x.score >= 0.2).sort((a, b) => b.score - a.score).slice(0, 5).map((x) => x.p);
   };
 }
