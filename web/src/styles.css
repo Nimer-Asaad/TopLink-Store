@@ -94,25 +94,34 @@ td.good { color: #15803d; } td.bad { color: #b91c1c; }
 
 /* ---------- الفاتورة المطبوعة ---------- */
 #print-root { display: none; }
-.r-picture { display: block; width: 100%; margin: 0 auto; }
-.fmt-a4 .r-picture { width: auto; max-width: 150mm; max-height: 260mm; }
-.receipt { direction: rtl; color: #000; background: #fff; font-family: Tahoma, Arial, sans-serif; }
-.fmt-80 .receipt { width: 72mm; font-size: 12px; }
-.fmt-a4 .receipt { width: 100%; max-width: 180mm; font-size: 14px; }
-.receipt .r-shop { text-align: center; font-size: 1.5em; font-weight: 700; }
-.receipt .r-c { text-align: center; }
-.receipt .r-title { text-align: center; font-weight: 700; margin: 8px 0 2px; border-top: 1px dashed #000; padding-top: 6px; }
-.receipt .r-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.receipt { --band: #1559df; --mark: #1559df; --tint: #eaf0ff; --soft: #4c556c; direction: rtl; color: #172441; background: #fff; line-height: 1.5;
+  font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.fmt-a4 .receipt { max-width: 180mm; margin: 0 auto; font-size: 14px; }
+/* الحرارية بتطبع أسود بس: الأزرق والرمادي بيطلعوا منقّطين */
+.fmt-80 .receipt { --band: #000; --mark: #000; --tint: #fff; --soft: #000; width: 72mm; color: #000; font-size: 12.5px; }
+.receipt .r-band { display: flex; align-items: center; gap: 10px; padding: .5em .8em; color: #fff; background: var(--band); }
+.receipt .r-band img { width: 3.4em; height: 3.4em; border-radius: 50%; }
+.receipt .r-band b { flex: 1; font-size: 1.5em; line-height: 1.2; }
+.receipt .r-band span { font-size: 1.15em; }
+.receipt .r-who { margin-top: .5em; font-size: 1.35em; font-weight: 700; }
+.receipt .r-phone { font-size: .75em; font-weight: 400; }
+.receipt .r-date { color: var(--soft); }
+.receipt .r-title { margin: .3em 0 .5em; font-size: 1.15em; font-weight: 700; }
+.receipt .r-row { display: flex; justify-content: space-between; gap: 8px; padding: .2em 0; break-inside: avoid; }
 .receipt .r-row > span:last-child { text-align: left; }
-.receipt .r-total { font-weight: 700; font-size: 1.2em; border-top: 1px dashed #000; margin-top: 4px; padding-top: 4px; }
 .receipt .r-debt { font-weight: 700; }
-.receipt .r-items { width: 100%; border-collapse: collapse; margin: 6px 0; }
-.receipt .r-items th, .receipt .r-items td { padding: 3px 2px; text-align: right; border-bottom: 1px dotted #999; font-size: 1em; }
-.receipt .r-items th { border-bottom: 1px solid #000; color: #000; background: none; font-weight: 700; }
-.receipt .r-terms { margin-top: 8px; font-size: .85em; border-top: 1px dashed #000; padding-top: 6px; }
-.receipt .r-sign { margin-top: 14px; }
-.receipt .r-foot { text-align: center; margin-top: 10px; border-top: 1px dashed #000; padding-top: 6px; }
-.fmt-a4 .receipt .r-shop { font-size: 2em; }
+.receipt .r-final { margin: .35em 0; padding: .4em .6em; color: var(--mark); background: var(--tint); font-size: 1.25em; font-weight: 700; }
+.receipt .r-items { width: 100%; border-collapse: collapse; margin: 0 0 .6em; border-bottom: 2px solid var(--mark); }
+.receipt .r-items th, .receipt .r-items td { padding: .35em .3em; text-align: right; vertical-align: top; border: 0; font-size: 1em; color: inherit; background: none; }
+.receipt .r-items th { color: var(--mark); background: var(--tint); font-weight: 700; }
+.receipt .r-items .r-day { white-space: nowrap; }
+.receipt .r-items tr { break-inside: avoid; }
+.fmt-a4 .r-items tbody tr:nth-child(even) td { background: #f7f9ff; }
+.fmt-80 .r-items th, .fmt-80 .r-items tbody tr:not(:last-child) td { border-bottom: 1px solid #000; }
+.fmt-80 .r-items tbody tr:not(:last-child) td { border-bottom-style: dotted; }
+.fmt-80 .r-final { border: 2px solid #000; }
+.receipt .r-terms { margin-top: .6em; font-weight: 700; }
+.receipt .r-foot { margin-top: .8em; padding-top: .5em; border-top: 1px solid var(--mark); text-align: center; color: var(--soft); }
 @media print {
   body > *:not(#print-root) { display: none !important; }
   #print-root { display: block !important; }

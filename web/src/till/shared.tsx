@@ -6,6 +6,8 @@ export const METHODS: Record<string, string> = { cash: "كاش", card: "بطاق
 /** وقت السيرفر غرينتش "YYYY-MM-DD HH:MM:SS" */
 const at = (stamp: string) => new Date(stamp.replace(" ", "T") + "Z");
 export const when = (stamp: string) => at(stamp).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }).replace(",", "");
+/** البوت كان يكتب دفعة المورد "سند قبض"، وهي سند صرف */
+export const noteOf = (note: string | null) => note?.replace("سند قبض من الواتساب", "دفعة من الواتساب") ?? null;
 export const clock = (stamp: string) => at(stamp).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 export const dayBefore = (day: string, days: number) => new Date(Date.parse(day) - days * 86400000).toISOString().slice(0, 10);
 export const round = (n: number) => Math.round(n * 100) / 100;

@@ -8,8 +8,9 @@ import { ErrorBox, Field, Modal, Skeleton, toast, useForm, useLoad, useMoney } f
 import { Offers } from "./Offers";
 import { OldPurchases } from "./OldPurchases";
 import { printPurchase } from "./print";
-import { round, useAction, useSettled, when } from "./shared";
+import { noteOf, round, useAction, useSettled, when } from "./shared";
 import type { PurchaseBill, PurchaseRow, Supplier } from "./types";
+import { VoucherDialog } from "./Voucher";
 
 interface Bought { key: number; name: string; product: Product | null; quantity: number; cost: string; sell: string; category: string }
 
@@ -176,6 +177,7 @@ export default function Purchases() {
   const suppliers = useLoad(() => api.get<Supplier[]>("/pos/suppliers"));
   const [old, setOld] = useState(false);
   const [show, setShow] = useState<number | null>(null);
+  const [voucher, setVoucher] = useState<string | null>(null);
   const [adding, setAdding] = useState<"bill" | "payment" | null>(null);
   const { busy, error: failed, act } = useAction();
   const refresh = () => { reload(); suppliers.reload(); };
@@ -193,23 +195,28 @@ export default function Purchases() {
       {old ? <OldPurchases q={q} {...range} /> : <>
       <ErrorBox error={error ?? failed} />
       {!data && !error && <Skeleton />}
-      {bills.length > 0 && <p className="muted">{bills.length} فاتورة، مجموعها <b>{sum((b) => b.amount)}</b>، والمدفوع عليها <b>{sum((b) => b.paid)}</b>، والمتبقي <b>{sum((b) => b.left)}</b></p>}
+      {bills.length > 0 && <p className="muted">{bills.length} فاتورة، مجموعها <b>{sum((b) => b.amount)}</b>، والمدفوع عليها <b>{sum((b) => b.paid)}</b>{([["والخصم", "discount"], ["والمرتجع", "returned"]] as const).map(([label, key]) => bills.some((b) => b[key]) && <span key={key}>، {label} <b>{sum((b) => b[key])}</b></span>)}، والمتبقي <b>{sum((b) => b.left)}</b></p>}
       {data && !data.length && <p className="muted">ما في فواتير هون.</p>}
       <div className="bills">{data?.map((b) => b.kind === "purchase" ? (
-        <button key={b.id} className="card bill" onClick={() => setShow(b.id)}>
-          <span className="mark"><ShoppingCart size={22} /></span>
-          <span className="what-in"><b><bdi>{b.invoice_no ?? `#${b.id}`}</bdi></b><span>{b.supplier}</span><small className="muted">{b.note}</small><small className="muted">{when(b.created_at)}</small></span>
-          <span className="much"><b className="blue">{m(b.amount)}</b>{b.left > 0 ? <span className="badge warn">متبقي {m(b.left)}</span> : <span className="badge good">مدفوعة</span>}</span>
-        </button>
+        <div key={b.id} className="card bill">
+          <button className="open" onClick={() => setShow(b.id)}>
+            <span className="mark"><ShoppingCart size={22} /></span>
+            <span className="what-in"><b><bdi>{b.invoice_no ?? `#${b.id}`}</bdi></b><span>{b.supplier}</span><small className="muted">{noteOf(b.note)}</small><small className="muted">{when(b.created_at)}</small></span>
+            <span className="much"><b className="blue">{m(b.amount)}</b>{b.left > 0 ? <span className="badge warn">متبقي {m(b.left)}</span> : <span className="badge good">مدفوعة</span>}</span>
+          </button>
+          <button onClick={() => setVoucher(`/pos/purchases/${b.id}/paper`)}><Printer size={16} /> اطبع</button>
+        </div>
       ) : (
         <div key={b.id} className="card bill">
           <span className="mark good"><Banknote size={22} /></span>
-          <span className="what-in"><b>دفعة للمورد</b><span>{b.supplier}</span>{b.note && b.note !== "دفعة" && <small className="muted">{b.note}</small>}<small className="muted">{when(b.created_at)}</small></span>
+          <span className="what-in"><b>دفعة للمورد</b><span>{b.supplier}</span>{b.note && b.note !== "دفعة" && <small className="muted">{noteOf(b.note)}</small>}<small className="muted">{when(b.created_at)}</small></span>
           <span className="much"><b className="good">{m(b.amount)}</b>
             <button className="ghost" aria-label={`احذف دفعة ${b.supplier}`} disabled={busy} onClick={() => confirm(`حذف دفعة ${m(b.amount)} لـ${b.supplier}؟ للي انكتب بالغلط بس.`) && act(async () => { await api.del("/pos/supplier-payments/" + b.id); refresh(); })}><Trash2 size={16} /></button></span>
+          <button onClick={() => setVoucher(`/pos/supplier-entries/${b.id}/voucher`)}><Printer size={16} /> السند</button>
         </div>
       ))}</div>
       </>}
+      {voucher && <VoucherDialog url={voucher} onClose={() => setVoucher(null)} />}
       {show && <PurchaseDialog id={show} onClose={() => setShow(null)} onChange={refresh} />}
       {adding === "bill" && <NewPurchase suppliers={suppliers.data ?? []} onClose={() => setAdding(null)} onDone={refresh} />}
       {adding === "payment" && <PaymentDialog suppliers={suppliers.data ?? []} onClose={() => setAdding(null)} onDone={refresh} />}
