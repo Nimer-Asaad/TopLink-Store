@@ -11,6 +11,7 @@ process.env.SIMULATE = "true";
 process.env.TELEGRAM_BOT_TOKEN = "";
 
 const { app } = await import("../src/server.js");
+const { run } = await import("../src/db.js");
 const { createShop } = await import("../src/business/shops.js");
 
 const shop = createShop({ name: "محل API", owner_phone: "970599000009" });
@@ -227,6 +228,12 @@ test("جلسة الموقع مرتبطة بصاحب المحل وتتحقق من
     const update=origin=>fetch(base+"/shop",{method:"PATCH",headers:{...headers,origin},body:"{}"});
     assert.equal((await update("https://other.test")).status,403);
     assert.equal((await update(env.PUBLIC_APP_URL)).status,200);
+    // كبسات الحذف بتنبعث من الصفحة بدون محتوى
+    const remove=(origin,type="application/json")=>fetch(base+"/pos/supplier-payments/"+run("INSERT INTO supplier_ledger (shop_id,supplier_id,kind,amount,local_date) VALUES (?,?,'adjust',-5,'2026-12-26')",shop.id,supplier).lastInsertRowid,{method:"DELETE",headers:{cookie:headers.cookie,"Content-Type":type,origin}});
+    const supplier=Number(run("INSERT INTO suppliers (shop_id,name) VALUES (?,'تاجر الحذف')",shop.id).lastInsertRowid);
+    assert.equal((await remove("https://other.test")).status,403);
+    assert.equal((await remove(env.PUBLIC_APP_URL,"text/plain")).status,403);
+    assert.equal((await remove(env.PUBLIC_APP_URL)).status,200);
     process.env.POS_OWNER_ID="other";
     assert.equal((await fetch(base+"/me",{headers})).status,403);
   }finally{

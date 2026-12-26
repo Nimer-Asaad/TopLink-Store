@@ -52,20 +52,21 @@ const wrap = (fn) => async (req, res) => {
   }
 };
 
+/** طلب مش من صفحتنا. req.is ما بينفع هون: الحذف بينبعث بدون محتوى، وساعتها بيرجّع null حتى لو النوع مكتوب. */
+const fromElsewhere = (req) => !/^application\/json\s*(;|$)/i.test(req.get("content-type") ?? "") || req.get("origin") !== process.env.PUBLIC_APP_URL;
+
 // Optional single-shop deployment using the existing POS session service.
 async function auth(req, res, next) {
   const googleShop = googleOwnerShop(req);
   if (googleShop) {
-    if (!["GET", "HEAD"].includes(req.method) &&
-      (!req.is("application/json") || req.get("origin") !== process.env.PUBLIC_APP_URL)) return res.sendStatus(403);
+    if (!["GET", "HEAD"].includes(req.method) && fromElsewhere(req)) return res.sendStatus(403);
     const shop = getShop(googleShop);
     return shop ? authorizeOwner(shop, req, next) : res.sendStatus(503);
   }
   if (process.env.POS_SESSION_URL) {
     const cookie = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith("pos_session="));
     if (!cookie) return res.sendStatus(401);
-    if (!["GET","HEAD"].includes(req.method) &&
-        (!req.is("application/json") || req.get("origin") !== process.env.PUBLIC_APP_URL)) return res.sendStatus(403);
+    if (!["GET","HEAD"].includes(req.method) && fromElsewhere(req)) return res.sendStatus(403);
     try {
       const response = await fetch(process.env.POS_SESSION_URL, {
         headers: { cookie }, signal: AbortSignal.timeout(4000), redirect: "error"
