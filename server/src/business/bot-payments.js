@@ -37,7 +37,7 @@ function workerOf(shopId, phone) {
 }
 
 /** زبون عليه دين، أو مورد. ref = رقم الزبون، أو name:اسمه إذا بدون رقم، أو رقم المورد عنا */
-function everyone(shopId) {
+export function everyone(shopId) {
   return [
     ...listCustomers(shopId, { withDebtOnly: true, limit: 1e6 }).map((c) => ({ kind: "customer", ref: c.phone || "name:" + (c.name ?? ""), name: c.name || c.phone, phone: c.phone, debt: agorot(c.debt) })),
     ...realSuppliers(shopId).map(brief).map((s) => ({ kind: "supplier", ref: String(s.id), name: s.name, phone: "", debt: s.debt })),

@@ -129,6 +129,11 @@ npm run fill-products -- --from list.json --photos photos --shop 1 --dry-run
 | `POST /api/bot-returns/open` | البوت | المرتجعات اللي بتستنى بدالها من الموردين |
 | `POST /api/bot-returns/enter` | البوت | مرتجع لمورد: القطع بتطلع من المخزون، وبتستنى بدالها (`swap`) أو حقها بينزل من حسابه (`money`) |
 | `POST /api/bot-returns/settle` | البوت | وصل البدل (`arrived`)، أو المورد خصم حقه (`money`) |
+| `POST /api/bot-desk/report` | البوت | أرقام المحل بين `from` و`to` بدون الأونلاين: البيع، الربح، الخدمات، الدفعات، المصاريف، وجارور اليوم |
+| `POST /api/bot-desk/debts` | البوت | مين عليه (`customer`) أو مين إله (`supplier`) |
+| `POST /api/bot-desk/statement` | البوت | كشف حساب تاجر أو زبون من يوم `from`، بدون ملاحظات صاحب المحل |
+| `POST /api/bot-desk/wanted` | البوت | النواقص |
+| `POST /api/bot-desk/repairs` | البوت | الأجهزة المفتوحة بالصيانة |
 
 روابط البوت بدها `Authorization: Bearer STORE_BOT_KEY`. بدون هالسر بالسيرفر كلها مسكّرة.
 
