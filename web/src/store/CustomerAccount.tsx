@@ -28,13 +28,16 @@ export function CustomerAccount() {
       setMessage((e as Error).message);
     } finally { setBusy(false); }
   }
+  const header = <header className="customer-profile-header">
+    <Link to={"/store/" + shop}><img src="/mark.png" width="36" height="36" alt="" /> TopLink Store</Link>
+    <Link to={"/store/" + shop}><ArrowRight size={18} /> الرجوع للمتجر</Link>
+  </header>;
+  // قبل ما نعرف إذا داخل أو لا، ما منعرض صفحة الدخول: كانت بترمش قدام اللي داخل
+  if (!data && !error) return <div className="customer-profile">{header}<main className="customer-profile-main"><Skeleton /></main></div>;
   if (data?.account) {
     const account = data.account;
     return <div className="customer-profile">
-      <header className="customer-profile-header">
-        <Link to={"/store/" + shop}><img src="/mark.png" width="36" height="36" alt="" /> TopLink Store</Link>
-        <Link to={"/store/" + shop}><ArrowRight size={18} /> الرجوع للمتجر</Link>
-      </header>
+      {header}
       <main className="customer-profile-main">
         <div className="customer-profile-heading">
           <div className="customer-profile-avatar"><UserRound size={30} /></div>
@@ -59,7 +62,6 @@ export function CustomerAccount() {
     <img className="customer-auth-logo" src="/logo.webp" alt="TopLink Store" />
     <h1 id="customer-auth-title">{register ? "إنشاء حساب زبون" : "تسجيل دخول الزبائن"}</h1>
     <ErrorBox error={error || message} />
-    {!data && !error && <Skeleton />}
     {data && !data.account && <>
       <form className="customer-auth-form" onSubmit={event => {
         event.preventDefault();

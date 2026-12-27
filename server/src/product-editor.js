@@ -33,10 +33,18 @@ export function change(shop,body){
     let patch;
     if(field==="name" && typeof value==="string" && value.trim() && value.length<=120) patch=p.kind?{kind:value.trim()}:{name:value.trim()};
     else if(field==="price" && typeof value==="number" && value>0 && value<=1000000) patch={sell_price:Math.round(value*100)/100};
-    else if(field==="photo" && typeof value==="string" && one("SELECT 1 FROM studio_photos WHERE shop_id=? AND product_id=? AND source=? AND state='ready'",shop,id,value)) {
+    else if((field==="photo" || field==="extra") && typeof value==="string" && one("SELECT 1 FROM studio_photos WHERE shop_id=? AND product_id=? AND source=? AND state='ready'",shop,id,value)) {
       const {url}=one("SELECT url FROM studio_photos WHERE shop_id=? AND source=?",shop,value);
-      patch={image_url:url};
-      notifyPhoto(shop,url,"owner",id);
+      if(field==="extra") {
+        // المعرض لكل المنتج، مش للموديل لحاله
+        const own=one("SELECT parent_id,photos FROM products WHERE id=?",id);
+        const photos=JSON.parse((own.parent_id?one("SELECT photos FROM products WHERE id=?",own.parent_id):own)?.photos||"[]");
+        if(photos.length>=10) throw fail(400,"المعرض مليان (10 صور)، احذف صورة من المتجر وجرّب كمان مرة");
+        patch={photos:[...photos,url]};
+      } else {
+        patch={image_url:url};
+        notifyPhoto(shop,url,"owner",id);
+      }
     } else throw fail(400,"التعديل مش صحيح");
     try {updateProduct(shop,id,patch);} catch(e){throw fail(400,e.message);}
     return {ok:true};
