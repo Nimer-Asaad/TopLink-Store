@@ -85,13 +85,20 @@ function Thumbnail({ url }: { url?: string | null }) {
 /** قص الخلفية: إذا مركّب على السيرفر، وبنتذكر اختيار صاحب المحل */
 export function useClean() {
   const { data } = useLoad(() => api.get<{ ready: boolean }>("/photos/clean"));
-  const [wanted, setWanted] = useState(localStorage.getItem("photo_clean") !== "no");
-  const change = (on: boolean) => { localStorage.setItem("photo_clean", on ? "yes" : "no"); setWanted(on); };
-  return { ready: !!data?.ready, on: !!data?.ready && wanted, change };
+  const [style,setStyle]=useState(localStorage.getItem("product_style") || "toplink");
+  const change=(s:string)=>{localStorage.setItem("product_style",s);setStyle(s);};
+  const on:boolean|"toplink"=!!data?.ready && (style==="toplink"?"toplink":style==="white");
+  return {ready:!!data?.ready,on,change,style};
 }
-export const CleanSwitch = ({ ready, on, change }: ReturnType<typeof useClean>) => ready ? (
-  <label className="clean"><input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} /> إزالة الخلفية من الصور الجديدة <small className="muted">بيضل المنتج لحاله على أبيض. بتاخد كم ثانية.</small></label>
-) : null;
+export const CleanSwitch=({ready,style,change}:ReturnType<typeof useClean>)=>ready?(
+  <label>تجهيز الصور الجديدة
+    <select value={style} onChange={e=>change(e.target.value)}>
+      <option value="toplink">تحسين بالذكاء الاصطناعي · TopLink</option>
+      <option value="white">خلفية بيضاء</option>
+      <option value="original">بدون تعديل</option>
+    </select>
+  </label>
+):null;
 
 export function Upload({
   onPhoto,
@@ -105,7 +112,7 @@ export function Upload({
   onBusy?: (busy: boolean) => void;
   onPhoto: (s: string) => unknown;
   camera?: boolean;
-  clean?: boolean;
+  clean?: boolean | "toplink";
 }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -135,8 +142,9 @@ export function Upload({
             if (photo.length <= 450000) {
               let ready = photo;
               if (clean) try {
-                ready = (await api.post<{ photo: string }>("/photos/clean", { photo })).photo;
+                ready = (await api.post<{ photo: string }>("/photos/clean", { photo,style:clean })).photo;
               } catch (e) {
+                if(clean==="toplink"){toast("ما زبط تحسين الصورة، جرّب مرة ثانية أو اختار بدون تعديل");continue next;}
                 toast(`${(e as Error).message}. حطيت الصورة زي ما هي`);
               }
               await onPhoto(ready);

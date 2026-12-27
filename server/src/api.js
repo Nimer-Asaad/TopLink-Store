@@ -24,6 +24,7 @@ import { inquiriesForRepair } from "./business/suppliers.js";
 import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./business/customers.js";
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
 import { addOrderNote, moveOrder, orderNotes, removeOrderNote, sendSoon, sendStages } from "./order-stages.js";
+import { webStudio } from "./product-editor.js";
 import { canClean, cleanPhoto } from "./photo-clean.js";
 import { allInShop, heldProducts, listCustomerOrders, parseAreas, takeFromShop, withNear } from "./business/orders.js";
 import { storeReport, dailySummary, formatDailyReport, salesByDay, supplierVisitBrief } from "./business/reports.js";
@@ -185,7 +186,7 @@ export function apiRouter() {
     res.set({"X-Content-Type-Options":"nosniff","Cache-Control":"private, no-store"}).type("jpeg").send(Buffer.from(image.bytes));
   });
   r.get("/photos/clean", wrap(() => ({ ready: canClean() })));
-  r.post("/photos/clean", wrap(async (req) => ({ photo: await cleanPhoto(req.body.photo) })));
+  r.post("/photos/clean", wrap(async (req) => ({ photo: req.body.style==="toplink" ? await webStudio(req.shop.id, req.body.photo) : await cleanPhoto(req.body.photo) })));
   r.post("/photos", wrap((req) => ({ url: savePhoto(req.shop.id, req.body.photo) })));
   // الفيديو قطعة قطعة، وبعد finish منسأل GET لحد ما يجهز
   r.post("/videos", wrap((req) => startVideo(req.shop.id, req.body.size)));

@@ -40,7 +40,7 @@ export function shopRoutes(wrap) {
     // لما البيع بدون كمية شغال: كمان اللي كميته صفر، إلا بضاعة المورد اللي عمرها ما دخلت المحل.
     // اللي بدون سعر أو علّمه صاحب المحل غير متوفر بيضل يبان، والكاشير بيقرر
     products: all(`SELECT id, name, category, sell_price, cost_price, quantity, scan_code, barcode, image_url, kind, COALESCE(parent_id, id) AS family,
-        (SELECT name FROM products r WHERE r.id = products.parent_id) AS family_name FROM products
+        (SELECT 'TL'||number FROM tl_codes WHERE product_id=products.id) AS tl_code, (SELECT name FROM products r WHERE r.id = products.parent_id) AS family_name FROM products
       WHERE shop_id = ? AND active = 1 AND (quantity > 0 OR (? = 1 AND (quantity < 0 OR NOT EXISTS (SELECT 1 FROM store_items WHERE product_id = products.id)
         OR EXISTS (SELECT 1 FROM stock_movements WHERE product_id = products.id)))) ORDER BY quantity > 0 DESC, name`, req.shop.id, req.shop.sell_short),
     short: one("SELECT COUNT(*) AS n FROM products WHERE shop_id = ? AND active = 1 AND quantity < 0", req.shop.id).n,

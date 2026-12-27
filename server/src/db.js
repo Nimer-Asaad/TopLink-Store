@@ -420,6 +420,21 @@ db.exec(`
     END;
 `);
 
+// Permanent TL numbers. A deleted product's number is never given to a new item.
+db.exec(`CREATE TABLE IF NOT EXISTS tl_codes (number INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER UNIQUE);
+INSERT OR IGNORE INTO tl_codes(number,product_id) SELECT id,id FROM products;
+CREATE TRIGGER IF NOT EXISTS tl_new AFTER INSERT ON products BEGIN
+ INSERT INTO tl_codes(product_id) VALUES (NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS tl_retire AFTER DELETE ON products BEGIN
+ UPDATE tl_codes SET product_id=NULL WHERE product_id=OLD.id;
+END;
+CREATE TABLE IF NOT EXISTS studio_photos (
+ id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL, source TEXT NOT NULL, original BLOB NOT NULL,
+ product_id INTEGER, op_id INTEGER, url TEXT, state TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(shop_id,source)
+);`);
+
 db.exec(`CREATE TABLE IF NOT EXISTS product_images (
   key TEXT PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), bytes BLOB NOT NULL
 )`);

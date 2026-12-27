@@ -62,6 +62,10 @@ function ProductForm({ product, shop, find, onDone }: { product?: Product; shop?
       toast("✅ انحفظ"); onDone(id, look);
     } catch (e) { setErr((e as Error).message); }
   };
+  const addImage = async(photo:string)=>{
+    const {url}=await api.post<{url:string}>("/photos",{photo});
+    setImages(old=>[...old,url].slice(0,MAX_PHOTOS));
+  };
   const unready = uploading || filming || !v.name || (!!product?.parent_id && !v.kind.trim());
   return (
     <>
@@ -71,9 +75,10 @@ function ProductForm({ product, shop, find, onDone }: { product?: Product; shop?
         {kinds && !product.parent_id && <Field label="اسم الصنف لهاي القطع (فاضي = عادي)"><input {...bind("kind")} /></Field>}
         {kinds && <p className="muted">الاسم الأساسي والتصنيف والماركة والشرح للمنتج كله. الكمية والسعر والصورة والباركود لهاد الصنف لحاله.</p>}
         <Field label="الماركة"><input {...bind("brand")}/></Field>
-        <Field label={`صور المنتج (${images.length} من ${MAX_PHOTOS})`}>
-          {images.length<MAX_PHOTOS?<Upload many={MAX_PHOTOS-images.length} clean={clean.on} onBusy={setUploading} onPhoto={async(photo)=>{const {url}=await api.post<{url:string}>("/photos",{photo});setImages((old)=>[...old,url]);}}/>:<span className="muted">وصلت أكثر إشي. احذف صورة مشان تضيف غيرها.</span>}
-        </Field>
+        <fieldset className="field" disabled={uploading}><legend>صور المنتج ({images.length} من {MAX_PHOTOS})</legend>
+          {images.length<MAX_PHOTOS?<><Upload many={MAX_PHOTOS-images.length} clean={clean.on} onBusy={setUploading} onPhoto={addImage} />
+          <label style={{display:"block",cursor:"pointer"}}>📷 تصوير المنتج<Upload camera clean={clean.on} onBusy={setUploading} onPhoto={addImage}/></label></>:<span className="muted">وصلت أكثر إشي. احذف صورة مشان تضيف غيرها.</span>}
+        </fieldset>
         <CleanSwitch {...clean} />
         {uploading&&<p className="muted">بجهّز الصورة...</p>}
         {!!images.length&&<div className="my-photos">
@@ -96,6 +101,7 @@ function ProductForm({ product, shop, find, onDone }: { product?: Product; shop?
         <Field label="سعر البيع"><input type="number" {...bind("sell_price")} /></Field>
         <Field label={product && product.supplied !== null ? "الكمية اللي عندك (بتقدر تتركها صفر)" : "الكمية"}><input type="number" {...bind("quantity")} /></Field>
         {!!product?.held&&<p className="muted">غيرها {product.held} محجوز لطلبات أونلاين.</p>}
+        {product?.tl_code && <p>رقم المنتج <b dir="ltr">{product.tl_code}</b></p>}
         <Field label="الباركود (اكبس هون وامسحه بالسكانر)"><input dir="ltr" {...bind("scan_code")} /></Field>
         <Field label="من مين بتجيبه؟ (ما بيظهر للزبائن)">
           <input {...bind("supplier")} disabled={imported} list="suppliers" placeholder="اسم التاجر" />
@@ -237,7 +243,7 @@ export default function Inventory({ shop }: { shop?: boolean }) {
   const photo = (url: string | null, name: string) => url && <div className="mini"><Picture name={name} url={url} /></div>;
   const single = (p: Product, inside = false) => (
     <tr key={p.id} className={inside ? "clickable model" : "clickable"} onClick={() => setEdit(p)}>
-      <td className="wide">{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} {label(p)}{!inside && from(p)}{!inside && twinLines([p])}</td><td>{!inside && p.category}</td>
+      <td className="wide">{photo(p.image_url, p.name)}{inside ? p.model || p.name : p.name} <small dir="ltr">{p.tl_code}</small> {label(p)}{!inside && from(p)}{!inside && twinLines([p])}</td><td>{!inside && p.category}</td>
       <td>{p.held > 0 && p.quantity > 0 && <small className="muted from">و{p.held} محجوز لطلبات</small>}{p.stopped ? <span className="badge bad">غير متوفر (إنت علّمته)</span> : p.quantity > 0 ? <span className="badge good">عندك {p.quantity}</span> : p.quantity < 0 ? <span className="badge warn">انباع {-p.quantity} زيادة، بده عدّ</span> : p.held ? <span className="badge warn">محجوز</span> : p.supplied ? <span className="badge">بمستودع الشركة</span> : <span className="badge bad">غير متوفر</span>}</td>
       <td>{m(p.cost_price)}</td><td>{p.sell_price > 0 ? m(p.sell_price) : <span className="badge warn">بدون سعر</span>}{p.site_price !== null && p.site_price !== p.sell_price && <small className="muted from">بموقع {p.supplier ?? "المورد"} هسا {m(p.site_price)}</small>}</td>
       <td>{p.sell_price > 0 && p.cost_price > 0 ? m(p.sell_price - p.cost_price) : "—"}</td>

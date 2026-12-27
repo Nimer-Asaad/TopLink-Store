@@ -29,7 +29,7 @@ export function NewPurchase({ suppliers, supplier, onClose, onDone }: { supplier
   const owner = suppliers.find((s) => s.name === v.supplier.trim());
   const text = q.trim(), words = text.toLowerCase().split(/\s+/).filter(Boolean);
   // المنتج الموجود بالمحل أول
-  const found = words.length ? (products ?? []).filter((p) => p.scan_code === text || words.every((w) => p.name.toLowerCase().includes(w))).sort((a, b) => b.quantity - a.quantity).slice(0, 7) : [];
+  const found = words.length ? (products ?? []).filter((p) => p.scan_code === text || p.tl_code === text.toUpperCase() || words.every((w) => p.name.toLowerCase().includes(w))).sort((a, b) => b.quantity - a.quantity).slice(0, 7) : [];
   const add = (product: Product | null) => {
     const old = lines.find((l) => (product ? l.product?.id === product.id : l.name === text));
     if (old) change(old.key, { quantity: old.quantity + 1 });
@@ -41,7 +41,7 @@ export function NewPurchase({ suppliers, supplier, onClose, onDone }: { supplier
     setQ("");
     if (product) search.current?.focus();
   };
-  const enter = () => { const exact = found.find((p) => p.scan_code === text) ?? (found.length === 1 ? found[0] : null); if (exact) add(exact); };
+  const enter = () => { const exact = found.find((p) => p.scan_code === text || p.tl_code === text.toUpperCase()) ?? (found.length === 1 ? found[0] : null); if (exact) add(exact); };
   const close = () => { if (!lines.length || confirm("الفاتورة لسا ما انحفظت. تسكّرها؟")) onClose(); };
   const save = () => act(async () => {
     const r = await api.post<{ debt_now: number }>("/pos/purchases", { ...v, items: lines.map((l) => ({ name: l.name, product_id: l.product?.id ?? null, quantity: l.quantity, unit_cost: l.cost, sell_price: l.sell || 0, category: l.category })) });

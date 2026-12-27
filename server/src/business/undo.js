@@ -55,6 +55,14 @@ export function recorded(shopId, { title, side = "", undoes = null }, work) {
   });
 }
 
+// Include the deferred image update in the purchase's own undo history.
+export function finishPhoto(shopId, id, work) {
+  ready();
+  if (current || !one("SELECT 1 FROM undo_ops WHERE shop_id=? AND id=? AND undone_at IS NULL",shopId,id)) return false;
+  current=id;
+  try { work(); return true; } finally { current=null; }
+}
+
 const logOf = (id) => all("SELECT * FROM undo_log WHERE op_id = ? ORDER BY id", id).map((l) => ({ ...l, before: l.before && JSON.parse(l.before), after: l.after && JSON.parse(l.after) }));
 
 /** سطر بيعرّف صاحب المحل على العملية */

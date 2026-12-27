@@ -17,15 +17,21 @@ export const atSupplier = (productId) =>
   !!one("SELECT 1 FROM store_items WHERE product_id = ? AND listed = 1 AND available = 1", productId);
 
 /** بحث مرن: كل كلمة لازم تكون موجودة بالاسم أو التصنيف أو الملاحظات */
-export function searchProducts(shopId, query = "", { limit = 25, inStockOnly = false } = {}) {
+export function searchProducts(shopId, query = "", { limit = 25, inStockOnly = false, localOnly = false } = {}) {
   const words = String(query).trim().split(/\s+/).filter(Boolean).slice(0, 6);
   // supplied: null = بضاعة المحل نفسه، 1/0 = موجود عند التاجر أو لأ
-  let sql = "SELECT *, (SELECT listed AND available FROM store_items WHERE product_id = products.id) AS supplied, (SELECT list_price FROM store_items WHERE product_id = products.id) AS site_price FROM products WHERE shop_id = ? AND active = 1";
+  let sql = "SELECT *, (SELECT 'TL'||number FROM tl_codes WHERE product_id=products.id) AS tl_code, (SELECT listed AND available FROM store_items WHERE product_id = products.id) AS supplied, (SELECT list_price FROM store_items WHERE product_id = products.id) AS site_price FROM products WHERE shop_id = ? AND active = 1";
   const params = [shopId];
   for (const w of words) {
+    if (/^TL[0-9]+$/i.test(w)) {
+      sql += " AND id = (SELECT product_id FROM tl_codes WHERE number=?)";
+      params.push(w.slice(2));
+      continue;
+    }
     sql += " AND (name LIKE ? OR IFNULL(category,'') LIKE ? OR IFNULL(notes,'') LIKE ? OR barcode = ? OR scan_code = ?)";
     params.push(`%${w}%`, `%${w}%`, `%${w}%`, w, w);
   }
+  if (localOnly) sql += " AND NOT EXISTS (SELECT 1 FROM store_items WHERE product_id=products.id)";
   if (inStockOnly) sql += " AND quantity > 0";
   sql += " ORDER BY name LIMIT ?";
   params.push(limit);
@@ -61,6 +67,7 @@ export function addProduct(shopId, p) {
 /** الباركود لازم يكون لمنتج واحد، وإلا الكاشير ما بيعرف أي واحد */
 function setScanCode(shopId, id, code) {
   const clean = String(code ?? "").trim() || null;
+  if (clean && /^TL[0-9]+$/i.test(clean)) throw new Error("رمز TL محجوز لرقم المنتج التلقائي");
   const other = clean && one("SELECT name FROM products WHERE shop_id = ? AND active = 1 AND scan_code = ? AND id <> ?", shopId, clean, id);
   if (other) throw new Error(`الباركود هاد مستعمل للمنتج "${other.name}"`);
   run("UPDATE products SET scan_code = ? WHERE id = ?", clean, id);
@@ -249,6 +256,7 @@ export function withSuppliers(shopId, orders) {
 
 /** بحث بالباركود (للكاشير) */
 export function getProductByBarcode(shopId, code) {
+  if (/^TL[0-9]+$/i.test(String(code).trim())) return searchProducts(shopId,code)[0];
   return one("SELECT * FROM products WHERE shop_id = ? AND active = 1 AND barcode = ?", shopId, String(code).trim());
 }
 

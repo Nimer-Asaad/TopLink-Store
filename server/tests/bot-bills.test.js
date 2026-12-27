@@ -228,3 +228,26 @@ test("موديلات اللزقات والجفرات: الموجود بينعر�
   undoBill(shop, "models");
   assert.equal(one("SELECT COUNT(*) AS n FROM products WHERE shop_id = ? AND active = 1 AND name LIKE '%15%'", shop).n, 0);
 });
+
+test("TL lookup, photo after approval, idempotency, undo and stale edits",async()=>{
+ const {products,change,queuePhoto,processPhotos}=await import("../src/product-editor.js");
+ const shop=newShop(),key="test-photo",photo="data:image/jpeg;base64,/9j/2Q==";
+ const bill=enterBill(shop,{key,supplier:"القدس",lines:[{name:"سبيكر أسود",quantity:1,price:500,sell:2000,photo:true}]});
+ const [p]=products(shop,{q:"سبيكر"}).items;
+ assert.equal(products(shop,{q:p.code}).items[0].name,p.name);
+ assert.equal(bill.photos.length,1);
+ const job={key,index:0,photo};
+ queuePhoto(shop,job);queuePhoto(shop,job);
+ let count=0;
+ await processPhotos(async s=>{count++;return s;});
+ assert.equal(count,1);
+ assert.ok(getProduct(shop,bill.photos[0].id).image_url);
+ undoBill(shop,key);
+ assert.equal(products(shop,{q:p.code}).items.length,0);
+ addProduct(shop,{name:"جديد",sell_price:10});
+ const [next]=products(shop,{q:"جديد"}).items;
+ assert.notEqual(next.code,p.code);
+ change(shop,{...next,key:"edit:price",field:"price",value:15});
+ assert.equal(products(shop,{q:next.code}).items[0].price,15);
+ assert.throws(()=>change(shop,{...next,key:"edit:old",field:"name",value:"قديم"}));
+});

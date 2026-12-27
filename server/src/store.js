@@ -1,4 +1,5 @@
 // المتجر العام: الزبون بيتصفح وبيطلب بدون حساب. ممنوع يطلع منه سعر التكلفة أو الكمية.
+import { products, change, queuePhoto, processPhotos } from "./product-editor.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import {couponWorks,offers,publicReviews,quote,record,review,withSale} from "./commerce.js";
 import express from "express";
@@ -314,7 +315,20 @@ export function storeRoutes(router) {
     }
   });
   // صورة فاتورة أو مرتجع من صاحب المحل. فيها أسعار تكلفة وديون الموردين: البوت بيعرضها على رقمه بس
-  for (const [path, work] of [["bot-bills/check", checkBill], ["bot-bills/enter", enterBill], ["bot-bills/pay", payBill], ["bot-bills/undo", (shopId, body) => undoBill(shopId, body?.key)],
+  router.post("/bot-products/photo",botOnly,express.json({limit:"9mb"}),(req,res)=>{
+    const shop=openShop();
+    if(!shop)return res.sendStatus(503);
+    try {
+      res.json(queuePhoto(shop.id,req.body));
+      void processPhotos().catch(e=>console.error("studio",e.message));
+    } catch(e){res.status(e.status||500).json({error:e.status?e.message:"server"});}
+  });
+  for (const [path, work] of [["bot-products/search",products],["bot-products/edit",change],
+    ["bot-products/status",(shop,{source})=>{
+      const row=one("SELECT s.state,i.bytes FROM studio_photos s LEFT JOIN product_images i ON s.state='ready' AND i.shop_id=s.shop_id AND s.url='/api/product-photo/'||i.key WHERE s.shop_id=? AND s.source=?",shop,source);
+      return {state:row?.state??"failed",...(row?.bytes?{preview:Buffer.from(row.bytes).toString("base64")}:{})};
+    }],
+    ["bot-bills/check", checkBill], ["bot-bills/enter", enterBill], ["bot-bills/pay", payBill], ["bot-bills/undo", (shopId, body) => undoBill(shopId, body?.key)],
     ["bot-returns/open", openReturns], ["bot-returns/enter", enterReturn], ["bot-returns/settle", settleReturn],
     ["bot-payments/workers", workersForBot], ["bot-payments/people", findPeople], ["bot-payments/pay", payPerson], ["bot-payments/report", reportPayment],
     ["bot-payments/waiting", (shopId) => ({ payments: waitingPayments(shopId) })], ["bot-payments/decide", (shopId, body) => decidePayment(shopId, body, true)],

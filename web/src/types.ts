@@ -12,6 +12,7 @@ export interface Me {
   service_plans: Record<string, [string, string, number, number?, boolean?]>;
 }
 export interface Product {
+  tl_code?: string;
   /** card = المنتج اللي الصنف منه، وchoices كم صنف فيه، وmodel اللون أو الموديل */
   card: string; card_name: string; model: string;
   /** صور زيادة، نفسها لكل الموديلات */

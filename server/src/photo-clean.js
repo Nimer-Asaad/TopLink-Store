@@ -18,7 +18,7 @@ function worker() {
 }
 const stop = () => { child?.kill("SIGKILL"); child = null; };
 
-function ask(bytes) {
+function ask(bytes, branded) {
   clearTimeout(idle);
   const mine = worker(), id = ++last;
   return new Promise((resolve, reject) => {
@@ -28,18 +28,18 @@ function ask(bytes) {
     const timer = setTimeout(() => { stop(); done(reject, new Error("طوّلت")); }, WAIT);
     mine.on("message", heard);
     mine.on("exit", died);
-    mine.send({ id, bytes }, (e) => e && done(reject, e));
+    mine.send({ id, bytes, branded }, (e) => e && done(reject, e));
   }).finally(() => { clearTimeout(idle); idle = setTimeout(stop, IDLE); idle.unref(); });
 }
 
 /** صورة data:image/jpeg بتدخل، ونفس النوع بيطلع: المنتج لحاله على أبيض */
-export async function cleanPhoto(photo) {
+export async function cleanPhoto(photo, branded = false) {
   const bytes = Buffer.from(String(photo ?? "").match(/^data:image\/jpeg;base64,([\w+/=]+)$/)?.[1] ?? "", "base64");
   if (bytes[0] !== 255 || bytes[1] !== 216) throw new Error("صورة غير صالحة");
   if (!canClean()) throw new Error("قص الخلفية مش مركّب على السيرفر");
   if (waiting >= MAX_WAITING) throw new Error("في صور كثير بتستنى، جرّب بعد شوي");
   waiting++;
-  const mine = line.then(() => ask(bytes));
+  const mine = line.then(() => ask(bytes, branded));
   line = mine.catch(() => {});
   let clean;
   try { clean = await mine; } catch (e) {

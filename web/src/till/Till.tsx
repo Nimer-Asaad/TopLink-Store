@@ -128,7 +128,7 @@ export default function Till() {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const rank = new Map(data?.best.map((id, i) => [id, i]));
     return products
-      .filter((p) => (!category || p.category === category) && words.every((w) => `${p.name} ${p.category ?? ""} ${p.scan_code ?? ""} ${p.barcode ?? ""}`.toLowerCase().includes(w)))
+      .filter((p) => (!category || p.category === category) && words.every((w) => `${p.name} ${p.category ?? ""} ${p.tl_code ?? ""} ${p.scan_code ?? ""} ${p.barcode ?? ""}`.toLowerCase().includes(w)))
       .sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0) || (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6));
   }, [products, q, category, data?.best]);
 
@@ -155,7 +155,7 @@ export default function Till() {
   const enter = () => {
     const code = q.trim();
     if (!code) return;
-    const hit = products.find((p) => p.scan_code === code) ?? (shown.length === 1 ? shown[0] : null);
+    const hit = products.find((p) => p.scan_code === code || p.tl_code === code.toUpperCase()) ?? (!/^TL[0-9]+$/i.test(code) && shown.length === 1 ? shown[0] : null);
     if (hit) { add(hit); setQ(""); } else if (!shown.length) toast("ما في منتج بهاد الاسم أو الباركود");
   };
 
