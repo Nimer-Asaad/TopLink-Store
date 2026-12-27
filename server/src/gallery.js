@@ -1,7 +1,9 @@
 import {randomUUID} from "node:crypto";
-import {db,one,run,tx} from "./db.js";
+import {all,db,one,run,tx} from "./db.js";
 import {updateProduct} from "./business/inventory.js";
 import {recorded} from "./business/undo.js";
+import {scenesFor} from "./gallery-scenes.js";
+import {linked} from "./gallery-account.js";
 
 db.exec(`
  CREATE TABLE IF NOT EXISTS photo_reviews(
@@ -13,7 +15,7 @@ db.exec(`
  CREATE TABLE IF NOT EXISTS gallery_jobs(
    id TEXT PRIMARY KEY,shop INTEGER NOT NULL, product INTEGER NOT NULL, code TEXT NOT NULL,
    base TEXT NOT NULL, state TEXT DEFAULT 'waiting', created TEXT DEFAULT CURRENT_TIMESTAMP,
-   UNIQUE(shop,product,base)
+   tries INTEGER DEFAULT 0, UNIQUE(shop,product,base)
  );
 `);
 
@@ -30,9 +32,15 @@ export function requestGallery(shop,{code}){
   const p=id && current(shop,id);
   if(!p?.image_url?.startsWith("/api/product-photo/"))return {message:"أول شي ارفع صورة رئيسية للمنتج من عندك."};
   const old=one("SELECT * FROM gallery_jobs WHERE shop=? AND product=? AND base=?",shop,id,p.image_url);
-  if(old?.state==="done"){
+  if(!linked(shop))return {message:"صور العرض بدها ربط حساب Cloudflare أول، من إعدادات المتجر."};
+  if(old && old.state!=="waiting"){
     const n=run("UPDATE photo_reviews SET sent=0,token=lower(hex(randomblob(16))) WHERE shop=? AND product=? AND base=? AND kind='draft' AND state='waiting'",shop,id,p.image_url).changes;
-    return {message:n?"رح أبعثلك المعاينات اللي لسا ما اخترتها.":"راجعت كل صور هالدفعة."};
+    if(n && old.state==="done")return {message:"رح أبعثلك المعاينات اللي لسا ما اخترتها."};
+    // اللي تخطّاها بنولّد بدالها، واللي أضافها بتضل
+    run("UPDATE photo_reviews SET state='old' WHERE shop=? AND product=? AND base=? AND kind='draft' AND state='skipped'",shop,id,p.image_url);
+    if(nextScene(old)<0)return {message:"كل صور العرض لهاد المنتج صارت بالمعرض."};
+    run("UPDATE gallery_jobs SET state='waiting',tries=0 WHERE id=?",old.id);
+    return {message:"بجهّز صور جديدة لـ "+code+". ببعثلك كل صورة للمراجعة لما تجهز."};
   }
   run("INSERT OR IGNORE INTO gallery_jobs(id,shop,product,code,base) VALUES(?,?,?,?,?)",randomUUID(),shop,id,code,p.image_url);
   return {message:"طلب صور العرض محفوظ لـ "+code+". ببعثلك كل صورة للمراجعة لما تجهز."};
@@ -83,6 +91,7 @@ export function decide(shop,{token,accept}){
       if(photos.length>10)return {message:"المعرض مليان، احذف صورة من المتجر وجرّب كمان مرة."};
       recorded(shop,{title:"إضافة صورة عرض من واتساب",side:"shop"},()=>updateProduct(shop,p.id,{photos}));
     }else if(accept!==false)throw Error("invalid decision");
+    else run("DELETE FROM product_images WHERE shop_id=? AND key=?",shop,row.url.slice(19));
     run("UPDATE photo_reviews SET state=?,sent=1 WHERE token=?",accept?"added":"skipped",token);
     return {message:accept?"✅ انضافت للمعرض · "+p.code:"تخطّيت الصورة · "+p.code};
   });
@@ -94,7 +103,15 @@ export function sourceFor(job){
   return one("SELECT bytes FROM product_images WHERE shop_id=? AND key=?",job.shop,job.base.slice(19))?.bytes;
 }
 
-export const labels=["خارج العلبة","طريقة التركيب","أثناء الاستخدام"];
+export const scenesOf=job=>{
+  const p=one("SELECT p.name,p.category,g.name AS family,g.category AS family_category FROM products p LEFT JOIN products g ON g.id=p.parent_id WHERE p.id=? AND p.shop_id=?",job.product,job.shop);
+  return scenesFor({name:[p?.family,p?.name].filter(Boolean).join(" "),category:p?.category||p?.family_category});
+};
+/** أول مشهد لسا ما إله صورة، أو -1 إذا خلصوا */
+export function nextScene(job){
+  const have=new Set(all("SELECT label FROM photo_reviews WHERE shop=? AND product=? AND base=? AND kind='draft' AND state<>'old'",job.shop,job.product,job.base).map(r=>r.label));
+  return scenesOf(job).scenes.findIndex(([label])=>!have.has(label));
+}
 export function saveDraft(job,index,bytes){
   return tx(()=>{
     if(!one("SELECT 1 FROM gallery_jobs WHERE id=? AND state='waiting'",job.id))return;
@@ -102,14 +119,12 @@ export function saveDraft(job,index,bytes){
       run("UPDATE gallery_jobs SET state='stale' WHERE id=?",job.id);
       return;
     }
-    if(index!==draftCount(job)||!labels[index])return;
+    const label=scenesOf(job).scenes[index]?.[0];
+    if(!label||index!==nextScene(job))return;
     const key=randomUUID();
     run("INSERT INTO product_images VALUES(?,?,?)",key,job.shop,bytes);
-    notifyPhoto(job.shop,"/api/product-photo/"+key,"draft",job.product,job.base,labels[index]);
-    if(index===labels.length-1)run("UPDATE gallery_jobs SET state='done' WHERE id=?",job.id);
+    notifyPhoto(job.shop,"/api/product-photo/"+key,"draft",job.product,job.base,label);
+    run("UPDATE gallery_jobs SET tries=0,state=? WHERE id=?",nextScene(job)<0?"done":"waiting",job.id);
     return true;
   });
-}
-export function draftCount(job){
-  return one("SELECT count(*) n FROM photo_reviews WHERE shop=? AND product=? AND base=? AND kind='draft'",job.shop,job.product,job.base).n;
 }

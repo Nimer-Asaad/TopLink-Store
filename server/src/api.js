@@ -25,6 +25,8 @@ import { listCustomers, customerProfile, listDebts, addDebt, payDebt } from "./b
 import { addService, reverseService, servicesOn, SERVICE_CATEGORIES, SERVICE_PLANS } from "./business/services.js";
 import { addOrderNote, moveOrder, orderNotes, removeOrderNote, sendSoon, sendStages } from "./order-stages.js";
 import { notifyPhoto } from "./gallery.js";
+import { connectGallery, disconnectGallery, galleryStatus } from "./gallery-account.js";
+import { wakeGallery } from "./gallery-worker.js";
 import { webStudio } from "./product-editor.js";
 import { canClean, cleanPhoto } from "./photo-clean.js";
 import { allInShop, heldProducts, listCustomerOrders, parseAreas, takeFromShop, withNear } from "./business/orders.js";
@@ -40,7 +42,7 @@ import { handleIncoming } from "./agent/brain.js";
 import { localDate, utcFrom } from "./util.js";
 import { addPart, finishVideo, startVideo, videoState } from "./videos.js";
 
-const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id) });
+const dashboard = (id) => ({ ...offersPage(id), ovi: oviStatus(id), logix: logixStatus(id), scenes: galleryStatus(id) });
 const goFind = (id) => void workFinds(id).catch((e) => console.error("[finds]", e.message));
 const wrap = (fn) => async (req, res) => {
   try {
@@ -131,6 +133,8 @@ export function apiRouter() {
   r.post("/commerce/logix/disconnect",wrap(req=>{disconnectLogix(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/logix/sync",wrap(req=>{void refreshLogix(req.shop.id);return dashboard(req.shop.id)}));
   r.post("/commerce/logix/decide",wrap(req=>{decideLogix(req.shop.id,req.body);return dashboard(req.shop.id)}));
+  r.post("/commerce/scenes/connect",wrap(async req=>{await connectGallery(req.shop.id,req.body);wakeGallery();return dashboard(req.shop.id)}));
+  r.post("/commerce/scenes/disconnect",wrap(req=>{disconnectGallery(req.shop.id);return dashboard(req.shop.id)}));
   r.patch("/shop", wrap((req) => {
     const allowed = ["name", "owner_name", "currency", "timezone", "info", "morning_time", "report_time",
       "telegram_chat_id", "wa_phone_number_id", "wa_token", "wa_template_name", "wa_template_lang", "webhook_url", "default_labor",

@@ -1,21 +1,21 @@
+// بيولّد صور العرض وحدة وحدة، وكل وحدة بتستنى قرار صاحب المحل على الواتساب.
 import sharp from "sharp";
-import {readFileSync,existsSync} from "node:fs";
-import {db,one,run} from "./db.js";
-import {collect,sourceFor,draftCount,saveDraft} from "./gallery.js";
+import {readFileSync} from "node:fs";
+import {all,one,run} from "./db.js";
+import {account,linked,problem,runUrl,useOne} from "./gallery-account.js";
+import {collect,nextScene,saveDraft,scenesOf,sourceFor} from "./gallery.js";
+import {promptFor} from "./gallery-scenes.js";
 
-const scenes=[
-  "Unboxed item alone, three-quarter hero view on a reflective navy studio surface.",
-  "Close-up of the item properly fitted to a compatible device, showing the connection.",
-  "Natural lifestyle photo of a person using the item correctly in a modern setting."
-];
-export async function generate({account,token},bytes,index,post=fetch){
-  const ref=await sharp(bytes).resize(480,480,{fit:"contain"}).jpeg().toBuffer();
+const TRIES=3;
+/** prompt = نص promptFor. Cloudflare بيطلب صورة مرجعية أصغر من 512 */
+export async function generate({account,token},bytes,prompt,post=fetch){
+  const ref=await sharp(bytes).resize(480,480,{fit:"contain",background:"#fff"}).jpeg({quality:92}).toBuffer();
   const form=new FormData();
   form.set("input_image_0",new Blob([ref],{type:"image/jpeg"}),"product.jpg");
   form.set("width","1024");
   form.set("height","1024");
-  form.set("prompt","Photograph the actual product depicted on this box, outside its packaging. Preserve its exact design, shape, color, connectors, dimensions and features. No packaging, added features, text, watermark or collage. Dark navy with soft electric blue highlights. Keep upper left empty. "+scenes[index]);
-  const res=await post("https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-2-klein-4b",
+  form.set("prompt",prompt);
+  const res=await post(runUrl(account),
     {method:"POST",headers:{Authorization:"Bearer "+token},body:form,redirect:"error",signal:AbortSignal.timeout(95000)});
   if(!res.ok)throw Object.assign(Error("generation failed"),{status:res.status});
   const data=await res.json();
@@ -25,28 +25,36 @@ export async function generate({account,token},bytes,index,post=fetch){
   return sharp(image).resize(1024,1024).composite([{input:logo,left:0,top:0}]).jpeg({quality:86,mozjpeg:true}).toBuffer();
 }
 
-db.exec("CREATE TABLE IF NOT EXISTS gallery_usage(day TEXT PRIMARY KEY, attempts INTEGER DEFAULT 0)");
 let busy=false,after=0;
-export async function galleryTick(){
-  const shop=Number(process.env.POS_SHOP_ID);
-  const path="/data/workers-ai-"+shop+".json";
-  if(!shop||busy||Date.now()<after||!existsSync(path))return;
-  const cfg=JSON.parse(readFileSync(path,"utf8"));
-  if(cfg.free!==true||!/^[a-f0-9]{32}$/.test(cfg.account)||!cfg.token)return;
+export async function galleryTick(post=fetch,now=Date.now()){
+  if(busy||now<after)return;
+  const shop=all("SELECT id FROM shops").map(s=>s.id).find(linked);
+  if(!shop)return;
   collect(shop);
-  const job=one("SELECT * FROM gallery_jobs WHERE state='waiting' AND shop=? ORDER BY rowid LIMIT 1",shop);
+  const job=one("SELECT * FROM gallery_jobs WHERE state='waiting' AND shop=? ORDER BY tries,rowid LIMIT 1",shop);
   if(!job)return;
   const bytes=sourceFor(job);
   if(!bytes)return run("UPDATE gallery_jobs SET state='stale' WHERE id=?",job.id);
-  if(!run("INSERT INTO gallery_usage VALUES(date('now'),1) ON CONFLICT(day) DO UPDATE SET attempts=attempts+1 WHERE attempts<81").changes)return;
+  const index=nextScene(job);
+  if(index<0)return run("UPDATE gallery_jobs SET state='done' WHERE id=?",job.id);
+  if(!useOne())return;
   busy=true;
   try{
-    const index=draftCount(job);
-    saveDraft(job,index,await generate(cfg,bytes,index));
+    const kind=scenesOf(job);
+    saveDraft(job,index,await generate(account(shop),bytes,promptFor(kind,kind.scenes[index][1]),post));
+    problem(shop);
   }catch(e){
     const status=Number(e.status)||0;
-    console.warn("gallery generation failed",status);
-    if(status===400||status===422)run("UPDATE gallery_jobs SET state='failed' WHERE id=?",job.id);
-    after=Date.now()+([401,403,429].includes(status)?3600000:120000);
+    console.warn("gallery generation failed",status||e.message);
+    if([401,403].includes(status))problem(shop,"Cloudflare رفض المفتاح، اربطه من جديد.");
+    else if(status===429)problem(shop,"خلصت حصّة اليوم المجانية عند Cloudflare، والباقي بيكمّل لحاله.");
+    else{
+      // صورة وحدة ما بتزبط ما بتوقّف الباقي
+      const tries=status===400||status===422?TRIES:job.tries+1;
+      run("UPDATE gallery_jobs SET tries=?,state=? WHERE id=?",tries,tries>=TRIES?"failed":"waiting",job.id);
+    }
+    after=now+([401,403,429].includes(status)?3600000:120000);
   }finally{busy=false}
 }
+/** بعد ربط مفتاح جديد ما في داعي نستنى */
+export const wakeGallery=()=>{after=0};

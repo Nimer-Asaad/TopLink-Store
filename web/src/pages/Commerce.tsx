@@ -3,6 +3,7 @@ import { api } from "../api";
 import { Field, toast } from "../ui";
 import { call, type Catalog } from "../store/catalog";
 import { LogixSync, type LogixState } from "./LogixSync";
+import { ScenesAccount, type ScenesState } from "./ScenesAccount";
 import { OviSync, type OviState } from "./OviSync";
 
 /** وقت السيرفر (UTC) بتوقيت المتجر */
@@ -39,6 +40,7 @@ type Stats = {
   losses: { name: string; cost_price: number; sell_price: number }[];
   ovi: OviState;
   logix: LogixState;
+  scenes: ScenesState;
 };
 export function Commerce({ id }: { id: number }) {
   const [stats, set] = useState<Stats>(),
@@ -64,7 +66,7 @@ export function Commerce({ id }: { id: number }) {
       .catch(() => {});
   }, [id]);
   useEffect(() => {
-    if (stats && ["#atoz", "#ovi", "#logix", "#reviews", "#alerts"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    if (stats && ["#atoz", "#ovi", "#logix", "#scenes", "#reviews", "#alerts"].includes(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
   }, [!!stats]);
   useEffect(() => {
     const t = setInterval(load, stats?.running || stats?.ovi.running || stats?.logix.running ? 5000 : 60000);
@@ -216,6 +218,7 @@ export function Commerce({ id }: { id: number }) {
       </div>
       <OviSync<Stats> state={stats.ovi} onChange={set} />
       <LogixSync<Stats> state={stats.logix} onChange={set} />
+      <ScenesAccount<Stats> state={stats.scenes} onChange={set} />
       <div className="card">
         <h2>عروض المتجر والتسعير</h2>
         <p>

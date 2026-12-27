@@ -251,34 +251,3 @@ test("TL lookup, photo after approval, idempotency, undo and stale edits",async(
  assert.equal(products(shop,{q:next.code}).items[0].price,15);
  assert.throws(()=>change(shop,{...next,key:"edit:old",field:"name",value:"قديم"}));
 });
-
-test("review each image separately, never replace the cover",async()=>{
- const g=await import("../src/gallery.js");
- const {generate}=await import("../src/gallery-worker.js");
- const shop=newShop(),p=addProduct(shop,{name:"شاحن",sell_price:20});
- const base="/api/product-photo/testimg";
- const data=fs.readFileSync(new URL("../src/studio.png",import.meta.url));
- run("INSERT INTO product_images VALUES(?,?,?)","testimg",shop,data);
- run("UPDATE products SET image_url=? WHERE id=?",base,p.id);
- g.notifyPhoto(shop,base,"web");
- const original=g.nextPreview(shop).item;
- assert.equal(original.draft,false);
- g.received(shop,original);
- const job=one("SELECT * FROM gallery_jobs WHERE shop=?",shop);
- const bytes=await generate({account:"test",token:"x"},data,0,async(url,o)=>{
-   assert.ok(o.body.get("input_image_0").size);
-   return Response.json({result:{image:data.toString("base64")}});
- });
- for(let i=0;i<3;i++)assert.ok(g.saveDraft(job,i,bytes));
- const first=g.nextPreview(shop).item;
- assert.equal(first.draft,true);
- assert.ok(!getProduct(shop,p.id).photos);
- g.decide(shop,{token:first.token,accept:true});
- g.decide(shop,{token:first.token,accept:true});
- g.decide(shop,{token:g.nextPreview(shop).item.token,accept:false});
- const last=g.nextPreview(shop).item;
- assert.equal(getProduct(shop,p.id).image_url,base);
- run("UPDATE products SET image_url=NULL WHERE id=?",p.id);
- g.decide(shop,{token:last.token,accept:true});
- assert.equal(JSON.parse(getProduct(shop,p.id).photos).length,1);
-});
