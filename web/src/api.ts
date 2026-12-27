@@ -1,5 +1,6 @@
 // اتصال بالسيرفر: كل طلب بيحمل مفتاح المحل (بينحفظ بالمتصفح بعد الدخول)
-export const sessionLogin = import.meta.env.VITE_SESSION_LOGIN === "true";
+// البناء للموقع بيطلع باسم مستخدم وكلمة سر لحاله، لأن نسيان الإعداد بيقفل الإدارة على صاحبها
+export const sessionLogin = (import.meta.env.VITE_SESSION_LOGIN ?? String(import.meta.env.PROD)) === "true";
 export const googleAdmin = import.meta.env.VITE_GOOGLE_ADMIN === "true";
 const KEY = "pos_api_key";
 export const getKey = () => localStorage.getItem(KEY) || "";

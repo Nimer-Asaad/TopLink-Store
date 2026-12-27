@@ -59,6 +59,14 @@ function beginOwnerSession(req, res) {
   res.cookie(ownerCookie, token, { ...ownerOptions, maxAge: duration });
 }
 
+/** بيسكّر دخول الإدارة على هاد المتصفح، بأي طريقة كان */
+function endOwnerSession(req, res) {
+  const token = cookie(req, ownerCookie);
+  if (token) run("DELETE FROM storefront_owner_sessions WHERE token=?", hash(token));
+  res.clearCookie(ownerCookie, ownerOptions);
+  res.clearCookie("pos_session", { httpOnly: true, sameSite: "strict", path: "/api", secure: cookieOptions.secure });
+}
+
 function beginSession(req, res, id) {
   const token = random();
   const old = cookie(req, SESSION);
@@ -68,6 +76,8 @@ function beginSession(req, res, id) {
     run("INSERT INTO storefront_sessions VALUES (?, ?, ?)", hash(token), id, Date.now() + lifetime);
   });
   res.cookie(SESSION, token, { ...cookieOptions, maxAge: lifetime });
+  // اللي دخل كزبون ما بيضل قدامه باب الإدارة مفتوح من دخول قديم على نفس الجهاز
+  endOwnerSession(req, res);
 }
 
 export function customerRoutes(router, openShop) {
@@ -152,9 +162,8 @@ export function customerRoutes(router, openShop) {
     }));
   });
   router.post("/public/customer/owner-logout", (req, res) => {
-    const token = cookie(req, ownerCookie);
-    if (token) run("DELETE FROM storefront_owner_sessions WHERE token=?", hash(token));
-    res.clearCookie(ownerCookie, ownerOptions).json({ ok: true });
+    endOwnerSession(req, res);
+    res.json({ ok: true });
   });
   router.get("/public/customer/google/callback", async (req, res) => {
     const state = cookie(req, STATE);
