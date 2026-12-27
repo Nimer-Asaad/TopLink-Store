@@ -250,4 +250,12 @@ test("TL lookup, photo after approval, idempotency, undo and stale edits",async(
  change(shop,{...next,key:"edit:price",field:"price",value:15});
  assert.equal(products(shop,{q:next.code}).items[0].price,15);
  assert.throws(()=>change(shop,{...next,key:"edit:old",field:"name",value:"قديم"}));
+ const wait=()=>products(shop,{q:next.code}).items[0],first=queuePhoto(shop,{code:next.code,photo}).source,two=queuePhoto(shop,{code:next.code,photo}).source;
+ await processPhotos(async s=>s);
+ change(shop,{...wait(),key:"edit:main",field:"photo",value:first});
+ change(shop,{...wait(),key:"edit:extra",field:"extra",value:two});
+ change(shop,{...wait(),key:"edit:extra",field:"extra",value:two});
+ const id=one("SELECT product_id FROM tl_codes WHERE number=?",next.code.slice(2)).product_id,saved=one("SELECT image_url,photos FROM products WHERE id=?",id);
+ assert.equal(JSON.parse(saved.photos).length,1);
+ assert.notEqual(JSON.parse(saved.photos)[0],saved.image_url);
 });
