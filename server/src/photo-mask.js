@@ -2,7 +2,7 @@
 const SOFT = 32, SOLID = 160, MARGIN = 0.06;
 
 /** بيرجّع {data, side}: صورة مربعة RGB فيها المنتج بالنص، أو null إذا ما تميّز المنتج */
-export function cutout(rgb, mask, width, height) {
+export function cutout(rgb, mask, width, height, transparent = false) {
   const label = new Int32Array(mask.length), parts = [null], queue = new Int32Array(mask.length);
   for (let start = 0; start < mask.length; start++) {
     if (mask[start] < SOFT || label[start]) continue;
@@ -27,15 +27,20 @@ export function cutout(rgb, mask, width, height) {
   const biggest = Math.max(0, ...parts.map((p) => p?.solid ?? 0));
   if (biggest < mask.length * 0.005) return null;
   // القطعة الكبيرة، ومعها اللي زيها بالحجم (سماعتين مثلاً). الباقي أغراض وراها.
-  const keep = parts.map((p) => !!p && p.solid >= biggest * 0.15), kept = parts.filter((_, n) => keep[n]);
+  const keep = parts.map((p) => !!p && p.solid >= biggest * (transparent ? 1 : 0.15)), kept = parts.filter((_, n) => keep[n]);
   const x0 = Math.min(...kept.map((p) => p.x0)), x1 = Math.max(...kept.map((p) => p.x1)), y0 = Math.min(...kept.map((p) => p.y0)), y1 = Math.max(...kept.map((p) => p.y1));
   const w = x1 - x0 + 1, h = y1 - y0 + 1, side = Math.ceil(Math.max(w, h) / (1 - 2 * MARGIN));
-  const left = (side - w) >> 1, top = (side - h) >> 1, data = Buffer.alloc(side * side * 3, 255);
+  const left = (side - w) >> 1, top = (side - h) >> 1, channels = transparent ? 4 : 3, data = Buffer.alloc(side * side * channels, transparent ? 0 : 255);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const from = (y0 + y) * width + x0 + x;
     if (!keep[label[from]]) continue;
     // الحافة الخفيفة لونها من الخلفية، فبنخففها أكثر
-    const alpha = Math.min(1, Math.max(0, (mask[from] - SOFT) / (230 - SOFT))), to = ((top + y) * side + left + x) * 3;
+    const alpha = Math.min(1, Math.max(0, (mask[from] - SOFT) / (230 - SOFT))), to = ((top + y) * side + left + x) * channels;
+    if (transparent) {
+      for (let c = 0; c < 3; c++) data[to + c] = rgb[from * 3 + c];
+      data[to + 3] = Math.round(255 * alpha);
+      continue;
+    }
     for (let c = 0; c < 3; c++) data[to + c] = Math.round(rgb[from * 3 + c] * alpha + 255 * (1 - alpha));
   }
   return { data, side };

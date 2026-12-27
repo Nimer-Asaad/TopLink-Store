@@ -31,7 +31,7 @@ export default function Count() {
   const now = (p: Product) => saved[p.id] ?? p;
   const find = q.trim().toLowerCase();
   // اللي انباع زيادة بيطلع من القائمة أول ما ينكتب عدده
-  const shown = goods.filter((p) => SHOW[show][1](show === "short" ? now(p) : p) && (!category || p.category === category) && (!find || p.name.toLowerCase().includes(find) || p.scan_code === q.trim()));
+  const shown = goods.filter((p) => SHOW[show][1](show === "short" ? now(p) : p) && (!category || p.category === category) && (!find || p.name.toLowerCase().includes(find) || p.scan_code === q.trim() || p.tl_code === q.trim().toUpperCase()));
   const categories = [...new Set(goods.map((p) => p.category).filter((c): c is string => !!c))].sort();
   const pick = (change: () => void) => { change(); setLimit(PAGE); };
   const save = async (p: Product, patch: Partial<Product>) => {
@@ -66,7 +66,7 @@ export default function Count() {
   );
 }
 
-function Line({ product: p, clean, save, onSwap }: { product: Product; onSwap?: () => void; clean: boolean; save: (patch: Partial<Product>) => Promise<void> }) {
+function Line({ product: p, clean, save, onSwap }: { product: Product; onSwap?: () => void; clean: boolean | "toplink"; save: (patch: Partial<Product>) => Promise<void> }) {
   const [text, setText] = useState(String(p.quantity));
   const [state, setState] = useState<"" | "busy" | "done" | "failed">("");
   // كل عدد انكتب بينحفظ، حتى لو زي المعروض: ممكن انباع منه وإنت بتعدّ

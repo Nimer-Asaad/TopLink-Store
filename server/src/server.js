@@ -120,7 +120,11 @@ if (fs.existsSync(webDist)) {
 
 // ---------- التشغيل ----------
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+import { processPhotos } from "./product-editor.js";
+import { galleryTick } from "./gallery-worker.js";
 if (isMain) {
+  setInterval(()=>galleryTick().catch(()=>console.error("gallery tick failed")),20000).unref();
+  setInterval(()=>processPhotos().catch(e=>console.error("studio",e.message)),15000).unref();
   app.listen(config.port, () => {
     console.log(`🚀 السيرفر شغّال على http://localhost:${config.port}`);
     console.log(`   نقطة البيع: http://localhost:${config.port}/  |  المحاكي: /simulator  |  webhook واتساب: /webhook/whatsapp`);

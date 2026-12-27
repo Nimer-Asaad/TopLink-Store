@@ -2,6 +2,7 @@ import { all, one, run, tx } from "./db.js";
 import { REPAIR_STATUS } from "./business/repairs.js";
 
 import { randomUUID } from "node:crypto";
+import { notifyPhoto } from "./gallery.js";
 import { storeRoutes } from "./store.js";
 
 const PHOTO = "data:image/jpeg;base64,";
@@ -16,7 +17,7 @@ export function savePhoto(shopId, photo) {
 
 export function saveProduct(shopId, data, save) {
   return tx(() => {
-    if (data.image_url?.startsWith(PHOTO)) data.image_url = savePhoto(shopId, data.image_url);
+    if (data.image_url?.startsWith(PHOTO)) { data.image_url = savePhoto(shopId, data.image_url); notifyPhoto(shopId,data.image_url,"web"); }
     return save(data);
   });
 }
