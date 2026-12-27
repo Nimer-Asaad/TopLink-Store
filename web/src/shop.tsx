@@ -16,17 +16,18 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   };
   useEffect(() => { refresh(); }, []);
   const logout = async () => {
-    if (googleAdmin) {
-      try { await call("customer/owner-logout", {}); }
-      catch { alert("تعذّر تسجيل الخروج، حاول مرة ثانية"); return; }
-    }
     if (sessionLogin) {
       try { await api.post("/logout"); }
       catch (e) { if ((e as {status?:number}).status !== 401) { alert("تعذّر تسجيل الخروج، حاول مرة ثانية"); return; } }
     }
+    // الدخول بجوجل إله جلسة لحالها، فبنسكّر الاثنتين دايماً
+    if (sessionLogin || googleAdmin) {
+      try { await call("customer/owner-logout", {}); }
+      catch { alert("تعذّر تسجيل الخروج، حاول مرة ثانية"); return; }
+    }
     clearKey();
-    if (googleAdmin) window.location.replace("/");
-    else setMe(null);
+    // بعد الخروج: صفحة المتجر، مش صفحة دخول الإدارة
+    window.location.replace("/");
   };
   return <ShopCtx.Provider value={{ me, refresh, logout, loaded }}>{children}</ShopCtx.Provider>;
 }
