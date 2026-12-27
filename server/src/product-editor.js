@@ -1,5 +1,6 @@
 import { randomUUID,createHash } from "node:crypto";
 import { one,run,tx } from "./db.js";
+import { notifyPhoto } from "./gallery.js";
 import { cleanPhoto } from "./photo-clean.js";
 import { searchProducts,updateProduct } from "./business/inventory.js";
 import { finishPhoto } from "./business/undo.js";
@@ -35,6 +36,7 @@ export function change(shop,body){
     else if(field==="photo" && typeof value==="string" && one("SELECT 1 FROM studio_photos WHERE shop_id=? AND product_id=? AND source=? AND state='ready'",shop,id,value)) {
       const {url}=one("SELECT url FROM studio_photos WHERE shop_id=? AND source=?",shop,value);
       patch={image_url:url};
+      notifyPhoto(shop,url,"owner",id);
     } else throw fail(400,"التعديل مش صحيح");
     try {updateProduct(shop,id,patch);} catch(e){throw fail(400,e.message);}
     return {ok:true};
@@ -72,6 +74,7 @@ export async function processPhotos(render=cleanPhoto){
             const empty=one("SELECT 1 FROM products WHERE id=? AND shop_id=? AND active=1 AND COALESCE(image_url,'')='' AND COALESCE(photos,'[]')='[]'",id,shop);
             state=empty && finishPhoto(shop,op,()=>{save();updateProduct(shop,id,{image_url:url});})?"done":"skipped";
           }else save();
+          if(state==="done")notifyPhoto(shop,url,"bill",id);
           run("UPDATE studio_photos SET state=?,url=? WHERE id=?",state,state==="skipped"?null:url,row.id);
         });
       }catch(e){console.error("studio",row.id,e.message);run("UPDATE studio_photos SET state='failed' WHERE id=?",row.id);}

@@ -1,4 +1,5 @@
 // المتجر العام: الزبون بيتصفح وبيطلب بدون حساب. ممنوع يطلع منه سعر التكلفة أو الكمية.
+import { nextPreview, received, decide, requestGallery } from "./gallery.js";
 import { products, change, queuePhoto, processPhotos } from "./product-editor.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import {couponWorks,offers,publicReviews,quote,record,review,withSale} from "./commerce.js";
@@ -323,7 +324,8 @@ export function storeRoutes(router) {
       void processPhotos().catch(e=>console.error("studio",e.message));
     } catch(e){res.status(e.status||500).json({error:e.status?e.message:"server"});}
   });
-  for (const [path, work] of [["bot-products/search",products],["bot-products/edit",change],
+  for (const [path, work] of [["bot-products/previews",nextPreview],["bot-products/received",received],
+    ["bot-products/decide",decide],["bot-products/gallery",requestGallery],["bot-products/search",products],["bot-products/edit",change],
     ["bot-products/status",(shop,{source})=>{
       const row=one("SELECT s.state,i.bytes FROM studio_photos s LEFT JOIN product_images i ON s.state='ready' AND i.shop_id=s.shop_id AND s.url='/api/product-photo/'||i.key WHERE s.shop_id=? AND s.source=?",shop,source);
       return {state:row?.state??"failed",...(row?.bytes?{preview:Buffer.from(row.bytes).toString("base64")}:{})};
