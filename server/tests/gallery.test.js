@@ -214,6 +214,8 @@ test("trim debris above white carton without trimming a flat front",async()=>{
  assert.deepEqual(data,flat);
  rect(220,42,31,38);
  trimShoulders(data,side);
- assert.equal(data[(69*side+225)*4+3],0);
+ // After recentering, the first opaque row must be flat across the box.
+ const first=x=>data.findIndex((v,i)=>i%(4*side)===x*4+3 && v>0) >> 2;
+ assert.equal(first(225)-225,first(100)-100);
  assert.equal(data[(100*side+225)*4+3],255);
 });
