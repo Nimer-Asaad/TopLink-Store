@@ -110,6 +110,13 @@ export function nextPreview(shop){
     run("UPDATE photo_reviews SET state='stale' WHERE token=?",row.token);
     return {item:null};
   }
+  if(row.kind==="draft"){
+    const kind=scenesOf(row);
+    if(kind.exact&&!kind.scenes.some(([label])=>label===row.label)){
+      run("UPDATE photo_reviews SET state='stale' WHERE token=?",row.token);
+      return {item:null};
+    }
+  }
   const title=p?p.code+" · "+p.name+"\n":"";
   const text=title+(row.kind==="draft"?"صورة عرض مقترحة · "+row.label+(row.progress||"")+"\nتأكد من التفاصيل قبل الإضافة."+
     (p.parent_id || one("SELECT 1 FROM products WHERE parent_id=? AND active=1",p.id)?" الصورة بتظهر مع كل موديلات المنتج.":""):
@@ -129,6 +136,9 @@ export function decide(shop,{token,accept}){
     const p=current(shop,row.product);
     if(!p || p.image_url!==row.base)return {message:"المنتج أو صورته تغيّروا. اطلب صور جديدة."};
     if(accept===true){
+      const kind=scenesOf(row);
+      if(kind.exact && !kind.scenes.some(([label])=>label===row.label))
+        return {message:"هاي معاينة قديمة ممكن تختلف فيها الوصلات. اطلب صور عرض "+p.code+" من جديد."};
       const group=one("SELECT photos FROM products WHERE id=? AND shop_id=?",p.parent_id||p.id,shop);
       const photos=[...new Set([...JSON.parse(group?.photos||"[]"),...JSON.parse(p.photos||"[]"),row.url])];
       if(photos.length>10)return {message:"المعرض مليان، احذف صورة من المتجر وجرّب كمان مرة."};
@@ -148,7 +158,12 @@ export function sourceFor(job){
 
 export const scenesOf=job=>{
   const p=one("SELECT p.name,p.category,g.name AS family,g.category AS family_category FROM products p LEFT JOIN products g ON g.id=p.parent_id WHERE p.id=? AND p.shop_id=?",job.product,job.shop);
-  return scenesFor({name:[p?.family,p?.name].filter(Boolean).join(" "),category:p?.category||p?.family_category});
+  const name=[p?.family,p?.name].filter(Boolean).join(" ");
+  const kind=scenesFor({name,category:p?.category||p?.family_category});
+  if(kind.what==="charging cable"||kind.what==="charger"||/(?:\baux\b|\bhdmi\b|usb|type[ -]?c|تايب\s*سي|محو[ّ]?ل|وصلة|واصلة|كابل|كيبل|ادابتر|أدابتر|adapter|connector|3\.5\s*mm)/iu.test(name)){
+    return {exact:true,scenes:[["المنتج مع تكبير التفاصيل"],["لقطة مقرّبة من الأصل"]]};
+  }
+  return kind;
 };
 /** أول مشهد لسا ما إله صورة، أو -1 إذا خلصوا */
 export function nextScene(job){

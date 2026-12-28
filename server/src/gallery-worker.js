@@ -1,4 +1,5 @@
 // بيولّد صور العرض وحدة وحدة، وكل وحدة بتستنى قرار صاحب المحل على الواتساب.
+import {detail} from "./detail.js";
 import sharp from "sharp";
 import {readFileSync} from "node:fs";
 import {all,one,run} from "./db.js";
@@ -31,23 +32,25 @@ export async function galleryTick(post=fetch,now=Date.now()){
   const shop=all("SELECT id FROM shops").map(s=>s.id).find(linked);
   if(!shop)return;
   collect(shop);
-  const job=one("SELECT * FROM gallery_jobs WHERE state='waiting' AND shop=? ORDER BY tries,rowid LIMIT 1",shop);
+  const pending=all("SELECT * FROM gallery_jobs WHERE state='waiting' AND shop=? ORDER BY tries,rowid",shop);
+  const job=pending.find(j=>scenesOf(j).exact)||pending[0];
   if(!job)return;
   const bytes=sourceFor(job);
   if(!bytes)return run("UPDATE gallery_jobs SET state='stale' WHERE id=?",job.id);
   const index=nextScene(job);
   if(index<0)return run("UPDATE gallery_jobs SET state='done' WHERE id=?",job.id);
-  if(!useOne()){
-    for(const pending of all("SELECT * FROM gallery_jobs WHERE state='waiting' AND shop=?",shop))
+  const kind=scenesOf(job);
+  if(!kind.exact && !useOne()){
+    for(const pending of all("SELECT * FROM gallery_jobs WHERE state='waiting' AND shop=?",shop).filter(j=>!scenesOf(j).exact))
       notice(pending,"limit","خلصت حصّة اليوم. بكمل تلقائياً بعد تجددها.");
     return;
   }
   notice(job,"start","🎨 بلّشت توليد صور العرض. العدد "+job.target+". ببعثلك كل صورة أول ما تجهز.");
   busy=true;
   try{
-    const kind=scenesOf(job);
-    saveDraft(job,index,await generate(account(shop),bytes,promptFor(kind,kind.scenes[index][1]),post));
-    problem(shop);
+    const image=kind.exact ? await detail(bytes,index) : await generate(account(shop),bytes,promptFor(kind,kind.scenes[index][1]),post);
+    saveDraft(job,index,image);
+    if(!kind.exact)problem(shop);
   }catch(e){
     const status=Number(e.status)||0;
     console.warn("gallery generation failed",status||e.message);

@@ -152,7 +152,7 @@ test("موديل تحت منتج: النوع من اسم المنتج، والص
 });
 
 test("الأعطال: صورة ما بتزبط ما بتوقّف غيرها، والمفتاح المرفوض بيبيّن، والسقف اليومي", async () => {
-  const shop = newShop(), bad = newProduct(shop, "ماوس"), fine = newProduct(shop, "كيبل");
+  const shop = newShop(), bad = newProduct(shop, "ماوس"), fine = newProduct(shop, "سماعة");
   await connectGallery(shop, { account: ACCOUNT, token: TOKEN }, async () => Response.json({}));
   choose(shop,bad);choose(shop,fine);
   const state = ({ id }) => one("SELECT state FROM gallery_jobs WHERE product=?", id).state;
@@ -170,4 +170,36 @@ test("الأعطال: صورة ما بتزبط ما بتوقّف غيرها، و
   run("UPDATE gallery_usage SET attempts=?", DAILY);
   await tick(() => assert.fail("خلصت الحصة"));
   disconnectGallery(shop);
+});
+
+test("connector photos come from source even when the AI quota is exhausted",async()=>{
+  const shop=newShop(),p=newProduct(shop,"AUX Type-c");
+  await connectGallery(shop,{account:ACCOUNT,token:TOKEN},async()=>Response.json({}));
+  const sharp=(await import("sharp")).default;
+  const reference=await sharp(picture).resize(1024,1024).composite([{input:Buffer.from('<svg width="300" height="600"><rect width="300" height="600" fill="#ffcc33"/></svg>'),left:362,top:212}]).jpeg().toBuffer();
+  run("UPDATE product_images SET bytes=? WHERE key=?",reference,p.base.slice(19));
+  g.received(shop,g.nextPreview(shop).item);
+  assert.equal(g.nextPreview(shop).item.count,2);
+  choose(shop,p,2);
+  const used=galleryStatus(shop).used;
+  let calls=0;
+  for(let n=0;n<3;n++)await tick(()=>{calls++;throw Error()});
+  assert.equal(calls,0);
+  assert.equal(galleryStatus(shop).used,used);
+  assert.equal(drafts(shop).length,2);
+  assert.deepEqual(Buffer.from(one("SELECT bytes FROM product_images WHERE key=?",p.base.slice(19)).bytes),reference);
+  disconnectGallery(shop);
+});
+
+test("paper repair handles a small finger at a corner, leaves centre and printed black marks",async()=>{
+  const {cleanMargins}=await import("../src/margins.js");
+  const side=600,data=Buffer.alloc(side*side*4,255);
+  const ink=(x,y,r,g,b)=>data.set([r,g,b,255],(y*side+x)*4);
+  for(let y=0;y<38;y++)for(let x=530;x<579;x++)ink(x,y,180,121,86);
+  for(let y=20;y<49;y++)for(let x=30;x<80;x++)ink(x,y,10,10,10);
+  ink(300,300,180,120,80);
+  assert.ok(cleanMargins(data,side)>0);
+  assert.equal(data[(10*side+560)*4],255);
+  assert.equal(data[(21*side+35)*4],10);
+  assert.equal(data[(300*side+300)*4],180);
 });
