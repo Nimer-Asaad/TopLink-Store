@@ -1,11 +1,12 @@
 import { repair, restore } from "./enhance.js";
-import {cleanMargins} from "./margins.js";
+import {cleanMargins,trimShoulders} from "./margins.js";
 import sharp from "sharp";
 import { readFileSync } from "node:fs";
 
 const background = readFileSync(new URL("./studio.png", import.meta.url));
 export async function studio({data,side,mask}) {
   if (mask) await repair(data,side,mask);
+  trimShoulders(data,side);
   cleanMargins(data,side);
   const item = await sharp(await restore({data,side}), { raw: { width: 880, height: 880, channels: 4 } })
     .resize(880).modulate({ brightness: 1.04 }).sharpen({ sigma: 0.8 }).png().toBuffer();

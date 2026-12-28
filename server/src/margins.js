@@ -71,3 +71,48 @@ export function cleanMargins(data,side,bounds){
   }
   return changed;
 }
+// A white carton held in front of a desk may include a hanging tab or
+// background debris above the two shoulders. Require a white, full-width
+// edge, with a clear transition on both sides, before trimming anything.
+export function trimShoulders(data,side){
+  let l=side,t=side,r=0,b=0;
+  for(let i=0;i<side*side;i++)if(data[i*4+3]>190){
+    const x=i%side,y=Math.floor(i/side);
+    l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+  }
+  const w=r-l,h=b-t;
+  if(w<140||h<150||w<h*.48||w>h*1.5)return;
+  const light=(x,y)=>{
+    const i=4*(y*side+x);
+    return data[i+3]>190 && Math.min(data[i],data[i+1],data[i+2])>142 && Math.abs(data[i]-data[i+2])<52;
+  };
+  const start=[];
+  for(let k=0;k<100;k++){
+    const x=Math.round(l+w*(.055+.009*k));
+    let y=t;
+    for(;y<t+.21*h;y++)if(light(x,y)&&light(x,y+3)&&light(x,y+6))break;
+    start.push(y);
+  }
+  // Use the later transition if a small light object touches a shoulder.
+  const shoulder=arr=>arr.sort((a,b)=>a-b)[Math.floor(arr.length*.8)];
+  const left=shoulder(start.slice(0,14)),right=shoulder(start.slice(-14));
+  if(Math.abs(right-left)>.055*h || Math.min(left,right)<t+.045*h || Math.max(left,right)>t+.195*h)return;
+  const edge=x=>Math.round(left+(right-left)*((x-l)/w-.115)/.77);
+  if(start.filter((y,k)=>y<=edge(l+w*(.055+.009*k))+h*.012).length<90)return;
+  let empty=0,tab=0;
+  for(let k=0;k<90;k++){
+    const x=Math.round(l+w*(.05+k*.01)),y=Math.round((t+edge(x))/2);
+    if(data[4*(y*side+x)+3]<60)empty++;
+    if(k>17&&k<72&&light(x,y))tab++;
+  }
+  if(empty<28 && tab<12)return;
+  let first=side;
+  for(let x=l;x<=r;x++){
+    const end=edge(x)+Math.max(2,Math.round(h*.005));
+    first=Math.min(first,end);
+    for(let y=t;y<end;y++)data[4*(y*side+x)+3]=0;
+  }
+  const shift=Math.floor((first-t)/2);
+  data.copyWithin(0,shift*side*4);
+  data.fill(0,(side-shift)*side*4);
+}

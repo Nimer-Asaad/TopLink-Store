@@ -203,3 +203,17 @@ test("paper repair handles a small finger at a corner, leaves centre and printed
   assert.equal(data[(21*side+35)*4],10);
   assert.equal(data[(300*side+300)*4],180);
 });
+
+test("trim debris above white carton without trimming a flat front",async()=>{
+ const {trimShoulders}=await import("../src/margins.js");
+ const side=400,data=Buffer.alloc(side*side*4);
+ const rect=(x,y,w,h)=>{for(let row=y;row<y+h;row++)data.fill(255,(row*side+x)*4,(row*side+x+w)*4)};
+ rect(60,80,280,300);
+ const flat=Buffer.from(data);
+ trimShoulders(data,side);
+ assert.deepEqual(data,flat);
+ rect(220,42,31,38);
+ trimShoulders(data,side);
+ assert.equal(data[(69*side+225)*4+3],0);
+ assert.equal(data[(100*side+225)*4+3],255);
+});
