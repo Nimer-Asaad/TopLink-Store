@@ -26,9 +26,9 @@ export function ScenesAccount<T extends { scenes: ScenesState }>({ state, onChan
   return (
     <div className="card" id="scenes">
       <h2>صور العرض (Cloudflare)</h2>
-      <p>{state.linked ? `الحساب مربوط · اليوم ${state.used} من ${state.daily} صورة` : "الحساب غير مربوط"}</p>
+      <p>{state.linked ? `الحساب مربوط · اليوم ${state.used} من ${state.daily} محاولة` : "الحساب غير مربوط"}</p>
       {state.problem && <p role="status" className="error">{state.problem}</p>}
-      <p className="muted">عند رفع صورة رئيسية لمنتج من المحل تُولَّد له صور عرض حسب نوعه، وتصلك كل صورة على واتساب لتضيفها أو تتخطاها.</p>
+      <p className="muted">بعد حفظ الصورة الرئيسية، بيجيك سؤال على واتساب. اختار صورة عرض وحدة، كل الوضعيات المتاحة، أو بدون صور إضافية. التوليد بيبدأ بعد اختيارك وكل صورة بتستنى موافقتك قبل النشر.</p>
       <details key={String(open)} open={open}>
         <summary>{state.linked ? "تغيير المفتاح" : "ربط حساب Cloudflare"}</summary>
         <p>

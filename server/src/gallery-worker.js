@@ -3,7 +3,7 @@ import sharp from "sharp";
 import {readFileSync} from "node:fs";
 import {all,one,run} from "./db.js";
 import {account,linked,problem,runUrl,useOne} from "./gallery-account.js";
-import {collect,nextScene,saveDraft,scenesOf,sourceFor} from "./gallery.js";
+import {notice,collect,nextScene,saveDraft,scenesOf,sourceFor} from "./gallery.js";
 import {promptFor} from "./gallery-scenes.js";
 
 const TRIES=3;
@@ -37,7 +37,12 @@ export async function galleryTick(post=fetch,now=Date.now()){
   if(!bytes)return run("UPDATE gallery_jobs SET state='stale' WHERE id=?",job.id);
   const index=nextScene(job);
   if(index<0)return run("UPDATE gallery_jobs SET state='done' WHERE id=?",job.id);
-  if(!useOne())return;
+  if(!useOne()){
+    for(const pending of all("SELECT * FROM gallery_jobs WHERE state='waiting' AND shop=?",shop))
+      notice(pending,"limit","خلصت حصّة اليوم. بكمل تلقائياً بعد تجددها.");
+    return;
+  }
+  notice(job,"start","🎨 بلّشت توليد صور العرض. العدد "+job.target+". ببعثلك كل صورة أول ما تجهز.");
   busy=true;
   try{
     const kind=scenesOf(job);
@@ -53,6 +58,10 @@ export async function galleryTick(post=fetch,now=Date.now()){
       const tries=status===400||status===422?TRIES:job.tries+1;
       run("UPDATE gallery_jobs SET tries=?,state=? WHERE id=?",tries,tries>=TRIES?"failed":"waiting",job.id);
     }
+    const failed=one("SELECT state FROM gallery_jobs WHERE id=?",job.id)?.state==="failed";
+    notice(job,failed?"failed":"delay",failed?"تعذّر إكمال الصور. جرّب من جديد بكتابة صور عرض "+job.code:
+      [401,403].includes(status)?"التوليد متوقف. راجع ربط Cloudflare بإعدادات المتجر.":
+      status===429?"وصلنا حد الخدمة. رح أرجع أحاول تلقائياً.":"التوليد تأخّر، رح أرجع أحاول تلقائياً.");
     after=now+([401,403,429].includes(status)?3600000:120000);
   }finally{busy=false}
 }

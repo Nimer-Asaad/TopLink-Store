@@ -31,6 +31,17 @@ function newProduct(shop, name) {
   g.notifyPhoto(shop, base, "web");
   return { id, base, code: "TL" + one("SELECT number FROM tl_codes WHERE product_id=?", id).number };
 }
+function choose(shop,p,count=3){
+  g.collect(shop);
+  const offer=one("SELECT id FROM gallery_jobs WHERE shop=? AND product=?",shop,p.id).id;
+  g.received(shop,{token:offer});
+  return g.requestGallery(shop,{offer,count}).message;
+}
+function preview(shop){
+  let item=g.nextPreview(shop).item;
+  while(item?.type==="status"){g.received(shop,item);item=g.nextPreview(shop).item}
+  return item;
+}
 const drafts = (shop) => all("SELECT label, state FROM photo_reviews WHERE shop=? AND kind='draft' AND state<>'old' ORDER BY rowid", shop).map((r) => r.label + ":" + r.state);
 
 test("المشاهد حسب نوع المنتج، زي ما طلبها صاحب المحل", () => {
@@ -77,13 +88,24 @@ test("من الصورة للمعرض: كل صورة لحالها، الرئيس�
   const upload = g.nextPreview(shop).item;
   assert.equal(upload.draft, false);
   g.received(shop, upload);
+  await tick(()=>assert.fail("pending choice"));
+  const offer=g.nextPreview(shop).item;
+  assert.equal(offer.type,"offer");
+  assert.equal(offer.count,3);
+  assert.equal(offer.preview,picture.toString("base64"));
+  assert.match(choose(shop,p,0),/ما رح/);
+  await tick(()=>assert.fail("no generation requested"));
+  g.requestGallery(shop,p);
+  assert.match(choose(shop,p),/بالدور/);
+  assert.match(g.requestGallery(shop,{offer:offer.token,count:1}).message,/قديم/);
   const prompts = [];
   for (let i = 0; i < 3; i++) await tick(async (_url, o) => { assert.ok(o.body.get("input_image_0").size); prompts.push(o.body.get("prompt")); return good(); });
   await tick(() => assert.fail("خلصوا الثلاث"));
   assert.match(prompts[2], /hand holding/);
   assert.deepEqual(drafts(shop), ["لحاله:waiting", "مركّب على الجهاز:waiting", "بإيد شخص:waiting"]);
 
-  const first = g.nextPreview(shop).item;
+  assert.match(g.nextPreview(shop).item.text,/بلّشت/);
+  const first = preview(shop);
   assert.equal(first.draft, true);
   assert.match(first.text, /لحاله/);
   assert.ok(!getProduct(shop, p.id).photos);
@@ -95,13 +117,15 @@ test("من الصورة للمعرض: كل صورة لحالها، الرئيس�
   assert.equal(JSON.parse(getProduct(shop, p.id).photos).length, 2);
 
   // صور جديدة: بس بدل اللي تخطّاها
-  assert.match(g.requestGallery(shop, p).message, /بجهّز صور جديدة/);
+  g.requestGallery(shop,p);
+  choose(shop,p,1);
   await tick(good);
   await tick(() => assert.fail("بس وحدة"));
   assert.deepEqual(drafts(shop), ["لحاله:added", "بإيد شخص:added", "مركّب على الجهاز:waiting"]);
 
   // المنتج تغيّرت صورته: المعاينة القديمة ما بتنضاف
-  const last = g.nextPreview(shop).item;
+  const last=preview(shop);
+  assert.match(last.text,/1\/1/);
   run("UPDATE products SET image_url=NULL WHERE id=?", p.id);
   assert.match(g.decide(shop, { token: last.token, accept: true }).message, /تغيّروا/);
   assert.equal(JSON.parse(getProduct(shop, p.id).photos).length, 2);
@@ -116,9 +140,13 @@ test("موديل تحت منتج: النوع من اسم المنتج، والص
   run("UPDATE products SET image_url=? WHERE id=?", base, id);
   g.notifyPhoto(shop, base, "bill", id);
   g.received(shop, g.nextPreview(shop).item);
+  await connectGallery(shop,{account:ACCOUNT,token:TOKEN},async()=>Response.json({}));
+  choose(shop,{id},1);
   const job = one("SELECT * FROM gallery_jobs WHERE shop=?", shop);
   assert.equal(g.scenesOf(job).what, "protective case");
   assert.ok(g.saveDraft(job, 0, picture));
+  assert.equal(g.saveDraft(job,1,picture),undefined);
+  disconnectGallery(shop);
   g.decide(shop, { token: g.nextPreview(shop).item.token, accept: true });
   assert.equal(JSON.parse(one("SELECT photos FROM products WHERE id=?", parent.id).photos ?? "[]").length, 1);
 });
@@ -126,6 +154,7 @@ test("موديل تحت منتج: النوع من اسم المنتج، والص
 test("الأعطال: صورة ما بتزبط ما بتوقّف غيرها، والمفتاح المرفوض بيبيّن، والسقف اليومي", async () => {
   const shop = newShop(), bad = newProduct(shop, "ماوس"), fine = newProduct(shop, "كيبل");
   await connectGallery(shop, { account: ACCOUNT, token: TOKEN }, async () => Response.json({}));
+  choose(shop,bad);choose(shop,fine);
   const state = ({ id }) => one("SELECT state FROM gallery_jobs WHERE product=?", id).state;
   await tick(async () => new Response("", { status: 400 }));
   assert.equal(state(bad), "failed");
@@ -135,7 +164,8 @@ test("الأعطال: صورة ما بتزبط ما بتوقّف غيرها، و
   assert.match(galleryStatus(shop).problem, /رفض المفتاح/);
   await tick(good);
   assert.equal(galleryStatus(shop).problem, "");
-  assert.match(g.requestGallery(shop, bad).message, /بجهّز/);
+  g.requestGallery(shop,bad);
+  assert.match(choose(shop,bad),/بالدور/);
   assert.equal(state(bad), "waiting");
   run("UPDATE gallery_usage SET attempts=?", DAILY);
   await tick(() => assert.fail("خلصت الحصة"));
