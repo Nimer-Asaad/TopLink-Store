@@ -1,6 +1,7 @@
 // السيرفر: webhook واتساب + المحاكي + المجدول + تيليغرام.
 import express from "express";
 import compression from "compression";
+import { createHash, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
@@ -52,16 +53,13 @@ app.use("/api/videos", (req, res, next) => /^\/\d+-[0-9a-f-]{36}\.(mp4|jpg)$/.te
 app.use("/api", apiRouter());
 
 // ---------- المحاكي ----------
-// المحاكي بيخليك تحكي كأي رقم (حتى صاحب المحل)، فمحمي: يا ADMIN_TOKEN، يا من نفس الجهاز بس.
+// المحاكي مسكّر إلا إذا ADMIN_TOKEN معرّف، وبدخل بس اللي معه نفس الرمز.
+const digest = (v) => createHash("sha256").update(String(v)).digest();
 function simGuard(req, res, next) {
-  if (config.adminToken) {
-    const t = req.get("x-admin-token") || req.query.token;
-    if (t === config.adminToken) return next();
-    return res.status(401).json({ error: "ADMIN_TOKEN غلط" });
-  }
-  const ip = req.socket.remoteAddress || "";
-  if (["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)) return next();
-  return res.status(403).json({ error: "المحاكي بيشتغل من نفس الجهاز بس (أو عرّف ADMIN_TOKEN)" });
+  if (!config.adminToken) return res.sendStatus(404);
+  const token = req.get("x-admin-token") || req.query.token;
+  if (!token || !timingSafeEqual(digest(token), digest(config.adminToken))) return res.sendStatus(401);
+  next();
 }
 
 const sim = express.Router();
@@ -127,7 +125,7 @@ if (isMain) {
   setInterval(()=>processPhotos().catch(e=>console.error("studio",e.message)),15000).unref();
   app.listen(config.port, () => {
     console.log(`🚀 السيرفر شغّال على http://localhost:${config.port}`);
-    console.log(`   نقطة البيع: http://localhost:${config.port}/  |  المحاكي: /simulator  |  webhook واتساب: /webhook/whatsapp`);
+    console.log(`   نقطة البيع: http://localhost:${config.port}/  ${config.adminToken ? "|  المحاكي: /simulator  " : ""}|  webhook واتساب: /webhook/whatsapp`);
     console.log(config.simulate ? "   SIMULATE=true — ما في إرسال حقيقي لواتساب" : "   SIMULATE=false — إرسال حقيقي لواتساب");
     if (!process.env.ANTHROPIC_API_KEY) console.warn("   ⚠️ ANTHROPIC_API_KEY مش معرّف — البوت ما رح يرد");
   });
