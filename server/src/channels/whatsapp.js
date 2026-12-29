@@ -9,7 +9,7 @@ import { handleIncoming } from "../agent/brain.js";
 
 /** التحقق من توقيع ميتا (X-Hub-Signature-256) */
 export function validSignature(rawBody, header, secret = config.waAppSecret) {
-  if (!secret) return true; // بدون سر ما في تحقق (للتجربة بس)
+  if (!secret) return false; // بدون سر ما منقدر نتأكد مين بعث، فما منستقبل
   if (!header || !header.startsWith("sha256=")) return false;
   const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
   const got = header.slice(7);
